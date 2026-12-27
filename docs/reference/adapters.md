@@ -1,7 +1,7 @@
 # Adapters
 
 **Format 0.** It may change until version 1 is declared. The capabilities, their arguments and the
-note keys are in [`vocabulary.toml`](../../internal/vocab/vocabulary.toml).
+note keys are in the [vocabulary](vocabulary.md).
 
 An adapter says how one tool provides capabilities. It is a directory with an `adapter.toml`. It is
 data: nothing in it is executed. [`examples/adapters/files`](../../examples/adapters/files/adapter.toml)
@@ -20,7 +20,7 @@ notes = { fallback = "Use `gh api` if `gh issue` fails." }
 [capability."tracker.set_state"]
 call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --add-label {{arg.state}}`"
 drops = []
-notes = { merge_guard = "{{tracker.name}} does not check the pull request, so first confirm the merge with {{codehost.merge_state}}." }
+notes = { merge_guard = "GitHub Issues does not check the pull request, so first confirm the merge with {{codehost.merge_state}}." }
 
 [[capability."tracker.set_state".variant]]
 when = { state = "done" }
@@ -47,6 +47,7 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
 - `when` cannot be empty, and neither can a value in it. Two variants that could match the same call are an error; they need an argument
   for which they name different values. A variant compares with what the source writes, so an argument
   that the source leaves out matches no variant.
+- A note appears only where a process asks for it.
 - A note key that starts with `x_` is private to an organisation. Any other has to be in the vocabulary.
 
 ## Texts
@@ -56,16 +57,17 @@ including `\{{` for a literal `{{`.
 
 | Text | May use |
 |---|---|
-| `name` | `{{param.repo}}` |
-| `call` | `{{param.repo}}`, `{{arg.ticket}}`, `{{tracker.name}}` |
-| a note | `{{param.repo}}`, `{{tracker.name}}`, `{{codehost.merge_state}}` |
+| `name` | the adapter's parameters, such as `{{param.repo}}` |
+| `call` | the adapter's parameters, the arguments of this capability, such as `{{arg.ticket}}`, and the name of any group, such as `{{tracker.name}}` |
+| a note | the adapter's parameters, the name of any group, and any capability, such as `{{codehost.merge_state}}` |
 
 - **`{{arg.ticket}}`** becomes the value that the source gives, or `<ticket>` if it gives none, which leaves
   it to the reader. Other text in angle brackets is literal and also for the reader.
   A value arrives as the source writes it. Nothing is escaped for a shell, so quotes around `{{arg.title}}` do
   not protect a title that contains quotes itself.
 - **`{{param.repo}}`** is the adapter's own parameter. A process source cannot use it.
-- **`{{tracker.name}}`** is the name of the tool that the binding has for that group, not necessarily this one.
+- **`{{tracker.name}}`** is the name of the tool that the binding has for that group, not necessarily this one. An adapter
+  that means itself writes its name as it is.
 - **`{{codehost.merge_state}}`** in a note is how to use that capability in the same binding. It takes the
   capability's arguments as in a process source, such as `{{codehost.merge_state pr=12}}`, and a required
   one has to be given.

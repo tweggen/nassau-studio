@@ -18,11 +18,11 @@ call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --add-assignee @me`"
 drops = ["branch"]
 [capability."tracker.claim".notes]
 holder = "The assignee holds an issue: `gh issue view <ticket> --repo {{param.repo}} --json assignees`."
-unshaped = "{{tracker.name}} does not refuse an issue with the label `triage`, so look for the label first."
+unshaped = "GitHub Issues does not refuse an issue with the label `triage`, so look for the label first."
 
 [capability."tracker.set_state"]
 call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --add-label {{arg.state}} --remove-label <old state>`"
-notes = { merge_guard = "{{tracker.name}} does not check the pull request, so first confirm the merge with {{codehost.merge_state}}." }
+notes = { merge_guard = "GitHub Issues does not check the pull request, so first confirm the merge with {{codehost.merge_state}}." }
 
 [[capability."tracker.set_state".variant]]
 when = { state = "done" }
