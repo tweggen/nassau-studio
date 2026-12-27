@@ -1,0 +1,8 @@
+
+# thinktank: what the Cyber installer writes here. Installed state, replaced by version,
+# so the installer owns these and git does not (CYB-219, CYB-371).
+.claude/thinktank-briefing.md
+CLAUDE.local.md
+.claude/settings.json
+.claude/hooks/thinktank-*.sh
+.claude/skills/thinktank-extract/
