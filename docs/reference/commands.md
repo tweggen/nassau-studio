@@ -36,10 +36,12 @@ bahamas check (the same arguments)
 Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-rules` is for a repository without an
 `AGENTS.md`: Cursor reads both and would see the process twice, so the two together give a warning.
 
+- **If `AGENTS.md` is a link to `CLAUDE.md`,** choose only `agents-md`. With both, Claude Code gets the process twice.
 - **`sync` does not edit text that is yours.** If something is missing there, it says which lines to add, writes
   the other files and exits with 1. `check` reports the same as a difference.
 - **The import** is `@` and the name of the output, or `@./` and the name, between white space, in the `CLAUDE.md` at
-  the root. It does not count in a code span, a code block or a comment, because Claude Code does not follow it there.
+  the root. It does not count in a code span, a code block, a comment or a block of HTML: between `<rules>` and `</rules>`
+  it needs a blank line before and after it. If in doubt, `check` says that it is missing.
   Other files, such as `.claude/CLAUDE.md`, are not looked at.
 - **The markers** each stand on a line of their own:
 
@@ -50,7 +52,7 @@ Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-r
 
   `sync` replaces everything from the first to the second and writes the origin of the text into the first. Every
   line that looks like a marker counts, also in a code block. If there is not exactly one pair in this order, the file
-  is left alone. A missing `AGENTS.md` is created.
+  is left alone. That includes an empty file. A missing `AGENTS.md` is created.
 - **The size of `AGENTS.md`:** above 32 KiB there is a warning, because Codex by default cuts off what comes after.
   Its limit is for all `AGENTS.md` files on the way to the working directory together; the warning knows only this one.
 
@@ -63,3 +65,4 @@ Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-r
   ends with CRLF, the part between the markers is written that way too.
 - All files are prepared before the first one is replaced. If replacing fails, `sync` puts the earlier ones back.
 - Where a file is a symbolic link, the file it leads to is written and the link stays.
+- The `sync` command that `check` prints is quoted for a POSIX shell.

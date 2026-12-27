@@ -142,16 +142,20 @@ func runJob(name string, args []string, stdout, stderr io.Writer, do func(job, [
 	if err != nil {
 		return fail(stderr, name+": "+err.Error()+"; see bahamas help")
 	}
+	stopped := name + " stopped:\n"
+	if name == "sync" {
+		stopped = name + " stopped, and nothing was written:\n"
+	}
 	outputs, warnings, err := j.compile()
 	if err != nil {
-		return fail(stderr, name+" stopped, and nothing was written:\n"+err.Error())
+		return fail(stderr, stopped+err.Error())
 	}
 	for _, w := range warnings {
 		fmt.Fprintf(stderr, "bahamas: warning: %s\n", w)
 	}
 	report, code, err := do(j, outputs)
 	if err != nil {
-		return fail(stderr, name+" stopped, and nothing was written:\n"+err.Error())
+		return fail(stderr, stopped+err.Error())
 	}
 	return max(code, write(stdout, stderr, report))
 }

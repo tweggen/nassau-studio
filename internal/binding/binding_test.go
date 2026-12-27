@@ -137,6 +137,7 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown parameter", `repo = "a/b"`, "repo = \"a/b\"\nrep = \"x\"", "b.toml:16: params.mine.rep is not a parameter"},
 		{"empty parameter", `"a/b"`, `""`, "b.toml:15: params.mine.repo is empty"},
 		{"parameter with a line break", `"a/b"`, `"a\nb"`, "b.toml:15: params.mine.repo contains a line break"},
+		{"parameter with a control character", `"a/b"`, `"a\u007Fb"`, "b.toml:15: params.mine.repo contains a control character"},
 		{"parameters of no adapter", "[targets", "[params.other]\nx = \"y\"\n[targets", "b.toml:17: params.other is for an adapter that this binding does not have"},
 		{"unknown target", "[targets.claude-md.roles]", "[targets.claude.roles]", "b.toml:17: targets.claude is not a target"},
 		{"unknown role", "reviewer =", "judge =", "b.toml:18: targets.claude-md.roles.judge is not a role"},

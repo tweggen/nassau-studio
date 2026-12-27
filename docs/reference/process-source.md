@@ -44,7 +44,7 @@ tightens = "up"
 - A **word** starts with a lower-case letter, followed by lower-case letters, digits, `-` and `_`. Names,
   tags, roles and section ids are words; a parameter name is words joined by dots.
 - The title, a role's wording and a parameter's value stand on one line and go into the output as they
-  are. Reading `process.toml` rejects a line break in them, a blank text, and a `{{`, because nothing would
+  are. Reading `process.toml` rejects a line break or another control character in them, a blank text, and a `{{`, because nothing would
   replace it.
 
 ## Placeholders

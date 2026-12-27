@@ -13,13 +13,13 @@ var (
 	bareHeading = regexp.MustCompile(`^#{1,6}( [0-9]+\.)?$`)
 )
 
-// substitute replaces the placeholders and joins the lines.
 // What a line starts with if it is more than a line of text.
 var (
 	fenceLine = regexp.MustCompile("^[ \t]*(```|~~~)")
 	structure = regexp.MustCompile(`^[ \t]*(#{1,6}[ \t]|[-*+][ \t]|[0-9]+[.)][ \t]|>|<!--)`)
 )
 
+// substitute replaces the placeholders and joins the lines.
 func (c *compiler) substitute(lines []*line) string {
 	var out strings.Builder
 	blank := false // a blank line is due before the next text

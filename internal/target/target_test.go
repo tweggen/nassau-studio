@@ -25,6 +25,18 @@ func TestHasImport(t *testing.T) {
 		{"indented in a paragraph", "a\n    @P.md", true},
 		{"after a lone backtick", "a ` b\n\n@P.md `", true},
 
+		{"after a comment mark in a code span", "Starts with `<!--`.\n\n@P.md", true},
+		{"after a comment mark in a sentence", "Starts with <!--.\n\n@P.md", true},
+		{"between tags with blank lines", "<rules>\n\n@P.md\n\n</rules>", true},
+		{"after a block of HTML", "<pre>\n\nx\n</pre>\n@P.md", true},
+		{"after a comment in a sentence", "a <!-- b --> @P.md", true},
+		{"after a heading", "# a\n@P.md", true},
+
+		{"in a block of HTML", "<rules>\n@P.md\n</rules>", false},
+		{"in a block of HTML after a closing tag", "</div>\n@P.md", false},
+		{"in pre, after a blank line", "<PRE>\n\n@P.md\n\n</PRE>", false},
+		{"in a comment in a sentence", "a <!-- @P.md --> b", false},
+		{"in an indented block after a heading", "# a\n    @P.md", false},
 		{"empty", "", false},
 		{"another file", "@P.md.bak @docs/P.md @p.md", false},
 		{"with a full stop", "Read @P.md.", false},
