@@ -1,6 +1,7 @@
 # P1: the compiler
 
-**Status:** Draft, not approved. No Go is written before the owner approves this plan.
+**Status:** Fable review GREEN (2026-12-27), waiting for the owner's approval. No Go is written before
+that.
 **Ticket:** STU-4. **Written against:** `e921f12` of this repository.
 **Implements:** phase P1 of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design"
 below. A bare § means a section of this plan.
@@ -456,6 +457,21 @@ merged unless noted. The tickets are filed after approval.
 Step 6 can run beside steps 7 and 8. Step 7 needs step 5, so that `nassau-process` uses a released
 binary like any adopter.
 
+**Left to the steps.** The last review round found these details open and none of them a reason to wait.
+Each gets a sentence in the format reference and a test:
+
+- **Step 2:** blanks inside `{{ }}`; whether `else` text must be quoted; whether a heading needs a space
+  after `#` and may be indented; text after a closing fence; whether fenced code at or left of a list
+  marker ends the list; item 10's extra space for nested lists and code inside the item; which check
+  rejects a line break in a role wording or a parameter value.
+- **Step 3:** `\{{` and `else` inside adapter texts; arguments of a call inside a note; an adapter text
+  that uses the name of a group nobody speaks for; a note of an unbound capability; a warning when a
+  block is dropped because a group has only capability rows.
+- **Step 6:** the first `sync` in a fresh repository exits with 1, which the CI run of the
+  getting-started commands has to expect.
+- **Step 7:** the comparison with the original ignores line wrapping, because an adapter's note is one
+  line where the original has a wrapped sentence.
+
 **P1's gate** (design §7) and where each part is met:
 
 | Gate | Step |
@@ -474,7 +490,7 @@ before bindings.
 
 ## 12. Changes to the design
 
-This plan's PR also changes `01-PROCESS-STUDIO.md`, all in its §4:
+This plan's PR also changes `01-PROCESS-STUDIO.md`, all in its §4 apart from a line in its review log:
 
 - Binding: a target section belongs to a target, not to a harness (§5).
 - Binding: an unavailable capability does not fail the compile where the source gives a fallback text
@@ -529,3 +545,6 @@ Dependabot are GitHub's documented behaviour as remembered, not looked up; steps
   a throwaway prototype from §3 to §5 alone and compiled the example and three passages of Nassau's
   process under two bindings. All four and all six applied. Notes are now always one line, which
   removes a class of cases instead of specifying it.
+- 2026-12-27: Fable round 3: GREEN. The prototype was updated and compiled everything again; `sync`,
+  `check` and the targets were read, not prototyped. The details it left to the building steps are
+  listed in §11.
