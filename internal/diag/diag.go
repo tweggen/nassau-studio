@@ -59,6 +59,11 @@ func (l *List) Err() error {
 	if len(l.problems) == 0 {
 		return nil
 	}
+	return l.Problems()
+}
+
+// Problems returns what was recorded, in the order that Err describes.
+func (l *List) Problems() Problems {
 	rank := map[string]int{}
 	for _, p := range l.problems {
 		if _, ok := rank[p.Pos.File]; !ok {

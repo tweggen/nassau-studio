@@ -460,7 +460,8 @@ binary like any adopter.
 
 **Left to the steps.** The last review round found these details open and none of them a reason to wait.
 Each gets a sentence in the format reference and a test. Those of step 2 are settled in
-[`docs/reference/process-source.md`](../reference/process-source.md).
+[`docs/reference/process-source.md`](../reference/process-source.md), those of step 3 in
+[`adapters.md`](../reference/adapters.md) and [`bindings.md`](../reference/bindings.md) beside it.
 
 - **Step 2:** blanks inside `{{ }}`; whether `else` text must be quoted; whether a heading needs a space
   after `#` and may be indented; text after a closing fence; whether fenced code at or left of a list

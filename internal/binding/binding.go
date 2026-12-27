@@ -1,0 +1,253 @@
+// Package binding reads a binding, which says which adapter provides each capability, and answers
+// for the compiler what the source leaves open.
+package binding
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"go.nassau-records.de/bahamas/internal/adapter"
+	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/syntax"
+	"go.nassau-records.de/bahamas/internal/tomlfile"
+	"go.nassau-records.de/bahamas/internal/vocab"
+)
+
+// Format is the version of the binding format that this package reads.
+const Format = 0
+
+// Targets are the compile targets that a binding can have a section for.
+var Targets = []string{"agents-md", "claude-md", "cursor-rules"}
+
+// The group that needs no row, and the adapter that then provides it.
+const (
+	defaultGroup   = "workspace"
+	defaultAdapter = adapter.BuiltinPrefix + "git"
+)
+
+// Binding is a binding that has passed all checks, with its adapters.
+type Binding struct {
+	Name string
+
+	rows    map[string]*bound // by group or capability; a nil value is "unavailable"
+	targets map[string]target
+}
+
+// bound is an adapter with the values of its parameters.
+type bound struct {
+	*adapter.Adapter
+	params map[string]string
+}
+
+type file struct {
+	Format   int                          `toml:"format"`
+	Name     string                       `toml:"name"`
+	Adapters map[string]string            `toml:"adapters"`
+	Bind     map[string]string            `toml:"bind"`
+	Params   map[string]map[string]string `toml:"params"`
+	Targets  map[string]target            `toml:"targets"`
+}
+
+type target struct {
+	Roles map[string]string `toml:"roles"`
+}
+
+// Load reads the binding in the given file and the adapters it names. overrides are parameters from
+// the command line, such as "github.repo" to "owner/name"; they win over the ones in the file. The
+// error is a diag.Problems value unless the file cannot be read or an override is wrong.
+func Load(name string, overrides map[string]string, v *vocab.Vocabulary) (*Binding, error) {
+	shown := filepath.ToSlash(name)
+	data, err := os.ReadFile(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s does not exist", shown)
+	} else if err != nil {
+		return nil, err
+	}
+	return read(shown, filepath.Dir(name), data, overrides, v)
+}
+
+// read reads a binding whose adapters are relative to the directory base.
+func read(shown, base string, data []byte, overrides map[string]string, v *vocab.Vocabulary) (*Binding, error) {
+	if err := tomlfile.CheckFormat(shown, data, Format); err != nil {
+		return nil, err
+	}
+	var f file
+	lines, err := tomlfile.Decode(shown, data, &f)
+	if err != nil {
+		return nil, err
+	}
+	r := &reader{file: f, lines: lines, vocabulary: v, adapters: map[string]*bound{}}
+	if err := r.override(overrides); err != nil {
+		return nil, err
+	}
+	r.open(base)
+	b := &Binding{Name: f.Name, rows: r.rows(), targets: f.Targets}
+	r.targets()
+	if !syntax.IsWord(f.Name) {
+		r.bad([]string{"name"}, "must be a lower-case word; digits, - and _ may follow the first letter")
+	}
+	if err := r.problems.Err(); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+type reader struct {
+	file       file
+	lines      tomlfile.Lines
+	vocabulary *vocab.Vocabulary
+	problems   diag.List
+	adapters   map[string]*bound // by the name the binding gives them
+}
+
+func (r *reader) bad(key []string, format string, args ...any) {
+	r.problems.Add(r.lines.Pos(key...), "%s %s", tomlfile.Key(key...), fmt.Sprintf(format, args...))
+}
+
+// override puts the parameters from the command line in place of those of the file.
+func (r *reader) override(overrides map[string]string) error {
+	for _, full := range slices.Sorted(maps.Keys(overrides)) {
+		alias, param, _ := strings.Cut(full, ".")
+		if _, ok := r.file.Adapters[alias]; !ok || param == "" {
+			return fmt.Errorf("parameter %s: write it as ADAPTER.NAME; the adapters of this binding are %s",
+				full, syntax.List(r.file.Adapters))
+		}
+		if err := checkValue(overrides[full]); err != nil {
+			return fmt.Errorf("parameter %s %w", full, err)
+		}
+		if r.file.Params == nil {
+			r.file.Params = map[string]map[string]string{}
+		}
+		if r.file.Params[alias] == nil {
+			r.file.Params[alias] = map[string]string{}
+		}
+		r.file.Params[alias][param] = overrides[full]
+	}
+	return nil
+}
+
+func checkValue(s string) error {
+	if s == "" {
+		return errors.New("is empty")
+	}
+	return syntax.CheckPlain(s)
+}
+
+// open reads the adapters and gives them their parameters.
+func (r *reader) open(base string) {
+	for _, alias := range slices.Sorted(maps.Keys(r.file.Adapters)) {
+		key := []string{"adapters", alias}
+		ref := r.file.Adapters[alias]
+		if !syntax.IsWord(alias) || alias == adapter.Unavailable {
+			r.bad(key, "must have a lower-case word other than %s as its name", adapter.Unavailable)
+		}
+		if !strings.HasPrefix(ref, adapter.BuiltinPrefix) && (ref == "" || strings.Contains(ref, `\`) || path.IsAbs(ref) || filepath.IsAbs(ref)) {
+			r.bad(key, "must be builtin:NAME or a directory relative to this file, written with /")
+			continue
+		}
+		a, err := adapter.Open(base, ref, r.vocabulary)
+		var defects diag.Problems
+		if errors.As(err, &defects) {
+			for _, d := range defects {
+				r.problems.Add(d.Pos, "%s", d.Message)
+			}
+			continue
+		} else if err != nil {
+			r.bad(key, "cannot be read: %s", err)
+			continue
+		}
+		r.adapters[alias] = &bound{Adapter: a, params: r.params(alias, a)}
+	}
+	for _, alias := range slices.Sorted(maps.Keys(r.file.Params)) {
+		if _, ok := r.file.Adapters[alias]; !ok {
+			r.bad([]string{"params", alias}, "is for an adapter that this binding does not have; it has %s", syntax.List(r.file.Adapters))
+		}
+	}
+}
+
+func (r *reader) params(alias string, a *adapter.Adapter) map[string]string {
+	given := r.file.Params[alias]
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		key := []string{"params", alias, name}
+		if _, ok := a.Params[name]; !ok {
+			r.bad(key, "is not a parameter of the adapter %s; it has %s", a.Name, syntax.List(a.Params))
+		} else if err := checkValue(given[name]); err != nil {
+			r.bad(key, "%s", err)
+		}
+	}
+	values := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(a.Params)) {
+		if value, ok := given[name]; ok {
+			values[name] = value
+		} else if p := a.Params[name]; p.Default != nil {
+			values[name] = *p.Default
+		} else {
+			r.bad([]string{"params", alias, name}, "is missing; the adapter %s requires it", a.Name)
+		}
+	}
+	return values
+}
+
+// rows reads who provides what.
+func (r *reader) rows() map[string]*bound {
+	rows := map[string]*bound{}
+	for _, name := range slices.Sorted(maps.Keys(r.file.Bind)) {
+		key := []string{"bind", name}
+		_, isGroup := r.vocabulary.Groups[name]
+		if _, ok := r.vocabulary.Capability(name); !ok && !isGroup {
+			r.bad(key, "is neither a group nor a capability")
+			continue
+		}
+		alias := r.file.Bind[name]
+		if alias == adapter.Unavailable {
+			rows[name] = nil
+			continue
+		}
+		if _, ok := r.file.Adapters[alias]; !ok {
+			r.bad(key, "names %q, which is neither %s nor in adapters; there are %s", alias, adapter.Unavailable, syntax.List(r.file.Adapters))
+			continue
+		}
+		a := r.adapters[alias]
+		if a == nil {
+			continue // its defects are already reported
+		}
+		if _, ok := a.Groups[name]; isGroup && !ok {
+			r.bad(key, "names %s, which provides nothing of this group", alias)
+		} else if _, ok := a.Capabilities[name]; !isGroup && !ok {
+			r.bad(key, "names %s, which does not provide this capability", alias)
+		}
+		rows[name] = a
+	}
+	if _, ok := rows[defaultGroup]; !ok {
+		a, err := adapter.Open("", defaultAdapter, r.vocabulary)
+		if err != nil {
+			panic(err) // The adapter is part of the binary, and a test reads it.
+		}
+		rows[defaultGroup] = &bound{Adapter: a, params: r.params("", a)}
+	}
+	return rows
+}
+
+func (r *reader) targets() {
+	for _, name := range slices.Sorted(maps.Keys(r.file.Targets)) {
+		if !slices.Contains(Targets, name) {
+			r.bad([]string{"targets", name}, "is not a target; there are %s", strings.Join(Targets, ", "))
+		}
+		roles := r.file.Targets[name].Roles
+		for _, role := range slices.Sorted(maps.Keys(roles)) {
+			key := []string{"targets", name, "roles", role}
+			if _, ok := r.vocabulary.Roles[role]; !ok {
+				r.bad(key, "is not a role; the roles are %s", syntax.List(r.vocabulary.Roles))
+			} else if err := checkValue(roles[role]); err != nil {
+				r.bad(key, "%s", err)
+			}
+		}
+	}
+}

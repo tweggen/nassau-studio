@@ -1,0 +1,75 @@
+# GitHub through its command line tool gh: issues, pull requests and Actions.
+#
+# The state of an open issue is a label named in_progress, review or blocked. A ticket that a human
+# still has to shape has the label triage. The labels have to exist in the repository.
+format = 0
+name = "github"
+version = "0.1.0"
+params = { repo = { required = true } }
+
+[group.tracker]
+name = "GitHub Issues"
+[group.tracker.notes]
+fallback = "Use `gh api` if a `gh` subcommand fails."
+shaping = "An issue with the label `triage` waits for a human to shape it."
+
+[capability."tracker.claim"]
+call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --add-assignee @me`"
+drops = ["branch"]
+[capability."tracker.claim".notes]
+holder = "The assignee holds an issue: `gh issue view <ticket> --repo {{param.repo}} --json assignees`."
+unshaped = "{{tracker.name}} does not refuse an issue with the label `triage`, so look for the label first."
+
+[capability."tracker.set_state"]
+call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --add-label {{arg.state}} --remove-label <old state>`"
+notes = { merge_guard = "{{tracker.name}} does not check the pull request, so first confirm the merge with {{codehost.merge_state}}." }
+
+[[capability."tracker.set_state".variant]]
+when = { state = "done" }
+call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
+
+[capability."tracker.link"]
+call = "`gh issue comment {{arg.ticket}} --repo {{param.repo}} --body \"{{arg.relation}} #{{arg.other}}\"`"
+
+[capability."tracker.file"]
+call = "`gh issue create --repo {{param.repo}} --title \"{{arg.title}}\" --body \"<text>\"`"
+
+[[capability."tracker.file".variant]]
+when = { shaping = "triage" }
+call = "`gh issue create --repo {{param.repo}} --title \"{{arg.title}}\" --body \"<text>\" --label triage`"
+
+[capability."tracker.read"]
+call = "`gh issue view {{arg.ticket}} --repo {{param.repo}} --comments`"
+
+[capability."tracker.comment"]
+call = "`gh issue comment {{arg.ticket}} --repo {{param.repo}} --body \"{{arg.text}}\"`"
+
+[capability."tracker.next"]
+call = "`gh issue list --repo {{param.repo}} --search \"no:assignee -label:triage -label:blocked sort:created-asc\"`"
+
+[capability."tracker.release"]
+call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --remove-assignee @me`"
+
+[group.codehost]
+name = "GitHub"
+notes = { fallback = "Use `gh api` if a `gh` subcommand fails." }
+
+[capability."codehost.open_pr"]
+call = "`gh pr create --repo {{param.repo}} --head {{arg.branch}} --title \"{{arg.title}}\" --body \"<text>\"`"
+
+[capability."codehost.merge_state"]
+call = "`gh pr view {{arg.pr}} --repo {{param.repo}} --json state,mergedAt,mergeCommit`"
+notes = { before_push = "Push with `[ \"$(gh pr view <pr> --repo {{param.repo}} --json state --jq .state)\" = OPEN ] && git push`." }
+
+[capability."codehost.delete_branch"]
+call = "`git push origin --delete {{arg.branch}}`"
+
+[group.ci]
+name = "GitHub Actions"
+notes = { fallback = "Use `gh api` if a `gh` subcommand fails." }
+
+[capability."ci.runs"]
+call = "`gh run list --repo {{param.repo}} --branch {{arg.branch}}`"
+
+[capability."ci.status"]
+call = "`gh pr checks {{arg.pr}} --repo {{param.repo}}`"

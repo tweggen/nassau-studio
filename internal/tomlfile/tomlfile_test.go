@@ -1,0 +1,74 @@
+package tomlfile
+
+import (
+	"testing"
+)
+
+func TestPos(t *testing.T) {
+	const text = "\ufeff" + `top = 1
+inline = { a = 1, b = { c = 2 } }
+
+[table."x.y"]
+key = "é"
+dotted.key = 1
+
+[[table."x.y".many]]
+when = 1
+
+[[table."x.y".many]]
+when = 2
+
+[later.sub]
+z = 1
+
+[later]
+y = 1
+
+[array]
+list = [
+  { p = 1 },
+  { p = 2, q = 3 },
+  {},
+]
+plain = [1, 2]
+`
+	var v any
+	lines, err := Decode("f", []byte(text), &v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		key  []string
+		line int
+	}{
+		{[]string{"top"}, 1},
+		{[]string{"inline", "a"}, 2},
+		{[]string{"inline", "b", "c"}, 2},
+		{[]string{"table"}, 4},
+		{[]string{"table", "x.y"}, 4},
+		{[]string{"table", "x.y", "key"}, 5},
+		{[]string{"table", "x.y", "dotted", "key"}, 6},
+		{[]string{"table", "x.y", "dotted"}, 6},
+		{[]string{"table", "x.y", "missing"}, 4},
+		{[]string{"table", "x.y", "many", "when"}, 9},
+		{[]string{"later"}, 17}, // its own line, not that of the part it has above
+		{[]string{"later", "sub"}, 14},
+		{[]string{"array", "plain"}, 26},
+		{[]string{"nope"}, 0},
+	}
+	for _, tt := range tests {
+		if got := lines.Pos(tt.key...); got.Line != tt.line {
+			t.Errorf("%s is at line %d, want %d", Key(tt.key...), got.Line, tt.line)
+		}
+	}
+	for i, want := range []int{8, 11, 8} { // there is no third one
+		if got := lines.Nth(i, "table", "x.y", "many"); got.Line != want {
+			t.Errorf("many %d is at line %d, want %d", i, got.Line, want)
+		}
+	}
+	for i, want := range []int{22, 23, 21} { // an empty table has no key to go by
+		if got := lines.Nth(i, "array", "list"); got.Line != want {
+			t.Errorf("list %d is at line %d, want %d", i, got.Line, want)
+		}
+	}
+}

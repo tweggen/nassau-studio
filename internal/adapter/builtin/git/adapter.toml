@@ -1,0 +1,15 @@
+# Checkouts through git worktree. Every binding uses it for the group workspace unless it says
+# otherwise.
+format = 0
+name = "git"
+version = "0.1.0"
+params = { remote = { default = "origin" }, branch = { default = "main" } }
+
+[group.workspace]
+name = "git"
+
+[capability."workspace.create_worktree"]
+call = "`git fetch {{param.remote}} && git worktree add --no-track -b {{arg.branch}} ../<repo>-{{arg.ticket}} {{param.remote}}/{{param.branch}}`"
+
+[capability."workspace.remove_worktree"]
+call = "`git worktree remove ../<repo>-{{arg.ticket}}`"

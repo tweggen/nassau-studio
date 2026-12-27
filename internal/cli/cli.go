@@ -2,24 +2,36 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"runtime"
 	"runtime/debug"
+	"slices"
+	"strings"
+
+	"go.nassau-records.de/bahamas/internal/adapter"
+	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/vocab"
 )
 
 // The exit codes of every command. 1 is reserved for a command that worked and found something
 // to report, such as a difference; that is not an error.
 const (
-	exitOK    = 0
-	exitError = 2
+	exitOK      = 0
+	exitProblem = 1
+	exitError   = 2
 )
 
 const usage = `Usage: bahamas <command>
 
 Commands:
-  version   print the version of this binary
-  help      print this text
+  adapter check DIR   check the adapter in a directory against the format
+  version             print the version of this binary
+  help                print this text
+
+DIR can also be builtin:NAME, for an adapter that is part of this binary.
 `
 
 // Run executes the command named by args, which excludes the program name, and returns the
@@ -30,6 +42,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	switch args[0] {
+	case "adapter":
+		if len(args) != 3 || args[1] != "check" {
+			return fail(stderr, "write it as: bahamas adapter check DIR")
+		}
+		return checkAdapter(args[2], stdout, stderr)
 	case "version", "--version":
 		if len(args) > 1 {
 			return fail(stderr, "version takes no arguments")
@@ -53,6 +70,30 @@ func write(stdout, stderr io.Writer, text string) int {
 		return fail(stderr, err.Error())
 	}
 	return exitOK
+}
+
+// checkAdapter reports the defects of an adapter on stdout, because they are the result.
+func checkAdapter(ref string, stdout, stderr io.Writer) int {
+	a, err := adapter.Open("", ref, vocab.Builtin())
+	var defects diag.Problems
+	if errors.As(err, &defects) {
+		text := defects.Error() + "\n" + fmt.Sprintf("%s is not valid. Defects: %d.\n", ref, len(defects))
+		return max(exitProblem, write(stdout, stderr, text))
+	}
+	if err != nil {
+		return fail(stderr, err.Error())
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s is valid: %s %s.\n", ref, a.Name, a.Version)
+	for _, group := range slices.Sorted(maps.Keys(a.Groups)) {
+		fmt.Fprintf(&b, "  %s: %s\n", group, strings.Join(a.Provides(group), ", "))
+	}
+	if private := a.PrivateNotes(); len(private) > 0 {
+		fmt.Fprintf(&b, "Private notes, which other processes do not know: %s.\n", strings.Join(private, ", "))
+	}
+	b.WriteString("This check only reads the adapter. It does not prove that a call works.\n")
+	return write(stdout, stderr, b.String())
 }
 
 func versionLine() string {

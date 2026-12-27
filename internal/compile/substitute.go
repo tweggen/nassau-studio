@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"go.nassau-records.de/bahamas/internal/source"
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 var (
@@ -87,7 +87,7 @@ func (c *compiler) replace(l *line) (string, bool) {
 }
 
 // checked returns the value of a placeholder, or "" after reporting a problem.
-func (c *compiler) checked(l *line, ph *source.Placeholder) string {
+func (c *compiler) checked(l *line, ph *syntax.Placeholder) string {
 	value, err := c.value(ph)
 	switch {
 	case err != nil:

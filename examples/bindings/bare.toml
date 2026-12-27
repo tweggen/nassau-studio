@@ -1,0 +1,22 @@
+# GitHub for tickets, code and CI. Decisions are kept in a file of the repository.
+format = 0
+name = "bare"
+
+[adapters]
+github = "builtin:github"
+bare = "builtin:bare"
+
+[bind]
+tracker = "github"
+codehost = "github"
+ci = "github"
+knowledge = "bare"
+"knowledge.brief" = "unavailable"
+"knowledge.import_document" = "unavailable"
+deployment = "unavailable"
+
+[params.github]
+repo = "example/lighthouse"
+
+[targets.claude-md.roles]
+reviewer = "a subagent with a fresh context that only reads"

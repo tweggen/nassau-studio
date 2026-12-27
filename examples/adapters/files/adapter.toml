@@ -1,0 +1,38 @@
+# Tickets as Markdown files in the repository. It stands in for the adapter of an outside vendor.
+#
+# It provides neither tracker.link nor tracker.release, so a process that uses them needs a row for
+# them in the binding.
+format = 0
+name = "files"
+version = "0.1.0"
+params = { dir = { default = "tickets" } }
+
+[group.tracker]
+name = "the ticket files in `{{param.dir}}/`"
+[group.tracker.notes]
+shaping = "A ticket in `{{param.dir}}/ideas/` waits for a human to shape it."
+x_numbering = "The number of a new ticket is the highest one in `{{param.dir}}/` plus one."
+
+[capability."tracker.claim"]
+call = "write your name and the branch {{arg.branch}} into `{{param.dir}}/{{arg.ticket}}.md` and push that commit first"
+
+[capability."tracker.set_state"]
+call = "set `state: {{arg.state}}` in `{{param.dir}}/{{arg.ticket}}.md`"
+notes = { merge_guard = "Nothing checks this, so first confirm the merge with {{codehost.merge_state else \"`git log origin/main`\"}}." }
+
+[capability."tracker.file"]
+call = "create `{{param.dir}}/<number>.md` with the title \"{{arg.title}}\""
+
+[[capability."tracker.file".variant]]
+when = { shaping = "triage" }
+call = "create `{{param.dir}}/ideas/<number>.md` with the title \"{{arg.title}}\""
+
+[capability."tracker.read"]
+call = "read `{{param.dir}}/{{arg.ticket}}.md`"
+
+[capability."tracker.comment"]
+call = "add a dated line at the end of `{{param.dir}}/{{arg.ticket}}.md`"
+drops = ["text"]
+
+[capability."tracker.next"]
+call = "take the lowest number in `{{param.dir}}/` that has `state: open`"

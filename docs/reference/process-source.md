@@ -1,7 +1,9 @@
 # The process source
 
 **Format 0.** It may change until version 1 is declared. The capabilities, their arguments and the
-note keys are in [`vocabulary.toml`](../../internal/vocab/vocabulary.toml).
+note keys are in [`vocabulary.toml`](../../internal/vocab/vocabulary.toml). What replaces a placeholder
+comes from [adapters](adapters.md), which a [binding](bindings.md) chooses.
+[`examples/process`](../../examples/process) uses everything on this page.
 
 A process source is a directory with a `process.toml` and the Markdown files it lists. Everything on
 this page is checked for the whole source, also for parts that the chosen tags leave out. An error
@@ -89,12 +91,15 @@ organisation and needs no entry in the vocabulary.
 ```
 
 - A directive is one line of its own and may be indented. Values are written as in placeholders, so a
-  list with a comma needs quotes. `<!-- bahamas:` elsewhere in a line is an error, and so is a comment that
-  starts with the word `bahamas` but is not a directive. To show a directive, use a code block.
+  list with a comma needs quotes. `<!-- bahamas:` elsewhere in a line is an error, and so is a line that
+  starts with a comment whose first word is `bahamas` but that is not a directive. To show a directive,
+  use a code block.
 - **`if`** keeps its content when all its `tags` are set.
 - **`optional-if-unbound`** drops its content when something it depends on is unavailable: a capability in
   `needs`, or a call or a tool's name in it that has no `else`. A note does not count. Blocks inside are
-  resolved first, so what they dropped does not count either.
+  resolved first, so what they dropped does not count either. If the reason is a tool's name and the
+  binding has rows for single capabilities of that group but none for the group, compiling warns, because
+  nobody decided that.
 - **`section`** stands on the line after a level 2 heading. `id` is required and unique. `tags` and
   `optional-if-unbound` work as for a block, and `needs` requires `optional-if-unbound`.
 - Blocks, sections and numbered lists can go on in the next file.
@@ -105,7 +110,8 @@ organisation and needs no entry in the vocabulary.
 
 - **A heading** starts at the beginning of a line with one to six `#` and a blank. `#tag` is text. A
   heading that is indented by one to three spaces is an error, because a code host would show it as a
-  heading. The underlined form is not recognised, so it does not end a section. The heading of a section cannot be empty.
+  heading. The underlined form is not recognised, so it does not end a section. The heading of a section
+  cannot be empty.
 - **A code block** starts with a line of three or more backticks or tildes, which may be indented. It ends
   at a line with at least as many of the same and nothing after them. As on a code host, a line with
   backticks at the start and more of them later is a code span. A code block has to end in its file, and

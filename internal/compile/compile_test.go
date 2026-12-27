@@ -14,7 +14,7 @@ import (
 	"go.nassau-records.de/bahamas/internal/vocab"
 )
 
-// stub is a binding made of texts. Adapters replace it in step 3 of the P1 plan.
+// stub is a binding made of texts, for cases that real adapters make hard to see.
 type stub struct {
 	calls map[string]string // capability to text; "-" is unavailable, no entry is unbound
 	names map[string]string // no entry means that nobody speaks for the group
@@ -41,6 +41,9 @@ func (s stub) Call(capability string, args map[string]string) (string, error) {
 func (s stub) Name(group string) (string, bool, error) {
 	if group == "ci" {
 		return "", false, errors.New("no row in the binding covers this group")
+	}
+	if group == "workspace" {
+		return "", false, ErrNoSpeaker
 	}
 	text, ok := s.names[group]
 	return text, ok, nil
@@ -97,7 +100,8 @@ params = { rounds = { value = "3" } }
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Compile(p, b, tags)
+	result, err := Compile(p, b, tags)
+	return result.Text, err
 }
 
 func doc(lines ...string) string { return strings.Join(lines, "\n") + "\n" }
@@ -345,5 +349,54 @@ func TestCompilingTwiceGivesTheSame(t *testing.T) {
 	}
 	if !strings.Contains(first, "§41") {
 		t.Error("the text has no reference to the last section")
+	}
+}
+
+// The stub has a capability row for workspace but no group row.
+func TestNoSpeaker(t *testing.T) {
+	const (
+		optional = "<!-- bahamas:optional-if-unbound -->"
+		end      = "<!-- bahamas:end -->"
+	)
+	compile := func(text string) (Result, error) {
+		p, err := source.Load(fstest.MapFS{
+			"process.toml": {Data: []byte("format = 0\nname = \"p\"\nversion = \"1.0.0\"\ntitle = \"P\"\noutput = \"P.md\"\nfiles = [\"p.md\"]\n")},
+			"p.md":         {Data: []byte(text)},
+		}, "src", vocab.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Compile(p, binding(), nil)
+	}
+	tests := []struct {
+		name, text, want string
+		warnings         []string // the start of each
+	}{
+		{"dropped", doc("a", optional, "{{workspace.name}}", end), "a\n",
+			[]string{"src/p.md:2: this part is dropped, because it uses {{workspace.name}}: only single capabilities"}},
+		{"dropped section", doc("a", "## B", "<!-- bahamas:section id=b optional-if-unbound -->", "{{workspace.name}}"), "a\n",
+			[]string{"src/p.md:3: this part is dropped"}},
+		{"used twice", doc("a", optional, "{{workspace.name}} {{workspace.name}}", end), "a\n", []string{"src/p.md:2: "}},
+		{"else", doc("a", optional, `{{workspace.name else "b"}}`, end), "a\nb\n", nil},
+		{"unavailable is a decision", doc("a", optional, "{{knowledge.name}}", end), "a\n", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := compile(tt.text)
+			if err != nil || result.Text != tt.want {
+				t.Errorf("got %q, %v; want %q", result.Text, err, tt.want)
+			}
+			if len(result.Warnings) != len(tt.warnings) {
+				t.Fatalf("warnings are %v, want %d", result.Warnings, len(tt.warnings))
+			}
+			for i, w := range result.Warnings {
+				if !strings.HasPrefix(w.Error(), tt.warnings[i]) {
+					t.Errorf("warning is %q, want %q", w.Error(), tt.warnings[i])
+				}
+			}
+		})
+	}
+	if _, err := compile("{{workspace.name}}\n"); err == nil || !strings.Contains(err.Error(), "only single capabilities of this group are bound") {
+		t.Errorf("outside an optional part the error is %v", err)
 	}
 }

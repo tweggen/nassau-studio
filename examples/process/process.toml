@@ -1,0 +1,22 @@
+# The process of an invented team that maintains a small open-source library. It shows every
+# feature of the format; it is not a recommendation.
+format = 0
+name = "lighthouse"
+version = "1.2.0"
+title = "How the Lighthouse team works"
+output = "LIGHTHOUSE-PROCESS.md"
+files = ["process.md", "releases.md"]
+tags = ["website", "translations"]
+
+[roles]
+owner = "the maintainer on duty"
+coordinator = "the session that the maintainer talks to"
+implementer = "the author"
+reviewer = "someone who did not write the change"
+
+[params."review.max_days"]
+value = "3"
+tightens = "down"
+
+[params."release.weekday"]
+value = "Thursday"

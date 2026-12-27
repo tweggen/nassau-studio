@@ -1,0 +1,25 @@
+# Knowledge in a Markdown file of the repository, for teams without a knowledge tool.
+format = 0
+name = "bare"
+version = "0.1.0"
+params = { file = { default = "docs/DECISIONS.md" } }
+
+[group.knowledge]
+name = "`{{param.file}}`"
+
+[capability."knowledge.ask"]
+call = "read `{{param.file}}`"
+drops = ["question"]
+
+[capability."knowledge.record_convention"]
+call = "add a dated entry to `{{param.file}}`, marked `{{arg.authority}}`, with the reason"
+drops = ["text", "polarity", "component"]
+
+[capability."knowledge.record_finding"]
+call = "add a dated entry to `{{param.file}}`"
+drops = ["text", "component"]
+
+[capability."knowledge.retire_rule"]
+call = "mark the old entry in `{{param.file}}` as replaced and name the new one"
+drops = ["rule"]
+notes = { replacing = "A new entry changes nothing about an old one, so mark the old one yourself." }
