@@ -22,6 +22,8 @@ func TestRun(t *testing.T) {
 		{"version flag", []string{"--version"}, 0, versionPattern, ""},
 		{"version with argument", []string{"version", "x"}, 2, "", `takes no arguments`},
 		{"help", []string{"help"}, 0, `^Usage: bahamas`, ""},
+		{"help flag", []string{"--help"}, 0, `^Usage: bahamas`, ""},
+		{"short help flag", []string{"-h"}, 0, `^Usage: bahamas`, ""},
 		{"no command", nil, 2, "", `^Usage: bahamas`},
 		{"unknown command", []string{"snyc"}, 2, "", `unknown command "snyc"`},
 	}

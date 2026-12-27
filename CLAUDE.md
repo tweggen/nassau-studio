@@ -59,10 +59,10 @@ go vet ./...
 go mod tidy -diff           # must print nothing
 ```
 
-- Set `CGO_ENABLED=0`, as CI does. The `go` command downloads the version in the `toolchain` line of
-  `go.mod`; CI fails if it builds with another one.
-- `main.go` only calls `internal/cli`. All packages are under `internal/`: the command line and the
-  file formats are the public interface, not a Go API.
+- Set `CGO_ENABLED=0`, as CI does. An older `go` command downloads the version in the `toolchain` line
+  of `go.mod`, a newer one is used as it is; CI requires exactly that version.
+- `main.go` only calls `internal/cli`. All other packages are under `internal/`: the command line and
+  the file formats are the public interface, not a Go API.
 - Commands exit with 0 for success and 2 for an error. 1 means the command worked and found
   something to report, such as a difference (plan 02 §1).
 - The version comes from the git tag through Go's build information. Never write one in the source.
