@@ -44,7 +44,8 @@ tightens = "up"
 - A **word** starts with a lower-case letter, followed by lower-case letters, digits, `-` and `_`. Names,
   tags, roles and section ids are words; a parameter name is words joined by dots.
 - The title, a role's wording and a parameter's value stand on one line and go into the output as they
-  are. Reading `process.toml` rejects a line break in them, and a `{{`, because nothing would replace it.
+  are. Reading `process.toml` rejects a line break in them, a blank text, and a `{{`, because nothing would
+  replace it.
 
 ## Placeholders
 
@@ -148,6 +149,8 @@ These are errors:
 - a call or a tool's name with nothing to substitute and no `else`, outside an `optional-if-unbound` part;
 - a reference to a section that was dropped;
 - a list marker or a heading with nothing left after it once the placeholders are replaced;
-- an empty text from an adapter for a call or a tool's name;
+- an empty or blank text from an adapter for a call or a tool's name;
+- a text at the start of a line that would begin a heading, a list item, a quote or a comment, or that would begin
+  or end a code block;
 - a text with a line break;
 - a text with `|` in a line that starts with `|`, because it would add a cell to the table.

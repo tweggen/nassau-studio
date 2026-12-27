@@ -10,7 +10,7 @@ import (
 	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
-// For returns the binding as the compiler sees it for one target.
+// For returns the binding as the compiler sees it for one of target.Names.
 func (b *Binding) For(target string) compile.Binding {
 	return resolver{b, b.targets[target].Roles}
 }

@@ -66,10 +66,10 @@ func binding() stub {
 	return stub{
 		calls: map[string]string{
 			"tracker.claim": "CLAIM", "tracker.set_state": "SET", "tracker.next": "a|b", "tracker.read": "two\nlines",
-			"tracker.link": "", "knowledge.ask": "ASK", "knowledge.brief": "-", "deployment.live_revision": "-",
+			"tracker.link": "", "tracker.release": " ", "knowledge.ask": "ASK", "knowledge.brief": "-", "deployment.live_revision": "-",
 		},
 		names: map[string]string{"tracker": "Tickets", "codehost": ""},
-		notes: map[string]string{"tracker.set_state.merge_guard": "GUARD", "tracker.x_gap": "GAP"},
+		notes: map[string]string{"tracker.set_state.merge_guard": "GUARD", "tracker.x_gap": "GAP", "tracker.x_heading": "# H", "tracker.x_item": "- I", "tracker.x_fence": "```"},
 		roles: map[string]string{"implementer": "a subagent"},
 	}
 }
@@ -162,6 +162,8 @@ func TestCompile(t *testing.T) {
 		{"inner block drops alone", doc(optional, "a", optional, "{{knowledge.brief}}", end, "b", end), nil, doc("a", "b")},
 		{"what a tag dropped does not count", doc(optional, "a", ifDeploys, "{{knowledge.brief}}", end, end), nil, doc("a")},
 		{"what a tag kept counts", doc("x", optional, "a", ifDeploys, "{{knowledge.brief}}", end, end), []string{"deploys"}, doc("x")},
+		{"structure in the source and the text", doc("- {{tracker.note.x_item}}", "", "a {{tracker.note.x_heading}}", "", "```", "{{tracker.note.x_heading}}", "```"), nil,
+			doc("- - I", "", "a # H", "", "```", "# H", "```")},
 		{"unbound does not matter where a tag drops it", doc("a", ifDeploys, "{{ci.runs}}", end), nil, doc("a")},
 
 		// Sections
@@ -233,6 +235,11 @@ func TestCompileRejects(t *testing.T) {
 		{"else does not cover unbound", `{{codehost.open_pr else "x"}}`, []string{"src/p.md:1: {{codehost.open_pr}}: no row"}},
 		{"unbound in an optional block, reported once", "<!-- bahamas:optional-if-unbound -->\n{{codehost.open_pr}}\n<!-- bahamas:end -->",
 			[]string{"src/p.md:2: {{codehost.open_pr}}: no row"}},
+		{"blank text", "{{tracker.release}}", []string{"src/p.md:1: {{tracker.release}}: the adapter's text for it is empty"}},
+		{"heading from an adapter", "{{tracker.note.x_heading}}", []string{"src/p.md:1: the text that is substituted at the start"}},
+		{"list item from an adapter, indented", "a\n  {{tracker.note.x_item}} b", []string{"src/p.md:2: the text that is substituted at the start"}},
+		{"code block ended by an adapter", "```\n{{tracker.note.x_fence}}\n```", []string{"src/p.md:2: the text that is substituted at the start"}},
+		{"heading left by nothing", "{{tracker.note.fallback}} # a", []string{"src/p.md:1: the text that is substituted at the start"}},
 		{"unbound with else, in a part that is dropped", "<!-- bahamas:optional-if-unbound needs=knowledge.brief -->\n{{codehost.open_pr else \"x\"}} {{ci.name else \"y\"}}\n<!-- bahamas:end -->",
 			[]string{"src/p.md:2: {{codehost.open_pr}}: no row", "src/p.md:2: {{ci.name}}: no row"}},
 		{"unbound note in a part that is dropped", "<!-- bahamas:optional-if-unbound needs=knowledge.brief -->\n{{ci.note.fallback}}\n<!-- bahamas:end -->",

@@ -535,7 +535,9 @@ All three were answered with yes on 2026-12-27.
 - Whether Cursor's desktop app loads `AGENTS.md` and an always-applied rule together, and whether its
   terminal agent follows `@` imports in `CLAUDE.md`.
 
-Step 4 tests these where the harness is available. Tag rulesets and the handling of secrets for
+Step 4 could test none of these: Codex and Cursor were not installed where it was built, and its session starts
+nested Claude Code sessions without a folder's `CLAUDE.md`. That the text arrives is therefore also still to be
+seen in each of the three. Tag rulesets and the handling of secrets for
 Dependabot are GitHub's documented behaviour as remembered, not looked up; steps 5 and 9 confirm them.
 
 ## 16. Review log

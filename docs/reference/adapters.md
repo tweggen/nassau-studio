@@ -32,7 +32,7 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
 | `format` | always `0`; another number is an error |
 | `name` | a word: a lower-case letter, followed by lower-case letters, digits, `-` and `_`; not `unavailable` |
 | `version` | a semantic version such as `1.0.0` or `1.0.0-rc.1`, without build metadata |
-| `params` | values that the binding sets, each either `required = true` or with a `default` that is not empty |
+| `params` | values that the binding sets, each either `required = true` or with a `default` that is not blank |
 | `group.<group>` | required for every group the adapter provides a capability of, and not allowed for another |
 | … `name` | how a sentence names the tool in the role of this group; required |
 | … `notes` | notes about the tool in the role of this group; optional |

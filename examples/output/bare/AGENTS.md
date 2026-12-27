@@ -1,3 +1,5 @@
+<!-- bahamas:process-begin process lighthouse 1.2.0, binding bare. Do not edit up to process-end; change the source and run bahamas sync. -->
+
 # How the Lighthouse team works
 
 This page is for people and coding agents alike. Questions about it go to the maintainer on duty.
@@ -22,7 +24,7 @@ An idea that nobody has thought through is filed for a human: `gh issue create -
 ## 2. Changes
 
 - Every change starts from a ticket (§1) and gets a pull request: `gh pr create --repo example/lighthouse --head <branch> --title "<title>" --body "<text>"`.
-- The change is written by the author and reviewed by a subagent with a fresh context that only reads. Without a review
+- The change is written by the author and reviewed by someone who did not write the change. Without a review
   after 3 days, the maintainer on duty decides.
 - Push with `[ "$(gh pr view <pr> --repo example/lighthouse --json state --jq .state)" = OPEN ] && git push`.
 - Set the ticket to review: `gh issue edit <ticket> --repo example/lighthouse --add-label review --remove-label <old state>`. After the merge, close it:
@@ -30,8 +32,8 @@ An idea that nobody has thought through is filed for a human: `gh issue create -
 
 | Kind of change | Who agrees |
 |---|---|
-| Documentation | a subagent with a fresh context that only reads |
-| Public API | a subagent with a fresh context that only reads and the maintainer on duty |
+| Documentation | someone who did not write the change |
+| Public API | someone who did not write the change and the maintainer on duty |
 
 A change to the website needs a screenshot in the pull request.
 
@@ -80,3 +82,5 @@ Translators work in the tickets, so tell them there when a text changes.
 ## Changing this page
 
 Anyone can propose a change, and the maintainer on duty decides. A "no" gets a reason: add a dated entry to `docs/DECISIONS.md`, marked `stated`, with the reason.
+
+<!-- bahamas:process-end -->

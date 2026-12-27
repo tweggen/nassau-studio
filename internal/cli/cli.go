@@ -27,11 +27,26 @@ const (
 const usage = `Usage: bahamas <command>
 
 Commands:
+  sync                compile a process and write the files of the targets
+  check               compile the same and compare it with the files; writes nothing
   adapter check DIR   check the adapter in a directory against the format
   version             print the version of this binary
   help                print this text
 
-DIR can also be builtin:NAME, for an adapter that is part of this binary.
+Arguments of sync and check:
+  --process DIR       the process source
+  --binding FILE      the binding
+  --target NAME       agents-md, claude-md or cursor-rules; can be repeated
+  --tags A,B          the tags that apply
+  --param A.NAME=X    a parameter of the adapter A, instead of the one in the binding;
+                      can be repeated
+  --out DIR           the root of the repository; the current directory by default
+  --outputs-only      DIR is not the root of a repository, so nothing has to import the output
+
+The DIR of adapter check can also be builtin:NAME, for an adapter in this binary.
+
+Exit codes: 0 all is well; 1 there is something to do, such as a difference or a line to add by
+hand; 2 an error, after which nothing has changed.
 `
 
 // Run executes the command named by args, which excludes the program name, and returns the
@@ -42,6 +57,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	switch args[0] {
+	case "sync":
+		return runSync(args[1:], stdout, stderr)
+	case "check":
+		return runCheck(args[1:], stdout, stderr)
 	case "adapter":
 		if len(args) != 3 || args[1] != "check" {
 			return fail(stderr, "write it as: bahamas adapter check DIR")
