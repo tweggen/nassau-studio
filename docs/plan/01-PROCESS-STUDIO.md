@@ -1,8 +1,7 @@
 # Process Studio — compile, distribute and run an engineering process for agents
 
-**Status:** In review (STU-3). The owner answered all of §10 on 2026-12-23 and 2026-12-27
-(CYB-526), and those answers are applied throughout. P0's gate is met. The version before the
-answers was Fable GREEN on 2026-10-13; the revision with them is under review (§12).
+**Status:** Fable review GREEN (2026-12-27, STU-3), after the owner's answers to §10 of 2026-12-23
+and 2026-12-27 (CYB-526) were applied throughout. P0's gate is met. Next is the P1 plan.
 **Copied from:** `docs/seeds/process-studio/01-PROCESS-STUDIO.md` in the private repository
 `tweggen/cyber` at commit `5b70f8d9` (PR #268; tickets CYB-388 and CYB-526). This copy is the
 source of truth from here on, and further work is tracked in YouTrack project STU, not CYB.
@@ -82,7 +81,8 @@ Nassau's process and bindings are its first content, kept in a separate, private
 
   The process defines what a role does. The binding's **target section** (per harness) says how
   it is realised: which agent type and model spawn an implementer, or that a harness has no
-  subagents and the coordinator does both. Model names appear only there.
+  subagents and the coordinator does both. Model names appear only there. `AGENTS.md` is read by
+  several harnesses; the P1 plan settles what its target section says.
 - **Adapter.** Per tool (e.g. thinktank, Crew, GitHub): for each capability it provides, the call
   template, display name and notes, and per harness the wiring it needs (MCP registration, hooks,
   skills). An adapter is declarative data: `studio` executes no code from it. Shipped with Studio
@@ -333,7 +333,7 @@ process is the bare compile, for outside contributors and their agents (§9).
 |---|---|---|
 | **P0** Bootstrap | this repository on a code host, a tracker project, a knowledge scope; owner answers to §10 | Q1, Q2, Q4–Q8 answered; Q3 provisionally — **met 2026-12-27**: `tweggen/nassau-studio` and `tweggen/nassau-process` on GitHub, YouTrack project STU and its own thinktank, every question answered (§10) |
 | **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `studio sync`, `studio check` and `studio adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2a; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
-| **P2a** Manifest and levels | `.studio.toml`, `.studio.lock`, binding parameters, adoption levels, profiles, `studio check` against the lock and `studio check --digests-only`, `upgrade`, `explain`; adapter packages, versioned and pinned by digest in the lock; emission of hooks, skills and MCP configuration for L2 and L3; signer verification once the mechanism is decided (§6.4), digest pinning alone until then | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber at L2 and L3 with its wiring emitted by `sync` and verified by `check` (the cyber side is a CYB ticket) |
+| **P2a** Manifest and levels | `.studio.toml`, `.studio.lock`, binding parameters, adoption levels, profiles, `studio check` against the lock and `studio check --digests-only`, `upgrade`, `explain`; adapter packages, versioned and pinned by digest in the lock; emission of hooks, skills and MCP configuration for L2 and L3; signer verification once the mechanism is decided (§6.4), digest pinning alone until then | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber at L2 and L3 with its wiring emitted by `sync` and verified by `check` (the cyber side is a CYB ticket; the P2a plan says whether Studio or thinktank's own installer owns the hooks there) |
 | **P2b** Init and overlays | `studio init` with the instruction-file split (case a), overlays with the additive check, waivers | QBX adopted at L1 by `studio init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
 | **P3** After-merge automation | merge and deploy handlers (§6.2) through the binding | in cyber, a merge moves the ticket to Done and reports the changed paths, with no agent involved; the live revision is recorded on deploy |
 | **P4** Workspaces | workspace manifest, worktree sets, linked PRs (case b) | one ticket touching cyber and QBX runs end to end as one worktree set |
@@ -345,7 +345,8 @@ most uncertain, and it should be designed only after P3 shows which steps are le
 and humans. Because of Q7, P6 is planned work.
 
 P1 is larger than first costed, because of Q4's third target and Q5's adapter contract and
-external documentation. Re-estimate it when it is filed.
+external documentation. Re-estimate it when it is filed. The same goes for P2a, which now also
+carries the wiring for L2 and L3 and three gates.
 
 **Stop gates.** P3 starts only after ten tickets each in cyber and QBX have gone
 claim-to-merge on compiled output and at least one minor process bump has shipped through
@@ -409,9 +410,10 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
 - **`tweggen/nassau-process`** (GitHub, **private**): Nassau's content. It holds the process
   source, profiles, overlays, the Nassau bindings and, until the contract is stable, the Crew and
   thinktank adapters. The first binding is Crew+thinktank, the house binding: GitHub for
-  repositories and CI, YouTrack, thinktank. The second is the bare binding: GitHub Issues for the tracker, a checked-in `docs/DECISIONS.md` for knowledge, no hooks. The
-  third would be the Codeberg variant (§7), once decided. Its compiled output is what cyber, QBX,
-  `nassau-studio` and later repositories check in.
+  repositories and CI, YouTrack, thinktank. The second is the bare binding: GitHub Issues for the
+  tracker, a checked-in `docs/DECISIONS.md` for knowledge, no hooks. The third would be the Codeberg
+  variant (§7), once decided. Its compiled output is what cyber, QBX, `nassau-studio` and later
+  repositories check in.
 - **cyber/thinktank**: unchanged in role. Documents how thinktank fulfils the knowledge capability
   (the thinktank adapter, vendor-shipped once the contract is stable, plus a section in
   `docs/manual/chapters/04b-ai-agent-coder.md`) and gains no process features (owner decision,
@@ -518,3 +520,6 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-27: Fable round 2 of the revision: NOT GREEN, 3 required changes (what `check` verifies in
   which phase, wiring missing from P2a, who writes the house adapters) and 10 nits. All three and
   nine of the nits applied. What a target section means for `AGENTS.md` is left to the P1 plan.
+- 2026-12-27: Fable round 3 of the revision: GREEN. Closing nits applied. Not verified by any round:
+  Cursor's rule format, the Renovate, copier, Backstage and `repo` claims in §6.1, Codeberg's CI
+  options, and which issuers Sigstore accepts.
