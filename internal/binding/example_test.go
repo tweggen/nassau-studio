@@ -1,7 +1,6 @@
 package binding
 
 import (
-	"flag"
 	"os"
 	"regexp"
 	"strings"
@@ -11,8 +10,6 @@ import (
 	"go.nassau-records.de/bahamas/internal/source"
 	"go.nassau-records.de/bahamas/internal/vocab"
 )
-
-var update = flag.Bool("update", false, "write the expected output of the example")
 
 const examples = "../../examples/"
 
@@ -44,28 +41,6 @@ func exampleBinding(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return string(data)
-}
-
-// To accept a change of the output, run: go test ./internal/binding -run TestExample -update
-func TestExample(t *testing.T) {
-	for _, name := range []string{"bare", "files"} {
-		t.Run(name, func(t *testing.T) {
-			got := compileExample(t, exampleBinding(t, name))
-			file := "testdata/example-" + name + ".md"
-			if *update {
-				if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			want, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != string(want) {
-				t.Errorf("the output differs from %s:\n%s", file, got)
-			}
-		})
-	}
 }
 
 func TestExampleUsesEveryFeature(t *testing.T) {

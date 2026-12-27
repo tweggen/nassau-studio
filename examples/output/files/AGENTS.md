@@ -1,3 +1,5 @@
+<!-- bahamas:process-begin process lighthouse 1.2.0, binding files. Do not edit up to process-end; change the source and run bahamas sync. -->
+
 # How the Lighthouse team works
 
 This page is for people and coding agents alike. Questions about it go to the maintainer on duty.
@@ -73,3 +75,5 @@ Translators work in the tickets, so tell them there when a text changes.
 ## Changing this page
 
 Anyone can propose a change, and the maintainer on duty decides. A "no" gets a reason: add a dated entry to `NOTEBOOK.md`, marked `stated`, with the reason.
+
+<!-- bahamas:process-end -->

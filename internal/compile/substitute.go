@@ -13,6 +13,12 @@ var (
 	bareHeading = regexp.MustCompile(`^#{1,6}( [0-9]+\.)?$`)
 )
 
+// What a line starts with if it is more than a line of text.
+var (
+	fenceLine = regexp.MustCompile("^[ \t]*(```|~~~)")
+	structure = regexp.MustCompile(`^[ \t]*(#{1,6}[ \t]|[-*+][ \t]|[0-9]+[.)][ \t]|>|<!--)`)
+)
+
 // substitute replaces the placeholders and joins the lines.
 func (c *compiler) substitute(lines []*line) string {
 	var out strings.Builder
@@ -75,6 +81,10 @@ func (c *compiler) replace(l *line) (string, bool) {
 		return "", false
 	}
 	text := strings.TrimRight(b.String(), " \t")
+	if raw := l.Raw(); fenceLine.MatchString(text) && !fenceLine.MatchString(raw) ||
+		!l.Fenced && structure.MatchString(text) && !structure.MatchString(raw) {
+		c.problems.Add(l.Pos, "the text that is substituted at the start of this line would begin or end a heading, a list item, a quote, a code block or a comment")
+	}
 	if !l.Fenced {
 		if bareMarker.MatchString(text) {
 			c.problems.Add(l.Pos, "nothing is left of this list item but its marker; put it in an optional-if-unbound block or give an else text")

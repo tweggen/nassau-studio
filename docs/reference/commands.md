@@ -1,0 +1,68 @@
+# `bahamas sync` and `bahamas check`
+
+```
+bahamas sync  --process DIR --binding FILE --target NAME [--target NAME …]
+              [--tags A,B] [--param ADAPTER.NAME=VALUE …] [--out DIR] [--outputs-only]
+bahamas check (the same arguments)
+```
+
+`sync` compiles a [process](process-source.md) with a [binding](bindings.md) and writes the files of the targets.
+`check` compiles the same and compares the result with the files. It writes nothing and is meant for CI.
+
+| Argument | Meaning |
+|---|---|
+| `--process` | the directory of the process source |
+| `--binding` | the binding |
+| `--target` | `agents-md`, `claude-md` or `cursor-rules`; at least one |
+| `--tags` | the tags that apply, separated by commas; each has to be in the `tags` of the process |
+| `--param` | a parameter of an adapter, by the name the binding gives the adapter; wins over the binding |
+| `--out` | the root of the repository, which has to exist; the current directory by default |
+| `--outputs-only` | the directory is not the root of a repository, such as a collection of outputs: nothing has to import the output, and targets that overlap are fine |
+
+| Exit code | `sync` | `check` |
+|---|---|---|
+| 0 | all files are written or already current | all files are current |
+| 1 | the same, but something has to be done by hand | something differs or has to be done by hand |
+| 2 | an error; nothing has changed | an error |
+
+## Targets
+
+| Target | Writes | Stays yours |
+|---|---|---|
+| `claude-md` | the file named by `output` in `process.toml`, as a whole | `CLAUDE.md`, with an import such as `@EXAMPLE-PROCESS.md` |
+| `agents-md` | the part of `AGENTS.md` between two markers | everything around them |
+| `cursor-rules` | `.cursor/rules/<name of the process>.mdc`, as a whole | the other rules |
+
+Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-rules` is for a repository without an
+`AGENTS.md`: Cursor reads both and would see the process twice, so the two together give a warning.
+
+- **If `AGENTS.md` is a link to `CLAUDE.md`,** choose only `agents-md`. With both, Claude Code gets the process twice.
+- **`sync` does not edit text that is yours.** If something is missing there, it says which lines to add, writes
+  the other files and exits with 1. `check` reports the same as a difference.
+- **The import** is `@` and the name of the output, or `@./` and the name, between white space, in the `CLAUDE.md` at
+  the root. It does not count in a code span, a code block, a comment or a block of HTML: between `<rules>` and `</rules>`
+  it needs a blank line before and after it. If in doubt, `check` says that it is missing.
+  Other files, such as `.claude/CLAUDE.md`, are not looked at.
+- **The markers** each stand on a line of their own:
+
+  ```
+  <!-- bahamas:process-begin -->
+  <!-- bahamas:process-end -->
+  ```
+
+  `sync` replaces everything from the first to the second and writes the origin of the text into the first. Every
+  line that looks like a marker counts, also in a code block. If there is not exactly one pair in this order, the file
+  is left alone. That includes an empty file. A missing `AGENTS.md` is created.
+- **The size of `AGENTS.md`:** above 32 KiB there is a warning, because Codex by default cuts off what comes after.
+  Its limit is for all `AGENTS.md` files on the way to the working directory together; the warning knows only this one.
+
+## Files
+
+- An output says in a comment which process, version and binding it comes from. It does not name the version of
+  `bahamas`, so a new release alone changes no output.
+- The same input always gives the same bytes: UTF-8, LF, no time stamps.
+- CRLF on disk is no difference, so a checkout on Windows passes `check`. In an `AGENTS.md` whose first marker
+  ends with CRLF, the part between the markers is written that way too.
+- All files are prepared before the first one is replaced. If replacing fails, `sync` puts the earlier ones back.
+- Where a file is a symbolic link, the file it leads to is written and the link stays.
+- The `sync` command that `check` prints is quoted for a POSIX shell.

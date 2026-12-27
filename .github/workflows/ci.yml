@@ -55,6 +55,17 @@ jobs:
           go build -trimpath -o "$RUNNER_TEMP/bahamas.exe" .
           "$RUNNER_TEMP/bahamas.exe" version | tee "$RUNNER_TEMP/version"
           grep -q "^bahamas v" "$RUNNER_TEMP/version" # stamped with a version, not "devel"
+      - name: The example's output is current
+        run: |
+          for binding in bare files; do
+            for command in sync check; do
+              "$RUNNER_TEMP/bahamas.exe" "$command" --process examples/process \
+                --binding "examples/bindings/$binding.toml" --out "examples/output/$binding" --outputs-only \
+                --target agents-md --target claude-md --target cursor-rules --tags website,translations
+            done
+          done
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
 
   # One stable name to require on main, whatever the matrix contains.
   ci:

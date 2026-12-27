@@ -16,15 +16,13 @@ import (
 	"go.nassau-records.de/bahamas/internal/adapter"
 	"go.nassau-records.de/bahamas/internal/diag"
 	"go.nassau-records.de/bahamas/internal/syntax"
+	"go.nassau-records.de/bahamas/internal/target"
 	"go.nassau-records.de/bahamas/internal/tomlfile"
 	"go.nassau-records.de/bahamas/internal/vocab"
 )
 
 // Format is the version of the binding format that this package reads.
 const Format = 0
-
-// Targets are the compile targets that a binding can have a section for.
-var Targets = []string{"agents-md", "claude-md", "cursor-rules"}
 
 // The group that needs no row, and the adapter that then provides it.
 const (
@@ -37,7 +35,7 @@ type Binding struct {
 	Name string
 
 	rows    map[string]*bound // by group or capability; a nil value is "unavailable"
-	targets map[string]target
+	targets map[string]section
 }
 
 // bound is an adapter with the values of its parameters.
@@ -53,10 +51,10 @@ type file struct {
 	Adapters map[string]string            `toml:"adapters"`
 	Bind     map[string]string            `toml:"bind"`
 	Params   map[string]map[string]string `toml:"params"`
-	Targets  map[string]target            `toml:"targets"`
+	Targets  map[string]section           `toml:"targets"`
 }
 
-type target struct {
+type section struct {
 	Roles map[string]string `toml:"roles"`
 }
 
@@ -252,8 +250,8 @@ func (r *reader) rows() map[string]*bound {
 
 func (r *reader) targets() {
 	for _, name := range slices.Sorted(maps.Keys(r.file.Targets)) {
-		if !slices.Contains(Targets, name) {
-			r.bad([]string{"targets", name}, "is not a target; there are %s", strings.Join(Targets, ", "))
+		if !slices.Contains(target.Names, name) {
+			r.bad([]string{"targets", name}, "is not a target; there are %s", strings.Join(target.Names, ", "))
 		}
 		roles := r.file.Targets[name].Roles
 		for _, role := range slices.Sorted(maps.Keys(roles)) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // A word names a role, a tag, a section, a process or one part of a dotted name.
@@ -26,6 +27,9 @@ var (
 func CheckPlain(s string) error {
 	if strings.ContainsAny(s, "\r\n") {
 		return errors.New("contains a line break")
+	}
+	if strings.ContainsFunc(s, unicode.IsControl) {
+		return errors.New("contains a control character")
 	}
 	if s != "" && strings.TrimSpace(s) == "" {
 		return errors.New("is blank")
