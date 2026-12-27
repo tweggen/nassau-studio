@@ -42,7 +42,7 @@ type Param struct {
 }
 
 type manifest struct {
-	Format  *int              `toml:"format"`
+	Format  int               `toml:"format"`
 	Name    string            `toml:"name"`
 	Version string            `toml:"version"`
 	Title   string            `toml:"title"`
@@ -73,20 +73,19 @@ func Load(fsys fs.FS, dir string, v *vocab.Vocabulary) (*Process, error) {
 		problems.Add(diag.Pos{File: file}, "%s", reason(err))
 		return nil, problems.Err()
 	}
+	if err := tomlfile.CheckFormat(file, data, Format); err != nil {
+		return nil, err
+	}
 	var m manifest
 	lines, err := tomlfile.Decode(file, data, &m, &manifestOutline{})
 	if err != nil {
 		return nil, err
 	}
-	if m.Format == nil || *m.Format != Format {
-		problems.Add(lines.Pos("format"), "format must be %d, the only one this version of bahamas reads", Format)
-		return nil, problems.Err()
-	}
 	m.check(lines, v, &problems)
 
 	var all []*Line
 	for _, name := range m.Files {
-		if !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`) {
+		if !isFile(name) {
 			continue // reported by check
 		}
 		data, err := fs.ReadFile(fsys, name)
@@ -118,6 +117,10 @@ func reason(err error) string {
 	return err.Error()
 }
 
+func isFile(name string) bool {
+	return fs.ValidPath(name) && !strings.Contains(name, `\`) && strings.HasSuffix(name, ".md")
+}
+
 func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *diag.List) {
 	bad := func(key []string, format string, args ...any) {
 		problems.Add(lines.Pos(key...), "%s %s", tomlfile.Key(key...), fmt.Sprintf(format, args...))
@@ -144,8 +147,8 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 		bad([]string{"files"}, "must list at least one file")
 	}
 	for i, name := range m.Files {
-		if !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`) {
-			bad([]string{"files"}, "contains %q, which is not a path inside the source written with /", name)
+		if !isFile(name) {
+			bad([]string{"files"}, "contains %q, which is not the path of an .md file inside the source, written with /", name)
 		} else if slices.Contains(m.Files[:i], name) {
 			bad([]string{"files"}, "lists %s twice", name)
 		}

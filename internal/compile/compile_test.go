@@ -62,7 +62,7 @@ func binding() stub {
 			"tracker.claim": "CLAIM", "tracker.set_state": "SET", "tracker.next": "a|b", "tracker.read": "two\nlines",
 			"tracker.link": "", "knowledge.ask": "ASK", "knowledge.brief": "-", "deployment.live_revision": "-",
 		},
-		names: map[string]string{"tracker": "Tickets"},
+		names: map[string]string{"tracker": "Tickets", "codehost": ""},
 		notes: map[string]string{"tracker.set_state.merge_guard": "GUARD", "tracker.x_gap": "GAP"},
 		roles: map[string]string{"implementer": "a subagent"},
 	}
@@ -70,20 +70,30 @@ func binding() stub {
 
 func compileText(t *testing.T, text string, b Binding, tags ...string) (string, error) {
 	t.Helper()
+	return compileFiles(t, []string{text}, b, tags...)
+}
+
+func compileFiles(t *testing.T, texts []string, b Binding, tags ...string) (string, error) {
+	t.Helper()
 	const manifest = `format = 0
 name = "p"
 version = "1.0.0"
 title = "P"
 output = "P.md"
-files = ["p.md"]
+files = [%s]
 tags = ["deploys", "has-plans"]
 roles = { reviewer = "a fresh session", implementer = "whoever" }
 params = { rounds = { value = "3" } }
 `
-	p, err := source.Load(fstest.MapFS{
-		"process.toml": {Data: []byte(manifest)},
-		"p.md":         {Data: []byte(text)},
-	}, "src", vocab.Builtin())
+	fsys := fstest.MapFS{}
+	var names []string
+	for i, text := range texts {
+		name := strings.Repeat("p", len(texts)-i) + ".md" // not in the order of the alphabet
+		fsys[name] = &fstest.MapFile{Data: []byte(text)}
+		names = append(names, `"`+name+`"`)
+	}
+	fsys["process.toml"] = &fstest.MapFile{Data: fmt.Appendf(nil, manifest, strings.Join(names, ", "))}
+	p, err := source.Load(fsys, "src", vocab.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,9 +136,9 @@ func TestCompile(t *testing.T) {
 		{"nothing after the indentation", doc("- x", "  {{tracker.note.fallback}} a"), nil, doc("- x", "  a")},
 		{"nothing twice at the start", "{{tracker.note.fallback}} {{tracker.note.fallback}} a", nil, "a\n"},
 		{"nothing after a marker", doc("- {{tracker.note.fallback}} a", "- {{tracker.note.fallback}}b"), nil, doc("- a", "- b")},
+		{"nothing after the marks of a heading", "## {{tracker.note.fallback}}a", nil, "## a\n"},
 		{"nothing at the end", "a {{tracker.note.fallback}}", nil, "a\n"},
 		{"end of a changed line", doc("{{tracker.claim}}  ", "a  "), nil, doc("CLAIM", "a  ")},
-		{"an empty call is nothing", "a {{tracker.link}} b", nil, "a b\n"},
 
 		// Blocks
 		{"if without the tag", doc("a", ifDeploys, "b", end, "c"), nil, doc("a", "c")},
@@ -138,6 +148,7 @@ func TestCompile(t *testing.T) {
 		{"optional, available", doc("a", optional, "{{tracker.claim}}", end), nil, doc("a", "CLAIM")},
 		{"optional, call unavailable", doc("a", optional, "x", "{{knowledge.brief}}", end), nil, doc("a")},
 		{"optional, call with else", doc("a", optional, `{{knowledge.brief else "x"}}`, end), nil, doc("a", "x")},
+		{"optional, name with else", doc("a", optional, `{{knowledge.name else "x"}}`, end), nil, doc("a", "x")},
 		{"optional, no name", doc("a", optional, "{{knowledge.name}}", end), nil, doc("a")},
 		{"optional, note only", doc("a", optional, "b {{knowledge.brief.note.delivery}}", end), nil, doc("a", "b")},
 		{"optional, needs", doc("a", `<!-- bahamas:optional-if-unbound needs="tracker.claim, knowledge.brief" -->`, "b", end), nil, doc("a")},
@@ -151,6 +162,8 @@ func TestCompile(t *testing.T) {
 			doc("# T", "§2", "## 1. A", "## Plain", "## 2. B", "§1", "### C")},
 		{"dropped section", doc(section("A", "id=a tags=deploys"), "x", "### Y", "## Plain", section("B", "id=b")), nil,
 			doc("## Plain", "## 1. B")},
+		{"a heading in a code block does not end a section", doc(section("A", "id=a tags=deploys"), "```", "## B", "```", "x", "# Z"), nil, doc("# Z")},
+		{"an underlined heading does not end a section", doc(section("A", "id=a tags=deploys"), "Title", "=====", "", "y", "# Z"), nil, doc("# Z")},
 		{"optional section", doc(section("A", "id=a optional-if-unbound"), "{{knowledge.brief}}", section("B", "id=b")), nil, doc("## 1. B")},
 		{"optional section with needs", doc(section("A", "id=a optional-if-unbound needs=knowledge.brief"), "x", "# Z"), nil, doc("# Z")},
 		{"a section ends with its block", doc(ifDeploys, section("A", "id=a"), "x", end, "y"), nil, doc("y")},
@@ -219,6 +232,8 @@ func TestCompileRejects(t *testing.T) {
 			[]string{"src/p.md:1: needs: codehost.open_pr: no row"}},
 		{"role without wording", "{{roles.owner}}", []string{"src/p.md:1: {{roles.owner}}: neither the binding nor process.toml"}},
 		{"reference to a dropped section", "{{ref.a}}\n## A\n<!-- bahamas:section id=a tags=deploys -->", []string{"src/p.md:1: {{ref.a}}: this section was dropped"}},
+		{"empty call", "a {{tracker.link}} b", []string{"src/p.md:1: {{tracker.link}}: the adapter's text for it is empty"}},
+		{"empty name", "{{codehost.name}}", []string{"src/p.md:1: {{codehost.name}}: the adapter's text for it is empty"}},
 		{"line break", "{{tracker.read}}", []string{"src/p.md:1: {{tracker.read}}: the text for it contains a line break"}},
 		{"bar in a table", "a\n\n  | {{tracker.next}} |", []string{"src/p.md:3: {{tracker.next}}: the text for it contains |"}},
 		{"bare marker", "- {{tracker.note.fallback}}\n1. {{tracker.note.fallback}}\n* {{tracker.note.fallback}} {{tracker.note.fallback}}",
@@ -243,6 +258,13 @@ func TestCompileRejects(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSeveralFiles(t *testing.T) {
+	got, err := compileFiles(t, []string{"1. a", "1. b\n<!-- bahamas:if tags=deploys -->\nx", "y\n<!-- bahamas:end -->\nz\n"}, binding())
+	if want := doc("1. a", "", "2. b", "z"); err != nil || got != want {
+		t.Errorf("got\n%s\nerror %v, want\n%s", got, err, want)
 	}
 }
 

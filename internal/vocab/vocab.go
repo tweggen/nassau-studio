@@ -101,7 +101,8 @@ func Parse(file string, data []byte) (*Vocabulary, error) {
 	var problems diag.List
 	at := diag.Pos{File: file}
 	for _, name := range slices.Sorted(maps.Keys(tables)) {
-		// Every table has the same form except for roles, so each is decoded by itself.
+		// Every table has the same form except for roles, so each is written out and decoded by
+		// itself. That loses the lines, which is no harm for a file that is part of the binary.
 		data, err := toml.Marshal(tables[name])
 		if err != nil {
 			problems.Add(at, "%s: %s", name, err)

@@ -30,10 +30,10 @@ tightens = "up"
 |---|---|
 | `format` | always `0`; another number is an error |
 | `name` | a word (see below); it becomes part of file names |
-| `version` | a semantic version |
+| `version` | a semantic version such as `1.0.0` or `1.0.0-rc.1`, without build metadata |
 | `title` | the title of the process |
-| `output` | the name of the compiled file; letters, digits and `._-`, ending in `.md`; not `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md`, which belong to the repository |
-| `files` | the Markdown files, joined in this order with a blank line between them; paths inside the directory, written with `/` |
+| `output` | the name of the compiled file; letters, digits and `._-`, starting with a letter or digit and ending in `.md`; not `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md`, which belong to the repository |
+| `files` | the Markdown files, joined in this order with a blank line between them; paths of `.md` files inside the directory, written with `/` |
 | `tags` | every tag that the source may use; optional |
 | `roles` | wording for a role that is true in any harness, for `owner`, `coordinator`, `implementer` and `reviewer`; optional |
 | `params` | values that the text uses; `tightens` is `up`, `down` or left out; optional |
@@ -89,14 +89,15 @@ organisation and needs no entry in the vocabulary.
 ```
 
 - A directive is one line of its own and may be indented. Values are written as in placeholders, so a
-  list with a comma needs quotes. `<!-- bahamas:` elsewhere in a line is an error; to show a directive,
-  use a code block.
+  list with a comma needs quotes. `<!-- bahamas:` elsewhere in a line is an error, and so is a comment that
+  starts with the word `bahamas` but is not a directive. To show a directive, use a code block.
 - **`if`** keeps its content when all its `tags` are set.
 - **`optional-if-unbound`** drops its content when something it depends on is unavailable: a capability in
   `needs`, or a call or a tool's name in it that has no `else`. A note does not count. Blocks inside are
   resolved first, so what they dropped does not count either.
 - **`section`** stands on the line after a level 2 heading. `id` is required and unique. `tags` and
   `optional-if-unbound` work as for a block, and `needs` requires `optional-if-unbound`.
+- Blocks, sections and numbered lists can go on in the next file.
 - A section goes up to the next heading of level 1 or 2, or to the end of the block it is in. A block that
   is opened inside a section has to end in it.
 
@@ -104,12 +105,13 @@ organisation and needs no entry in the vocabulary.
 
 - **A heading** starts at the beginning of a line with one to six `#` and a blank. `#tag` is text. A
   heading that is indented by one to three spaces is an error, because a code host would show it as a
-  heading. The underlined form is not recognised, so it does not end a section.
+  heading. The underlined form is not recognised, so it does not end a section. The heading of a section cannot be empty.
 - **A code block** starts with a line of three or more backticks or tildes, which may be indented. It ends
   at a line with at least as many of the same and nothing after them. As on a code host, a line with
   backticks at the start and more of them later is a code span. A code block has to end in its file, and
   cannot start on the same line as a list marker.
-- **Indentation** is written with spaces outside code blocks.
+- **Indentation** is written with spaces outside code blocks. Text that a code host shows as code only
+  because it is indented by four spaces is read as normal text.
 - **A list item written `1.`** starts a numbered list or continues the one at the same indentation. Blank
   lines and lines that are indented further belong to the list, and any other line ends it. For a code
   block, its first line decides: at the marker's indentation or left of it, the block ends the list.
@@ -133,11 +135,13 @@ Lines are never re-wrapped. When a placeholder is replaced:
 - A placeholder that became nothing takes one space before it along. At the start of the text, after the
   indentation, a list marker or the marks of a heading, it takes one space after it instead.
 - White space at the end of the line is removed.
+- Marks around a placeholder that became nothing stay, such as the brackets in `({{tracker.note.fallback}})`.
 
 These are errors:
 
 - a call or a tool's name with nothing to substitute and no `else`, outside an `optional-if-unbound` part;
 - a reference to a section that was dropped;
-- a list marker or a heading with nothing left after it;
+- a list marker or a heading with nothing left after it once the placeholders are replaced;
+- an empty text from an adapter for a call or a tool's name;
 - a text with a line break;
 - a text with `|` in a line that starts with `|`, because it would add a cell to the table.

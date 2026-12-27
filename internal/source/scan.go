@@ -80,7 +80,7 @@ func scan(file string, data []byte, problems *diag.List) []*Line {
 			open, openPos = m[1], l.Pos
 		}
 
-		if !l.Fenced {
+		if !l.Fenced || l.Opens {
 			checkLayout(l, problems)
 		}
 		if directiveStart.MatchString(raw) && !l.Fenced {

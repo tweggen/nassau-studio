@@ -24,7 +24,8 @@ type Binding interface {
 	// Name returns the display name of the group's tool; false if no adapter speaks for the group.
 	Name(group string) (string, bool, error)
 
-	// Note returns a note about a capability or a group; false if nobody supplies it.
+	// Note returns a note about a capability or a group; false if nobody supplies it, which includes
+	// a capability or group that is unavailable and a note that needs something unavailable.
 	Note(about, key string) (string, bool, error)
 
 	// Role returns the binding's wording for a role; false if it leaves it to the process.
@@ -132,6 +133,14 @@ func (c *compiler) available(pos diag.Pos, asked, capability string) bool {
 // errNothing means that there is nothing to substitute, and that the source has no text for it.
 var errNothing = errors.New("unavailable in this binding; give it an else text or put it in an optional-if-unbound block")
 
+// present rejects an empty text where the source relies on one; only a note may be empty.
+func present(text string, err error) (string, error) {
+	if err == nil && text == "" {
+		return "", errors.New("the adapter's text for it is empty")
+	}
+	return text, err
+}
+
 // value returns what replaces a placeholder.
 func (c *compiler) value(ph *source.Placeholder) (string, error) {
 	otherwise := func(err error) (string, error) {
@@ -149,13 +158,14 @@ func (c *compiler) value(ph *source.Placeholder) (string, error) {
 		if !ok {
 			return otherwise(errNothing)
 		}
-		return c.binding.Call(ph.Target, ph.Args)
+		text, err := c.binding.Call(ph.Target, ph.Args)
+		return present(text, err)
 	case source.GroupName:
 		text, ok, err := c.binding.Name(ph.Target)
 		if err == nil && !ok {
 			return otherwise(errNothing)
 		}
-		return text, err
+		return present(text, err)
 	case source.Note:
 		text, ok, err := c.binding.Note(ph.Target, ph.Key)
 		if err == nil && !ok {

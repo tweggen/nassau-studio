@@ -34,7 +34,8 @@ type Node struct {
 }
 
 var (
-	directiveMark  = regexp.MustCompile(`<!--[ \t]*bahamas:`)
+	directiveMark  = regexp.MustCompile(`(?i)<!--[ \t]*bahamas[ \t]*:`)
+	misspelled     = regexp.MustCompile(`(?i)^[ \t]*<!--[ \t]*bahamas\b`)
 	opening        = regexp.MustCompile(`^(if|optional-if-unbound)\b`)
 	directiveStart = regexp.MustCompile(`^[ \t]*<!--[ \t]*bahamas:`)
 )
@@ -84,7 +85,9 @@ func (p *parser) line(l, previous *Line) {
 			p.directive(l, previous, l.raw[at[1]:])
 			return
 		}
-		if directiveMark.MatchString(l.raw) {
+		if misspelled.MatchString(l.raw) {
+			p.problems.Add(l.Pos, "a directive has to start with <!-- bahamas: in lower case, directly followed by its name")
+		} else if directiveMark.MatchString(l.raw) {
 			p.problems.Add(l.Pos, "a directive has to stand on its own line")
 		}
 	}
@@ -92,8 +95,8 @@ func (p *parser) line(l, previous *Line) {
 		p.closeSection()
 		for _, n := range p.open {
 			if n.Kind == Section {
-				p.problems.Add(l.Pos, "this heading ends section %s, but the block opened on line %d is still open",
-					n.ID, p.top().Pos.Line)
+				p.problems.Add(l.Pos, "this heading ends section %s, but the block opened at %s is still open",
+					n.ID, p.top().Pos)
 				break
 			}
 		}
@@ -160,6 +163,9 @@ func (p *parser) directive(l, previous *Line, s string) {
 		if previous == nil || previous.level() != 2 || len(siblings) == 0 || siblings[len(siblings)-1].Line != previous {
 			bad("has to follow a level 2 heading on the next line")
 			return
+		}
+		if strings.Trim(previous.raw, "# \t") == "" {
+			p.problems.Add(previous.Pos, "the heading of a section cannot be empty")
 		}
 		node.Kind = Section
 		node.Children = []*Node{siblings[len(siblings)-1]}

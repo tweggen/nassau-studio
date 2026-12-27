@@ -36,9 +36,7 @@ func path(key []string) string { return strings.Join(key, "\x00") }
 // outline makes the lines of keys inside tables known: it is a pointer to a value with the tables
 // of v, but without the keys in them. Keys at the top level need no outline.
 func Decode(file string, data []byte, v, outline any) (Lines, error) {
-	lines := Lines{file: file, lines: map[string]int{}}
 	var problems diag.List
-
 	err := strict(data, v)
 	var unknown *toml.StrictMissingError
 	var defect *toml.DecodeError
@@ -56,11 +54,32 @@ func Decode(file string, data []byte, v, outline any) (Lines, error) {
 		problems.Add(diag.Pos{File: file}, "%s", err)
 	}
 	if err := problems.Err(); err != nil {
-		return lines, err
+		return Lines{file: file}, err
 	}
+	return locate(file, data, outline), nil
+}
 
-	// The parser gives positions only for keys it cannot place. Decoding into a value without
-	// those keys therefore lists them with their lines: first the top level, then inside tables.
+// CheckFormat reports a file whose key format is not want. It comes before Decode, because the
+// keys of another format would only be reported as unknown. It leaves invalid TOML to Decode.
+func CheckFormat(file string, data []byte, want int64) error {
+	var head struct {
+		Format any `toml:"format"`
+	}
+	if err := toml.Unmarshal(trimMark(data), &head); err != nil || head.Format == want {
+		return nil
+	}
+	var problems diag.List
+	problems.Add(locate(file, data, &struct{}{}).Pos("format"),
+		"format must be %d, the only one this version of bahamas reads", want)
+	return problems.Err()
+}
+
+// locate finds the lines of the keys. The parser gives positions only for keys it cannot place.
+// Decoding into a value without those keys therefore lists them with their lines: first the top
+// level, then what the outline leaves out.
+func locate(file string, data []byte, outline any) Lines {
+	lines := Lines{file: file, lines: map[string]int{}}
+	var unknown *toml.StrictMissingError
 	for _, v := range []any{&struct{}{}, outline} {
 		if errors.As(strict(data, v), &unknown) {
 			for _, e := range unknown.Errors {
@@ -71,12 +90,15 @@ func Decode(file string, data []byte, v, outline any) (Lines, error) {
 			}
 		}
 	}
-	return lines, nil
+	return lines
 }
 
 func strict(data []byte, v any) error {
-	return toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(v)
+	return toml.NewDecoder(bytes.NewReader(trimMark(data))).DisallowUnknownFields().Decode(v)
 }
+
+// trimMark removes the byte order mark that some editors write.
+func trimMark(data []byte) []byte { return bytes.TrimPrefix(data, []byte("\ufeff")) }
 
 var wrongType = regexp.MustCompile(`cannot decode TOML (\w+)`)
 
