@@ -137,6 +137,7 @@ func TestText(t *testing.T) {
 
 		{"not closed", "a {{tracker.claim", []string{"src/a.md:1: }} is missing on this line"}},
 		{"over two lines", "{{tracker.claim\n}}", []string{"src/a.md:1: }} is missing on this line"}},
+		{"broken after a wrong name", "{{nope}} {{tracker.claim", []string{"src/a.md:1: }} is missing on this line", "src/a.md:1: {{nope}}: unknown name"}},
 		{"no name", "{{}}", []string{"src/a.md:1: the name is missing"}},
 		{"upper case", "{{Tracker.claim}}", []string{"src/a.md:1: lower-case words"}},
 		{"name is an argument", "{{a=b}}", []string{"src/a.md:1: it has to start with a name"}},

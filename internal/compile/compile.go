@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"go.nassau-records.de/bahamas/internal/diag"
 	"go.nassau-records.de/bahamas/internal/source"
@@ -105,7 +106,8 @@ func (c *compiler) choose(n *source.Node) []*line {
 }
 
 // served reports whether everything is available that an optional part depends on. Its inner
-// parts are already chosen, so what they dropped does not count.
+// parts are already chosen, so what they dropped does not count. A capability that nobody has decided
+// about is reported here, because after dropping the part nothing asks for it again.
 func (c *compiler) served(n *source.Node, lines []*line) bool {
 	served := true
 	for _, name := range n.Needs {
@@ -114,23 +116,30 @@ func (c *compiler) served(n *source.Node, lines []*line) bool {
 	for _, l := range lines {
 		for _, part := range l.Parts {
 			ph := part.Placeholder
-			if ph == nil || ph.Else != nil {
+			if ph == nil {
 				continue
 			}
+			ok := true
+			var err error
 			switch ph.Kind {
 			case syntax.Call:
-				served = c.available(l.Pos, "{{"+ph.Name+"}}", ph.Target) && served
+				ok = c.available(l.Pos, "{{"+ph.Name+"}}", ph.Target)
 			case syntax.GroupName:
-				_, ok, err := c.binding.Name(ph.Target)
+				_, ok, err = c.binding.Name(ph.Target)
 				if errors.Is(err, ErrNoSpeaker) {
-					c.warnings.Add(n.Pos, "this part is dropped, because it uses {{%s}}: %s", ph.Name, err)
 					err = nil
+					if ph.Else == nil {
+						c.warnings.Add(n.Pos, "this part is dropped, because it uses {{%s}}: %s", ph.Name, ErrNoSpeaker)
+					}
 				}
-				if err != nil {
-					c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)
-				}
-				served = (ok || err != nil) && served
+			case syntax.Note:
+				_, _, err = c.binding.Note(ph.Target, ph.Key)
 			}
+			if err != nil {
+				c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)
+				ok = true
+			}
+			served = (ok || ph.Else != nil) && served
 		}
 	}
 	return served
@@ -150,9 +159,9 @@ func (c *compiler) available(pos diag.Pos, asked, capability string) bool {
 // errNothing means that there is nothing to substitute, and that the source has no text for it.
 var errNothing = errors.New("unavailable in this binding; give it an else text or put it in an optional-if-unbound block")
 
-// present rejects an empty text where the source relies on one; only a note may be empty.
+// present rejects a blank text where the source relies on one; only a note may be empty.
 func present(text string, err error) (string, error) {
-	if err == nil && text == "" {
+	if err == nil && strings.TrimSpace(text) == "" {
 		return "", errors.New("the adapter's text for it is empty")
 	}
 	return text, err

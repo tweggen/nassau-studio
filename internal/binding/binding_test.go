@@ -21,6 +21,8 @@ params = { repo = { required = true }, host = { default = "example.org" } }
 name = "Tool at {{param.host}}"
 [group.tracker.notes]
 fallback = "Ask {{codehost.name}}."
+x_read = "See {{tracker.read}}."
+x_empty = "{{codehost.name else \"\"}}"
 shaping = "Ask {{codehost.name else \"someone\"}}, or {{codehost.merge_state pr=1 else \"look\"}}."
 
 [capability."tracker.claim"]
@@ -31,7 +33,7 @@ notes = { holder = "See {{codehost.merge_state}}." }
 call = "read {{arg.ticket}} at {{codehost.name}}"
 
 [capability."tracker.release"]
-call = "release {{arg.ticket}} at {{codehost.name else \"home\"}}"
+call = "release {{arg.ticket}} at {{codehost.name else \"home\"}} \\{{x}}"
 
 [capability."tracker.set_state"]
 call = "set {{arg.state}}"
@@ -130,6 +132,8 @@ func TestLoadRejects(t *testing.T) {
 		{"adapter without the group", `knowledge = "unavailable"`, `knowledge = "host"`, "b.toml:12: bind.knowledge names host, which provides nothing of this group"},
 		{"adapter without the capability", `"tracker.next" = "host"`, `"tracker.claim" = "host"`, `b.toml:10: bind."tracker.claim" names host, which does not provide this capability`},
 		{"missing parameter", `repo = "a/b"`, "", "b.toml:14: params.mine.repo is missing"},
+		{"missing parameter without a table", "[params.mine]\nrepo = \"a/b\"\n", "", "b.toml:5: params.mine.repo is missing"},
+		{"blank parameter", `"a/b"`, `" "`, "b.toml:15: params.mine.repo is blank"},
 		{"unknown parameter", `repo = "a/b"`, "repo = \"a/b\"\nrep = \"x\"", "b.toml:16: params.mine.rep is not a parameter"},
 		{"empty parameter", `"a/b"`, `""`, "b.toml:15: params.mine.repo is empty"},
 		{"parameter with a line break", `"a/b"`, `"a\nb"`, "b.toml:15: params.mine.repo contains a line break"},
@@ -220,7 +224,7 @@ func TestResolve(t *testing.T) {
 	}
 	for capability, want := range map[string]string{
 		"ci.runs":                "no row of the binding house covers ci.runs",
-		"tracker.link":           "the binding house has tool for tracker, but that adapter does not provide tracker.link",
+		"tracker.link":           "the binding house has mine for tracker, but that adapter does not provide tracker.link",
 		"codehost.delete_branch": "but that adapter does not provide codehost.delete_branch",
 	} {
 		if ok, err := r.Available(capability); ok || err == nil || !strings.Contains(err.Error(), want) {
@@ -257,6 +261,9 @@ func TestNotes(t *testing.T) {
 		{speaks, "tracker", "fallback", "Ask Host.", ""},
 		{speaks, "tracker", "shaping", "Ask Host, or look at 1.", ""},
 		{speaks, "tracker.claim", "holder", "See look at <pr>.", ""},
+		{speaks, "tracker", "x_read", "See read <ticket> at Host.", ""},
+		{unavailable, "tracker", "x_read", "", "the call of the adapter mine for tracker.read uses {{codehost.name}}: unavailable in this binding; that adapter needs an else"},
+		{unavailable, "tracker", "x_empty", "-", ""},
 		{speaks, "tracker.claim", "unshaped", "-", ""},
 		{speaks, "tracker.next", "x_any", "-", ""},
 		{speaks, "knowledge", "fallback", "-", ""},
@@ -271,7 +278,7 @@ func TestNotes(t *testing.T) {
 		{onlyRows, "codehost", "fallback", "-", ""},
 		{onlyRows, "codehost.merge_state", "before_push", "-", ""},
 
-		{unbound, "tracker", "fallback", "", "the note of the adapter tool uses {{codehost.name}}: no row of the binding house covers the group codehost"},
+		{unbound, "tracker", "fallback", "", "the note of the adapter mine uses {{codehost.name}}: no row of the binding house covers the group codehost"},
 		{unbound, "tracker", "shaping", "", "no row of the binding house covers the group codehost"},
 		{unbound, "tracker.claim", "holder", "", "no row of the binding house covers codehost.merge_state"},
 		{unbound, "codehost.merge_state", "before_push", "", "no row of the binding house covers codehost.merge_state"},
@@ -302,12 +309,26 @@ func TestCallWithoutSpeaker(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := b.For("claude-md")
-		if got, err := r.Call("tracker.release", nil); got != "release <ticket> at home" || err != nil {
+		if got, err := r.Call("tracker.release", nil); got != "release <ticket> at home {{x}}" || err != nil {
 			t.Errorf("with else: %q, %v", got, err)
 		}
-		want := "the call of the adapter tool for tracker.read uses {{codehost.name}}: unavailable in this binding"
+		want := "the call of the adapter mine for tracker.read uses {{codehost.name}}: unavailable in this binding; that adapter needs an else text there, or the group a row"
 		if _, err := r.Call("tracker.read", nil); err == nil || err.Error() != want {
 			t.Errorf("without else: %v, want %s", err, want)
+		}
+	}
+}
+
+// An unbound group is an error even where the call has an else text for it.
+func TestCallWithUnboundGroup(t *testing.T) {
+	b, err := load(t, edit(t, `codehost = "host"`, ""), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, capability := range []string{"tracker.read", "tracker.release"} {
+		want := "the call of the adapter mine for " + capability + " uses {{codehost.name}}: no row of the binding house covers the group codehost"
+		if _, err := b.For("claude-md").Call(capability, nil); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", capability, err, want)
 		}
 	}
 }

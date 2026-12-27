@@ -46,6 +46,21 @@ A change to the website needs a screenshot in the pull request.
 Every Thursday, the maintainer on duty publishes a release, unless a change (§2) is
 still in review.
 
+1. Check that `main` is green: run the tests by hand.
+2. Decide the version number.
+3. Read `CHANGELOG.md` as a user would.
+4. Read the documentation of everything that is new.
+5. Build the package.
+6. Install it in an empty project.
+7. Try the examples there.
+8. Tag the commit.
+9. Upload the package.
+10. Tell the users:
+    - what is new, from the changelog;
+    - what they have to change.
+
+The website in all languages follows on the same day.
+
 ```
 # The changelog is made from a template. {{version}} is filled in by the release script.
 tickets of this release: the ticket files in `tickets/`

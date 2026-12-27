@@ -36,7 +36,7 @@ type Placeholder struct {
 }
 
 // Parse splits a line into literal text and placeholders. The first part is always literal, though
-// maybe empty.
+// maybe empty. After a defect the rest of the line is taken as text.
 func Parse(s string) ([]Part, error) {
 	parts := []Part{{}}
 	text := func(t string) {
@@ -64,7 +64,8 @@ func Parse(s string) ([]Part, error) {
 			p, err = newPlaceholder(tokens)
 		}
 		if err != nil {
-			return nil, fmt.Errorf(`placeholder %s: %w (write \{{ for a literal {{)`, excerpt(s[i:]), err)
+			text(s[i:])
+			return parts, fmt.Errorf(`placeholder %s: %w (write \{{ for a literal {{)`, excerpt(s[i:]), err)
 		}
 		parts = append(parts, Part{Placeholder: p})
 		s = s[i+2+n:]

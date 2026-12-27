@@ -51,7 +51,7 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
 
 ## Texts
 
-A text stands on one line. Placeholders are written as in a [process source](process-source.md#placeholders),
+A text stands on one line and does not start or end with white space. Placeholders are written as in a [process source](process-source.md#placeholders),
 including `\{{` for a literal `{{`.
 
 | Text | May use |
@@ -62,6 +62,8 @@ including `\{{` for a literal `{{`.
 
 - **`{{arg.ticket}}`** becomes the value that the source gives, or `<ticket>` if it gives none, which leaves
   it to the reader. Other text in angle brackets is literal and also for the reader.
+  A value arrives as the source writes it. Nothing is escaped for a shell, so quotes around `{{arg.title}}` do
+  not protect a title that contains quotes itself.
 - **`{{param.repo}}`** is the adapter's own parameter. A process source cannot use it.
 - **`{{tracker.name}}`** is the name of the tool that the binding has for that group, not necessarily this one.
 - **`{{codehost.merge_state}}`** in a note is how to use that capability in the same binding. It takes the
@@ -70,7 +72,7 @@ including `\{{` for a literal `{{`.
 - **`else "text"`** is allowed for a tool's name and a capability, and stands in when the binding has nothing
   for it. As in a source, it does not hide a capability or a group that the binding does not mention at all.
 - **Without `else`** and with nothing to substitute, a note disappears as if the adapter did not have it. A
-  call cannot disappear, so there it is an error. Give an `else` in a call that names another group.
+  call cannot disappear, so there it is an error, also when a note uses that call. Give an `else` in a call that names another group.
 - A call cannot use another capability, and nothing can use a note, so substitution never goes in circles.
 
 ## Checking an adapter

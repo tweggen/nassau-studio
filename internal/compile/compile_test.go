@@ -50,6 +50,9 @@ func (s stub) Name(group string) (string, bool, error) {
 }
 
 func (s stub) Note(about, key string) (string, bool, error) {
+	if about == "ci" {
+		return "", false, errors.New("no row in the binding covers this group")
+	}
 	text, ok := s.notes[about+"."+key]
 	return text, ok, nil
 }
@@ -230,6 +233,10 @@ func TestCompileRejects(t *testing.T) {
 		{"else does not cover unbound", `{{codehost.open_pr else "x"}}`, []string{"src/p.md:1: {{codehost.open_pr}}: no row"}},
 		{"unbound in an optional block, reported once", "<!-- bahamas:optional-if-unbound -->\n{{codehost.open_pr}}\n<!-- bahamas:end -->",
 			[]string{"src/p.md:2: {{codehost.open_pr}}: no row"}},
+		{"unbound with else, in a part that is dropped", "<!-- bahamas:optional-if-unbound needs=knowledge.brief -->\n{{codehost.open_pr else \"x\"}} {{ci.name else \"y\"}}\n<!-- bahamas:end -->",
+			[]string{"src/p.md:2: {{codehost.open_pr}}: no row", "src/p.md:2: {{ci.name}}: no row"}},
+		{"unbound note in a part that is dropped", "<!-- bahamas:optional-if-unbound needs=knowledge.brief -->\n{{ci.note.fallback}}\n<!-- bahamas:end -->",
+			[]string{"src/p.md:2: {{ci.note.fallback}}: no row"}},
 		{"unbound group in an optional block", "<!-- bahamas:optional-if-unbound -->\n{{ci.name}}\n<!-- bahamas:end -->",
 			[]string{"src/p.md:2: {{ci.name}}: no row"}},
 		{"unbound in needs", "<!-- bahamas:optional-if-unbound needs=codehost.open_pr -->\nx\n<!-- bahamas:end -->",
