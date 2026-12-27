@@ -4,7 +4,7 @@ Guidance for agents working in this repository.
 
 ## What this is
 
-Process Studio compiles an organisation's engineering process, written once in
+Bahamas compiles an organisation's engineering process, written once in
 tool-neutral terms, into the instruction files that coding agents read in each repository:
 `CLAUDE.md`, `AGENTS.md` and Cursor rules. The design is
 [`docs/plan/01-PROCESS-STUDIO.md`](docs/plan/01-PROCESS-STUDIO.md). Its §10 is decided; do not
@@ -21,11 +21,11 @@ This repository is **public** and generic. Keep out of it, including commits, PR
   `tweggen/nassau-process`);
 - secrets, customer or prospect names, and internal hostnames.
 
-Studio's own code and documentation name a specific tool only inside an adapter.
+Bahamas's own code and documentation name a specific tool only inside an adapter.
 
 ## How work is done
 
-Maintainers follow Nassau's process, `NASSAU-PROCESS.md`. Until Studio compiles it for this
+Maintainers follow Nassau's process, `NASSAU-PROCESS.md`. Until Bahamas compiles it for this
 repository, read it from the maintainer's checkout at `../cyber/NASSAU-PROCESS.md`. If that file is
 missing, these rules are enough:
 
@@ -39,8 +39,9 @@ For this repository:
 
 - **Tracker:** YouTrack project `STU` is the work queue. GitHub Issues takes outside reports; an
   accepted issue gets an STU ticket that links to it.
-- **Names:** the product is Studio and the command is `studio`. Never abbreviate the repository name
-  to its initials, in prefixes and package names either: they read badly in German.
+- **Names:** the product is Bahamas and the command is `bahamas`. "Process Studio" was its working
+  name; the repository, the tracker key and the design's file name keep it. Never abbreviate the
+  repository name to its initials, in prefixes and package names either: they read badly in German.
 - **Knowledge:** the thinktank notebook `Studio`. Ask it for the reason behind something before
   searching the code, and record decisions there when they are made.
 - **Plans:** `docs/plan/NN-NAME.md`. A plan's status is a line in its header; the file does not move

@@ -1,4 +1,4 @@
-# Process Studio — compile, distribute and run an engineering process for agents
+# Bahamas — compile, distribute and run an engineering process for agents
 
 **Status:** Fable review GREEN (2026-12-27, STU-3), after the owner's answers to §10 of 2026-12-23
 and 2026-12-27 (CYB-526) were applied throughout. P0's gate is met. Next is the P1 plan.
@@ -10,8 +10,9 @@ lived in one agent's memory and in conversation. The owner then asked how a proc
 deployed to new and existing repositories, to multi-repo checkouts and to new projects, and at
 the scale of an organisation with 300+ microservices.
 **Decided:** this is its own project, not part of cyber (owner, 2026-10-13). The tool's repository
-is `nassau-studio` (Q1). "Process Studio", "Studio" and the CLI name `studio` are kept as working
-names in this document.
+is `nassau-studio` (Q1). The product is called **Bahamas** and its command is `bahamas` (owner,
+2026-12-27). Until then its working name was Process Studio, which this file's name and the review
+log (§12) still use.
 
 ---
 
@@ -36,17 +37,17 @@ The test for the whole design: **replacing a tool means editing only the binding
 harness means adding a compile target, a target section in the binding and the adapters' wiring
 for it. Neither touches the process or the repositories by hand.
 
-Studio itself is generic. It is a product offered to other organisations, as thinktank is (Q5).
+Bahamas itself is generic. It is a product offered to other organisations, as thinktank is (Q5).
 Nassau's process and bindings are its first content, kept in a separate, private repository (§9).
 
 ## 3. Non-goals
 
 - **Not a knowledge store.** Knowledge goes through the binding; any store with an adapter will do.
-- **Not a tracker or a CI system.** Studio uses them through the binding.
+- **Not a tracker or a CI system.** Bahamas uses them through the binding.
 - **Not a chat client.** The coordination layer (§6.3) dispatches agent sessions and collects
   decisions. Conversations stay in the harness.
-- **No process content.** Studio ships the compiler, the formats and the plumbing. "Review until
-  GREEN" is one organisation's rule, not Studio's.
+- **No process content.** Bahamas ships the compiler, the formats and the plumbing. "Review until
+  GREEN" is one organisation's rule, not Bahamas's.
 
 ## 4. Concepts
 
@@ -73,7 +74,7 @@ Nassau's process and bindings are its first content, kept in a separate, private
   - agent roles: owner, coordinator, implementer, reviewer;
   - deployment: `live_revision`;
   - workspace: `create_worktree` (a worktree or a worktree set), `remove_worktree`; provided
-    by Studio itself.
+    by Bahamas itself.
 
   Each capability has a **signature**, e.g. `record_convention(text, polarity, authority,
   component)`, which the adapter maps. An adapter that cannot carry an argument declares it
@@ -85,7 +86,7 @@ Nassau's process and bindings are its first content, kept in a separate, private
   several harnesses; the P1 plan settles what its target section says.
 - **Adapter.** Per tool (e.g. thinktank, Crew, GitHub): for each capability it provides, the call
   template, display name and notes, and per harness the wiring it needs (MCP registration, hooks,
-  skills). An adapter is declarative data: `studio` executes no code from it. Shipped with Studio
+  skills). An adapter is declarative data: `bahamas` executes no code from it. Shipped with Bahamas
   (bare, GitHub) or by the tool's vendor. The Crew and thinktank adapters start in `nassau-process`,
   so that a change to the version 0 contract does not need a cyber PR each time; they move to cyber,
   their vendor's repository, by a CYB ticket once the contract is stable. The unit an adapter covers
@@ -93,13 +94,13 @@ Nassau's process and bindings are its first content, kept in a separate, private
   Jira through Crew are one adapter, hence one binding, the tracker being a binding parameter
   (`tracker_kind`).
 
-  Studio is offered to other organisations (Q5), so the adapter format is a **published
+  Bahamas is offered to other organisations (Q5), so the adapter format is a **published
   contract** from P1. It is documented for vendors who are not Nassau, and comes with a conformance
-  check, `studio adapter check`, that a vendor runs against its own adapter. The check is static:
+  check, `bahamas adapter check`, that a vendor runs against its own adapter. The check is static:
   schema, signature coverage and declared drops. It does not prove that the templates work against
   the tool. P1 publishes the contract as **version 0**, which may break until P2b's gate is met;
   after that it is versioned under §9a's vocabulary rule.
-  Studio's own adapters (bare, GitHub) are written against that contract like anyone else's.
+  Bahamas's own adapters (bare, GitHub) are written against that contract like anyone else's.
 
   A knowledge adapter declares its **delivery modes** per harness:
   - hook-injected (Claude Code);
@@ -126,9 +127,9 @@ Nassau's process and bindings are its first content, kept in a separate, private
   (`review.min_rounds` up, `plan.required_above_lines` down). It may not delete or edit source
   text; the compiler rejects that mechanically. Whether an added rule weakens the process is a
   review question, caught by the overlay PR, not by the compiler.
-- **Manifest** (`.studio.toml` in a repository) and **lockfile** (`.studio.lock`): which process
+- **Manifest** (`.bahamas.toml` in a repository) and **lockfile** (`.bahamas.lock`): which process
   version, binding, binding parameters, profile, adoption level and compile targets, pinned to exact
-  versions and digests, a digest of each output file, and the Studio version that produced the
+  versions and digests, a digest of each output file, and the Bahamas version that produced the
   output; CI installs that version before `check`. A monorepo declares `[[roots]]`, each with its
   own profile and binding parameters; compiled output per root uses nested instruction files.
 - **Compiled output.** The concrete files the harnesses read:
@@ -147,12 +148,12 @@ Nassau's process and bindings are its first content, kept in a separate, private
   | Level | Adds |
   |---|---|
   | L0 | a pointer to the process only (read it, no tooling) |
-  | L1 | the compiled process for this repository, with `studio check` in CI |
+  | L1 | the compiled process for this repository, with `bahamas check` in CI |
   | L2 | the tracker binding: tickets, claims, states |
   | L3 | the knowledge binding: hooks, briefing, recording duties |
   | L4 | after-merge automation (§6.2) |
 
-- **Workspace.** A checkout spanning several repositories, described by `studio.workspace.toml`:
+- **Workspace.** A checkout spanning several repositories, described by `bahamas.workspace.toml`:
   the repositories, their paths, the process version they all pin, and an optional shared
   profile.
 - **Worktree set.** For one ticket in a workspace: the same branch name in each affected
@@ -166,7 +167,7 @@ The agent should see the shortest **concrete** text:
 - A shared text carries sections that do not apply.
 
 Source plus binding is how the process is written. The compiled output is what agents read. The
-drift between them is caught by `studio check` in CI. This is the pattern the cyber repository
+drift between them is caught by `bahamas check` in CI. This is the pattern the cyber repository
 already uses for `registry_tool.py stamp/validate` and the `wwwroot/scripts` sync.
 
 **Scale note.** Compiling is for correctness, not context. The compiled process is about 10 kB, or
@@ -175,11 +176,11 @@ always-loaded files and into knowledge that is delivered by path. Cyber shows bo
 October 2026 its `CLAUDE.md` and its knowledge briefing were loaded in full, at about 16k tokens
 each. Since then component material has moved out of `CLAUDE.md` (CYB-396), which is now about 3k
 tokens, and sessions get a digest of the briefing instead of all of it (CYB-398). It is a binding
-concern (§5(a), `studio init`), not the process's.
+concern (§5(a), `bahamas init`), not the process's.
 
 ## 5. The three cases
 
-- **(a) Existing repository.** `studio init`:
+- **(a) Existing repository.** `bahamas init`:
   1. detects the stack and any existing `CLAUDE.md`, `AGENTS.md` or Cursor rules;
   2. proposes a manifest at L1 and writes the lock;
   3. hands the existing file to an agent session with a fixed prompt that proposes the split.
@@ -191,10 +192,10 @@ concern (§5(a), `studio init`), not the process's.
        with thinktank, the `thinktank-extract` import).
 
   The result is a PR for a human to review, never a direct push.
-- **(b) Workspace.** `studio workspace init` writes the workspace manifest. The workspace
-  manifest pins one process version for all its repositories; `studio check` at workspace level
+- **(b) Workspace.** `bahamas workspace init` writes the workspace manifest. The workspace
+  manifest pins one process version for all its repositories; `bahamas check` at workspace level
   refuses a member whose lock disagrees. Repositories keep their full compiled process, so
-  each one still works standalone and its own `studio check` holds. The workspace's compiled
+  each one still works standalone and its own `bahamas check` holds. The workspace's compiled
   file carries the workspace-level sections (worktree sets, linked PRs) and the pin, and imports the
   process text from one member (`@<repo>/<process>.md`) instead of holding a copy. The import is
   needed because of how Claude Code loads `CLAUDE.md`: from the working directory and every ancestor
@@ -205,16 +206,16 @@ concern (§5(a), `studio init`), not the process's.
   always at one version. Two P4 questions follow: whether the repeats cost enough to avoid, and how
   the root copy deals with parameters of the member it came from, such as `tracker_project`.
   Tickets that span repositories get worktree sets (§4).
-- **(c) New project.** `studio new --profile frontend` scaffolds a project with the manifest
+- **(c) New project.** `bahamas new --profile frontend` scaffolds a project with the manifest
   already at the chosen level. It provisions what the binding needs (tracker project, knowledge
   scope), each provisioning step confirmed by a human.
 
 ## 6. Architecture: three layers, one security boundary
 
-### 6.1 Distribution: the `studio` CLI
+### 6.1 Distribution: the `bahamas` CLI
 
-- **One binary.** `studio` is written in **Go** and ships as a single static binary per platform
-  (Q3). Studio itself needs no runtime on a developer machine or in CI, which matters at the scale
+- **One binary.** `bahamas` is written in **Go** and ships as a single static binary per platform
+  (Q3). Bahamas itself needs no runtime on a developer machine or in CI, which matters at the scale
   of Q7. (An adapter's call templates may still need their tool, such as `gh`.) Go is a third
   language next to cyber's .NET and Python, so no code is shared with Crew's Python clients.
   Releases are signed (§6.4).
@@ -240,9 +241,9 @@ concern (§5(a), `studio init`), not the process's.
   | Need | Candidates | Leaning |
   |---|---|---|
   | Re-applicable templates for scaffolding and updates | `copier` (stores answers, `copier update` re-applies template changes), cookiecutter (no update), Backstage Scaffolder | the Scaffolder where Backstage already runs, copier otherwise; the compiler stays our own, because placeholder binding and the additive-overlay check are not templating |
-  | Upgrade PRs across many repositories | Renovate (custom/regex managers can bump a version in any file), Dependabot | adopt Renovate for the bump; regenerate in a CI job that commits `studio sync` onto the bot's branch (or self-hosted Renovate with `postUpgradeTasks`); canary order by per-profile `minimumReleaseAge` in the compiled Renovate config |
+  | Upgrade PRs across many repositories | Renovate (custom/regex managers can bump a version in any file), Dependabot | adopt Renovate for the bump; regenerate in a CI job that commits `bahamas sync` onto the bot's branch (or self-hosted Renovate with `postUpgradeTasks`); canary order by per-profile `minimumReleaseAge` in the compiled Renovate config |
   | Catalog of repositories and their levels | Backstage software catalog, a generated static page | start with a generated page; Backstage where the organisation already runs it |
-  | Multi-repo checkouts | Google `repo`, `meta`, plain manifest | own small manifest. `repo start <branch> --all` already is a worktree set, and `repo init --worktree` uses git worktrees; Studio's worktree set follows the one-worktree-per-ticket-beside-the-checkout model and interoperates with `repo` where present |
+  | Multi-repo checkouts | Google `repo`, `meta`, plain manifest | own small manifest. `repo start <branch> --all` already is a worktree set, and `repo init --worktree` uses git worktrees; Bahamas's worktree set follows the one-worktree-per-ticket-beside-the-checkout model and interoperates with `repo` where present |
 
 ### 6.2 Automation: event-driven steps that need no judgement
 
@@ -289,21 +290,21 @@ Compiled output includes code that runs on every developer machine and in CI. A 
 process repository or adapter is a supply chain into every adopting repository. Claude Code runs
 a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefore:
 - Repository-shipped hooks may run on developer machines and in CI (Q8). In return, everything
-  Studio distributes is signed. That covers the `studio` binary and its checksums, the adapter
+  Bahamas distributes is signed. That covers the `bahamas` binary and its checksums, the adapter
   packages and the compiled hooks they carry. Signing is in scope (owner, 2026-12-27) and has to
   be in place before the first release to an organisation outside Nassau. Who holds the signing
   key, and with which mechanism (a held key, or keyless signing from the release workflow), is
   still open and is tracked in STU. Keyless signing ties the signer's identity to the release
   workflow on its code host, so moving to Codeberg (§7) would change that identity; the decision has
   to take that into account.
-- The repository is public, so anyone can build Studio before signing exists. Until it does,
+- The repository is public, so anyone can build Bahamas before signing exists. Until it does,
   releases are marked as pre-releases for evaluation, and `go install` from source is not a
   supported installation for adopters.
 - Hooks, skills and MCP configuration come only from adapter packages that are versioned, digested
-  and signed **by their publisher**. Studio's key vouches only for what Studio ships. The binding
-  names the signer it accepts for each adapter, and `studio sync` and `studio upgrade` refuse a
+  and signed **by their publisher**. Bahamas's key vouches only for what Bahamas ships. The binding
+  names the signer it accepts for each adapter, and `bahamas sync` and `bahamas upgrade` refuse a
   package signed by anyone else. Until signing exists, packages are pinned by digest only.
-- The lockfile pins the digests, and `studio check` verifies that the checked-in wiring is exactly
+- The lockfile pins the digests, and `bahamas check` verifies that the checked-in wiring is exactly
   what the pinned packages produce. An upgrade PR changes a pinned digest, never hook text in place.
   This check is the only guard for the checked-in copy. It protects branches that passed CI, not a
   developer who checks out an unreviewed branch.
@@ -332,13 +333,13 @@ process is the bare compile, for outside contributors and their agents (§9).
 | Phase | Delivers | Gate (done when) |
 |---|---|---|
 | **P0** Bootstrap | this repository on a code host, a tracker project, a knowledge scope; owner answers to §10 | Q1, Q2, Q4–Q8 answered; Q3 provisionally — **met 2026-12-27**: `tweggen/nassau-studio` and `tweggen/nassau-process` on GitHub, YouTrack project STU and its own thinktank, every question answered (§10) |
-| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `studio sync`, `studio check` and `studio adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2a; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
-| **P2a** Manifest and levels | `.studio.toml`, `.studio.lock`, binding parameters, adoption levels, profiles, `studio check` against the lock and `studio check --digests-only`, `upgrade`, `explain`; adapter packages, versioned and pinned by digest in the lock; emission of hooks, skills and MCP configuration for L2 and L3; signer verification once the mechanism is decided (§6.4), digest pinning alone until then | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber at L2 and L3 with its wiring emitted by `sync` and verified by `check` (the cyber side is a CYB ticket; the P2a plan says whether Studio or thinktank's own installer owns the hooks there) |
-| **P2b** Init and overlays | `studio init` with the instruction-file split (case a), overlays with the additive check, waivers | QBX adopted at L1 by `studio init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
+| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `bahamas sync`, `bahamas check` and `bahamas adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2a; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
+| **P2a** Manifest and levels | `.bahamas.toml`, `.bahamas.lock`, binding parameters, adoption levels, profiles, `bahamas check` against the lock and `bahamas check --digests-only`, `upgrade`, `explain`; adapter packages, versioned and pinned by digest in the lock; emission of hooks, skills and MCP configuration for L2 and L3; signer verification once the mechanism is decided (§6.4), digest pinning alone until then | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber at L2 and L3 with its wiring emitted by `sync` and verified by `check` (the cyber side is a CYB ticket; the P2a plan says whether Bahamas or thinktank's own installer owns the hooks there) |
+| **P2b** Init and overlays | `bahamas init` with the instruction-file split (case a), overlays with the additive check, waivers | QBX adopted at L1 by `bahamas init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
 | **P3** After-merge automation | merge and deploy handlers (§6.2) through the binding | in cyber, a merge moves the ticket to Done and reports the changed paths, with no agent involved; the live revision is recorded on deploy |
 | **P4** Workspaces | workspace manifest, worktree sets, linked PRs (case b) | one ticket touching cyber and QBX runs end to end as one worktree set |
 | **P5** Dispatcher and inbox | headless sessions, leases, board, decision inbox (§6.3) | the owner runs a ticket from claim to merge without opening a session window, answering only inbox items |
-| **P6** Fleet | `studio new` (case c), upgrade bot, catalog, canary rollout | a minor process bump reaches both pilot repositories as bot PRs, the canary repository first; one repository has been created by `studio new`; the catalog shows version and level |
+| **P6** Fleet | `bahamas new` (case c), upgrade bot, catalog, canary rollout | a minor process bump reaches both pilot repositories as bot PRs, the canary repository first; one repository has been created by `bahamas new`; the catalog shows version and level |
 
 P1, P2a and P2b bring most of the value. P3 removes the most toil. P5 is the largest and the
 most uncertain, and it should be designed only after P3 shows which steps are left for agents
@@ -351,15 +352,15 @@ carries the wiring for L2 and L3 and three gates.
 **Stop gates.** P3 starts only after ten tickets each in cyber and QBX have gone
 claim-to-merge on compiled output and at least one minor process bump has shipped through
 `sync`. If after P2 no second binding and no second profile are in use, P3 does not start, and
-the plan goes back to the owner. (This gate was written when Studio could stop at P2 and leave
-`nassau-process` with a single compiled file. Q5 and Q7 make Studio a product, so the gate now
+the plan goes back to the owner. (This gate was written when Bahamas could stop at P2 and leave
+`nassau-process` with a single compiled file. Q5 and Q7 make Bahamas a product, so the gate now
 pauses the plan instead of ending it.)
 
-**Proposed for the stop gate, not yet decided.** `nassau-studio` checks in the bare compile, but
-Nassau's own sessions there work under the house binding (§9), so it does not show the bare binding
-in daily use. Proposed: a binding counts as "in use" when its compiled output is checked in and
-verified in CI in at least one repository. The stricter alternative is a repository that takes ten
-tickets on the bare binding with no house tooling.
+**What "in use" means (owner, 2026-12-27).** A binding counts as "in use" when its compiled output is
+checked in and passes CI in at least one repository. `nassau-studio` can meet this for the bare
+binding, although Nassau's own sessions there work under the house binding (§9), so the gate does
+not show the bare binding in daily use. The stricter alternative, a repository that takes ten
+tickets on the bare binding with no house tooling, was not chosen.
 
 **A third binding: the code host.** The two P1 bindings differ in tracker, knowledge and hooks,
 but both use GitHub as code host and CI, so P1 never tests whether those capabilities are really
@@ -402,7 +403,7 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
 
   The bare compile publishes that version of Nassau's process text, which the owner accepted on
   2026-12-27. The source stays private, so CI here cannot recompile it, least of all for a pull
-  request from a fork. Public CI therefore runs `studio check --digests-only`, which catches a hand
+  request from a fork. Public CI therefore runs `bahamas check --digests-only`, which catches a hand
   edit without the source. CI in `nassau-process`, which has the source, recompiles the same files
   on a schedule and after each push to `main` here, and catches an edit that changed both a file and
   its digest. That is detection after the merge, not prevention. It is acceptable here because the
@@ -424,7 +425,7 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
 - **Ownership.** `nassau-process` has CODEOWNERS with a required review from a
   process-maintainer group. A GitHub team needs an organisation, so on the owner's personal account
   CODEOWNERS names users.
-- **Vocabulary.** Adding a capability to the vocabulary is a major version of Studio's format,
+- **Vocabulary.** Adding a capability to the vocabulary is a major version of Bahamas's format,
   reviewed in `nassau-studio`.
 - **Support window.** Process majors N and N-1 are supported; the catalog lists repositories
   outside the window.
@@ -441,8 +442,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   The tool is **`tweggen/nassau-studio`**, public. The content is **`tweggen/nassau-process`**,
   private. Both are on GitHub under the owner's personal account. Public tool and private content
   is the split Q5 implies: the tool is the product and Nassau's process is not (its bare compile is
-  public, §9). "Studio" and
-  `studio` remain working names (§9).
+  public, §9).
 - **Q2 Tracker and knowledge.** *A new YouTrack project or tickets under CYB? A new thinktank
   notebook or a scope in `Cyber2`?* A new project for both: YouTrack **STU** and its own
   thinktank. The first answer (2026-12-23) was CYB and `Cyber2` until P0. It was revised on
@@ -469,9 +469,11 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 
 **Decided at the start of this repository (owner, 2026-12-27):**
 
+- **Name:** Bahamas, with the command `bahamas`. The earlier name, Studio, clashed with WordPress
+  Studio, which installs a command called `studio`. Trademarks have not been checked.
 - **Licence:** Apache-2.0. It is permissive and grants patents, which suits outside vendors who
   write adapters.
-- **Go module path:** `go.nassau-records.de/studio`, a vanity path on a domain the owner controls,
+- **Go module path:** `go.nassau-records.de/bahamas`, a vanity path on a domain the owner controls,
   so that moving the code host does not change the import path.
 - **Trackers:** GitHub Issues takes outside reports and STU is the work queue (§9).
 - **Process text:** it stays in cyber as `NASSAU-PROCESS.md` until P1 rewrites it as source in
@@ -490,11 +492,11 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   binding, and the **bare binding** (§9). The bare binding is also what most of a
   300-repository fleet starts on (L0/L1), so it is not a test fixture. Both share GitHub as code
   host and CI. The proposed Codeberg binding (§7) covers that gap.
-- **Studio's own distribution.** A Go binary that other organisations install is itself a supply
+- **Bahamas's own distribution.** A Go binary that other organisations install is itself a supply
   chain, and the adopter cannot inspect it as easily as a script. Mitigated by signed releases
   and checksums (§6.4, Q8). The vanity import path adds the domain that answers for it to the same
   chain.
-- **Compiled files edited by hand.** Mitigated by `studio check` in CI and a header naming the
+- **Compiled files edited by hand.** Mitigated by `bahamas check` in CI and a header naming the
   source and version.
 - **Supply chain through hooks.** Mitigated by signed, digested adapter packages and the
   headless rules in §6.4.
@@ -523,3 +525,6 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-27: Fable round 3 of the revision: GREEN. Closing nits applied. Not verified by any round:
   Cursor's rule format, the Renovate, copier, Backstage and `repo` claims in §6.1, Codeberg's CI
   options, and which issuers Sigstore accepts.
+- 2026-12-27: two owner decisions applied after the GREEN round, without another round: the product
+  is renamed from Process Studio to Bahamas throughout, and "in use" in the stop gate (§7) is
+  decided as proposed.
