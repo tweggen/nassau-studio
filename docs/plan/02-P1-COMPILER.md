@@ -534,10 +534,13 @@ All three were answered with yes on 2026-12-27.
   a few tokens.
 - Whether Cursor's desktop app loads `AGENTS.md` and an always-applied rule together, and whether its
   terminal agent follows `@` imports in `CLAUDE.md`.
+- Whether the text arrives in Codex and Cursor. Neither was installed where step 4 was built.
 
-Step 4 could test none of these: Codex and Cursor were not installed where it was built, and `claude -p` did
-not load `CLAUDE.md` at all in its temporary test repositories, for a reason not yet known. That the text arrives
-is therefore also still to be seen in each of the three. Tag rulesets and the handling of secrets for
+Settled in step 4, with Claude Code 2.1.358: the text arrives through an import, on its own line or in a
+sentence; an import in a code span or a comment is not followed; `AGENTS.md` is read when there is no
+`CLAUDE.md`. In Claude Code's own scratch directory no `CLAUDE.md` is loaded, so test elsewhere.
+
+Tag rulesets and the handling of secrets for
 Dependabot are GitHub's documented behaviour as remembered, not looked up; steps 5 and 9 confirm them.
 
 ## 16. Review log

@@ -1,0 +1,108 @@
+name: Release
+
+# The owner pushes a tag v0.x.y. The tag is built twice, on machines with different processors, and a
+# pre-release is published only if both builds are the same, byte for byte. docs/releasing.md says how
+# to release and how to try this workflow.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["release/**", ".github/workflows/release.yml", "go.mod"]
+  workflow_dispatch:
+    inputs:
+      mismatch:
+        description: Change the second build on purpose. Nothing may be published then.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { name: first, os: ubuntu-24.04 }
+          - { name: second, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the version comes from the tags
+      - name: The tag is a version 0 on main
+        if: env.TAG != ''
+        run: |
+          [[ "$TAG" =~ ^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test ./...
+      - run: release/build.sh "$RUNNER_TEMP/build" "$TAG"
+      - run: release/test.sh "$RUNNER_TEMP/build"
+      - name: Change this build on purpose
+        if: inputs.mismatch && matrix.name == 'second'
+        run: |
+          cd "$RUNNER_TEMP/build"
+          echo x >> bahamas_*_linux_amd64
+          sha256sum --text bahamas_* > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/build
+          if-no-files-found: error
+          retention-days: 7
+
+  verify:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/builds
+      - name: Both builds are the same
+        run: release/compare.sh "$RUNNER_TEMP/builds/first" "$RUNNER_TEMP/builds/second"
+      - name: The Linux binary works in an empty container
+        run: release/container.sh "$RUNNER_TEMP"/builds/first/bahamas_*_linux_amd64
+
+  publish:
+    # Only for a tag. If verify failed, for example because of the input mismatch, this is skipped.
+    if: github.event_name != 'pull_request' && github.ref_type == 'tag'
+    needs: [verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the only job that may write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: first
+          path: build
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd build && sha256sum --check --strict SHA256SUMS)
+          cat > notes.md <<'NOTES'
+          **A pre-release for evaluation.** The binaries are not signed yet, and the formats may still change.
+
+          Two builds on different machines gave the same bytes. `SHA256SUMS` has the checksums, and
+          `docs/releasing.md` says how to repeat the build yourself.
+          NOTES
+          gh release create "$TAG" build/* --verify-tag --prerelease --title "$TAG" --notes-file notes.md --generate-notes

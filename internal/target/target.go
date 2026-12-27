@@ -73,7 +73,7 @@ func Plan(name string, p Process, outputsOnly bool, read func(string) (string, b
 		if !found {
 			f.Todo = fmt.Sprintf("create %s with this line, or Claude Code will not load %s:\n\n@%s", claudeFile, p.Output, p.Output)
 		} else if !hasImport(text, p.Output) {
-			f.Todo = fmt.Sprintf("add this line to %s, outside of code and comments, or Claude Code will not load %s:\n\n@%s", claudeFile, p.Output, p.Output)
+			f.Todo = fmt.Sprintf("add this line to %s, between blank lines and outside of code and comments, or Claude Code will not load %s:\n\n@%s", claudeFile, p.Output, p.Output)
 		}
 		return f, nil
 
