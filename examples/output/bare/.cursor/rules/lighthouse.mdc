@@ -11,7 +11,7 @@ This page is for people and coding agents alike. Questions about it go to the ma
 
 ## 1. Tickets
 
-Work is tracked in GitHub Issues. An issue with the label `triage` waits for a human to shape it. Use `gh api` if a `gh` subcommand fails.
+Work is tracked in GitHub Issues. An issue with the label `triage` waits for a human to shape it. Use `gh api` if `gh issue` fails.
 
 1. Find something to do: `gh issue list --repo example/lighthouse --search "no:assignee -label:triage -label:blocked sort:created-asc"`.
 2. Claim it, so that nobody starts the same work: `gh issue edit <ticket> --repo example/lighthouse --add-assignee @me`.

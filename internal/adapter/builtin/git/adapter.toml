@@ -2,14 +2,19 @@
 # otherwise.
 format = 0
 name = "git"
-version = "0.1.0"
-params = { remote = { default = "origin" }, branch = { default = "main" } }
+version = "0.2.0"
+
+[params]
+remote = { default = "origin" }
+branch = { default = "main" }
+# The directory of a checkout, up to the ticket.
+worktree = { default = "../<repo>-" }
 
 [group.workspace]
 name = "git"
 
 [capability."workspace.create_worktree"]
-call = "`git fetch {{param.remote}} && git worktree add --no-track -b {{arg.branch}} ../<repo>-{{arg.ticket}} {{param.remote}}/{{param.branch}}`"
+call = "`git fetch {{param.remote}} && git worktree add --no-track -b {{arg.branch}} {{param.worktree}}{{arg.ticket}} {{param.remote}}/{{param.branch}}`"
 
 [capability."workspace.remove_worktree"]
-call = "`git worktree remove ../<repo>-{{arg.ticket}}`"
+call = "`git worktree remove {{param.worktree}}{{arg.ticket}}`"

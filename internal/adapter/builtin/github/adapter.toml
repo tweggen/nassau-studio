@@ -4,13 +4,13 @@
 # still has to shape has the label triage. The labels have to exist in the repository.
 format = 0
 name = "github"
-version = "0.1.0"
+version = "0.2.0"
 params = { repo = { required = true } }
 
 [group.tracker]
 name = "GitHub Issues"
 [group.tracker.notes]
-fallback = "Use `gh api` if a `gh` subcommand fails."
+fallback = "Use `gh api` if `gh issue` fails."
 shaping = "An issue with the label `triage` waits for a human to shape it."
 
 [capability."tracker.claim"]
@@ -52,7 +52,7 @@ call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --remove-assignee @m
 
 [group.codehost]
 name = "GitHub"
-notes = { fallback = "Use `gh api` if a `gh` subcommand fails." }
+notes = { fallback = "Use `gh api` if `gh pr` fails." }
 
 [capability."codehost.open_pr"]
 call = "`gh pr create --repo {{param.repo}} --head {{arg.branch}} --title \"{{arg.title}}\" --body \"<text>\"`"
@@ -66,7 +66,7 @@ call = "`gh api -X DELETE repos/{{param.repo}}/git/refs/heads/{{arg.branch}}`"
 
 [group.ci]
 name = "GitHub Actions"
-notes = { fallback = "Use `gh api` if a `gh` subcommand fails." }
+notes = { fallback = "Use `gh api` if `gh run` or `gh pr checks` fails." }
 
 [capability."ci.runs"]
 call = "`gh run list --repo {{param.repo}} --branch {{arg.branch}}`"

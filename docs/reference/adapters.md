@@ -15,7 +15,7 @@ params = { repo = { required = true } }
 
 [group.tracker]
 name = "GitHub Issues"
-notes = { fallback = "Use `gh api` if a `gh` subcommand fails." }
+notes = { fallback = "Use `gh api` if `gh issue` fails." }
 
 [capability."tracker.set_state"]
 call = "`gh issue edit {{arg.ticket}} --repo {{param.repo}} --add-label {{arg.state}}`"
@@ -90,5 +90,5 @@ The check only reads the adapter. It does not prove that a call works.
 | Name | Provides | Parameters |
 |---|---|---|
 | [`bare`](../../internal/adapter/builtin/bare/adapter.toml) | `knowledge` through a Markdown file, except `brief` and `import_document` | `file`, by default `docs/DECISIONS.md` |
-| [`git`](../../internal/adapter/builtin/git/adapter.toml) | `workspace` through `git worktree` | `remote`, by default `origin`; `branch`, by default `main` |
+| [`git`](../../internal/adapter/builtin/git/adapter.toml) | `workspace` through `git worktree` | `remote`, by default `origin`; `branch`, by default `main`; `worktree`, the directory up to the ticket, by default `../<repo>-` |
 | [`github`](../../internal/adapter/builtin/github/adapter.toml) | `tracker`, `codehost` and `ci` through the command `gh` | `repo`, required, such as `owner/name` |
