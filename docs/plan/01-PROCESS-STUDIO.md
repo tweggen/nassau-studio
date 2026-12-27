@@ -141,8 +141,8 @@ Nassau's process and bindings are its first content, kept in a separate, private
   - `AGENTS.md`, for harnesses that read it (Claude Code reads it directly from
     v2.1.277, by default only when there is no `CLAUDE.md` in the working directory or above it;
     otherwise through `@AGENTS.md`);
-  - `.cursor/rules/*.mdc`, for Cursor, which has been called Grok Build since November 2026 (Claude
-    Code does not load them; `/init` can read them);
+  - `.cursor/rules/*.mdc`, for Cursor, now called Grok Build according to its documentation's new
+    address and secondary sources (Claude Code does not load them; `/init` can read them);
   - the hooks, skills and MCP configuration the binding requires (§6.4).
 
   A repository chooses its targets. Some harnesses read several of these files and would show the
