@@ -14,8 +14,9 @@ var (
 )
 
 // hasImport reports whether a CLAUDE.md imports the file. Claude Code ignores an import in code and
-// removes comments, so neither counts. Nor does one in a block of HTML, where Markdown is not read. In doubt the answer is no: a line too many in CLAUDE.md does
-// no harm, and an import that does nothing would go unnoticed.
+// removes comments, so neither counts. Nor does one in a block of HTML, where Markdown is not read.
+// In doubt the answer is no: a line too many in CLAUDE.md does no harm, and an import that does
+// nothing would go unnoticed.
 func hasImport(text, file string) bool {
 	text = strings.TrimPrefix(normalize(text), mark)
 	for _, paragraph := range blankRun.Split(withoutBlocks(text), -1) {
