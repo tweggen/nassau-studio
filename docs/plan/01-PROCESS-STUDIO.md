@@ -408,9 +408,8 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
   bare compile carries no hooks and the owner merges every PR.
 - **`tweggen/nassau-process`** (GitHub, **private**): Nassau's content. It holds the process
   source, profiles, overlays, the Nassau bindings and, until the contract is stable, the Crew and
-  thinktank adapters. The first is Crew+thinktank, the house
-  binding: GitHub for repositories and CI, YouTrack, thinktank. The second is the bare binding:
-  GitHub Issues for the tracker, a checked-in `docs/DECISIONS.md` for knowledge, no hooks. The
+  thinktank adapters. The first binding is Crew+thinktank, the house binding: GitHub for
+  repositories and CI, YouTrack, thinktank. The second is the bare binding: GitHub Issues for the tracker, a checked-in `docs/DECISIONS.md` for knowledge, no hooks. The
   third would be the Codeberg variant (§7), once decided. Its compiled output is what cyber, QBX,
   `nassau-studio` and later repositories check in.
 - **cyber/thinktank**: unchanged in role. Documents how thinktank fulfils the knowledge capability
