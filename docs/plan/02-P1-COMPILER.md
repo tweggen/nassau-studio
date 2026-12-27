@@ -1,7 +1,7 @@
 # P1: the compiler
 
-**Status:** Fable review GREEN (2026-12-27), waiting for the owner's approval. No Go is written before
-that.
+**Status:** approved by the owner on 2026-12-27, after Fable review GREEN. Being built in the steps of
+§11.
 **Ticket:** STU-4. **Written against:** `e921f12` of this repository.
 **Implements:** phase P1 of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design"
 below. A bare § means a section of this plan.
@@ -439,7 +439,8 @@ The pins move into the lock with P2a.
 ## 11. Steps
 
 Each step is one ticket and one PR, reviewed until GREEN, and starts when the one before it is
-merged unless noted. The tickets are filed after approval.
+merged unless noted. Steps 1 to 8 are STU-17 to STU-24, in order; the owner files the ticket for step 9
+in CYB.
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
@@ -502,6 +503,8 @@ This plan's PR also changes `01-PROCESS-STUDIO.md`, all in its §4 apart from a 
 
 ## 13. Questions for the owner
 
+All three were answered with yes on 2026-12-27.
+
 1. **May cyber's CI hold a read-only deploy key for `nassau-process`?** Recommended: yes. The key
    opens one repository, for reading only. Without it, cyber cannot run the full check in P1, and a
    hand edit would only be found afterwards by CI in `nassau-process`, which would need a key to
@@ -548,3 +551,4 @@ Dependabot are GitHub's documented behaviour as remembered, not looked up; steps
 - 2026-12-27: Fable round 3: GREEN. The prototype was updated and compiled everything again; `sync`,
   `check` and the targets were read, not prototyped. The details it left to the building steps are
   listed in §11.
+- 2026-12-27: approved by the owner (PR #4), with yes to the three questions of §13.
