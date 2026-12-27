@@ -343,3 +343,48 @@ func TestWorkspaceRowWins(t *testing.T) {
 		t.Errorf("available: %v, %v", ok, err)
 	}
 }
+
+// The built-in adapters fit a process with its own name for checkouts, and github can serve several
+// groups in one sentence without repeating itself.
+func TestBuiltins(t *testing.T) {
+	const doc = `format = 0
+name = "house"
+[adapters]
+git = "builtin:git"
+github = "builtin:github"
+[bind]
+workspace = "git"
+tracker = "github"
+codehost = "github"
+ci = "github"
+[params.git]
+worktree = "../<repo>-wt-"
+[params.github]
+repo = "a/b"
+`
+	b, err := load(t, doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := b.For("claude-md")
+	args := map[string]string{"ticket": "7", "branch": "7-x"}
+	for capability, want := range map[string]string{
+		"workspace.create_worktree": "`git fetch origin && git worktree add --no-track -b 7-x ../<repo>-wt-7 origin/main`",
+		"workspace.remove_worktree": "`git worktree remove ../<repo>-wt-7`",
+	} {
+		if got, err := r.Call(capability, args); got != want || err != nil {
+			t.Errorf("%s is %q (%v), want %q", capability, got, err, want)
+		}
+	}
+	seen := map[string]string{}
+	for _, group := range []string{"tracker", "codehost", "ci"} {
+		note, ok, err := r.Note(group, "fallback")
+		if !ok || err != nil {
+			t.Errorf("%s has no fallback: %v", group, err)
+		}
+		if other, ok := seen[note]; ok {
+			t.Errorf("%s and %s have the same fallback: %s", group, other, note)
+		}
+		seen[note] = group
+	}
+}
