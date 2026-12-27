@@ -80,13 +80,15 @@ Nassau's process and bindings are its first content, kept in a separate, private
   component)`, which the adapter maps. An adapter that cannot carry an argument declares it
   dropped (e.g. mem0 has no `authority`), and `explain` shows that. The keys of the notes an adapter
   may supply belong to the vocabulary too, or a process and another vendor's adapter could not meet.
-  Adding a note key is a minor change, because a missing note falls back.
+  Adding a note key is a minor change, because a missing note falls back. Keys that start with `x_`
+  are private to an organisation and stand outside the vocabulary.
 
   The process defines what a role does. The binding's **target section** (per compile target) says
   how it is realised: which agent type and model spawn an implementer, or that a harness has no
   subagents and the coordinator does both. Model names appear only there. `AGENTS.md` is read by
   several harnesses, so its target section names no model and no agent type
-  ([P1 plan](02-P1-COMPILER.md), §5).
+  ([P1 plan](02-P1-COMPILER.md), §5). Where a binding says nothing about a role, the process's own
+  wording applies, which has to be true in any harness.
 - **Adapter.** Per tool (e.g. thinktank, Crew, GitHub): for each capability it provides, the call
   template, display name and notes, and per harness the wiring it needs (MCP registration, hooks,
   skills). An adapter is declarative data: `bahamas` executes no code from it. Shipped with Bahamas
@@ -117,7 +119,8 @@ Nassau's process and bindings are its first content, kept in a separate, private
   each role is realised, which delivery mode the knowledge adapter uses). A binding never contains rules.
 
   A capability may be bound to `unavailable`. A section the source marks `optional-if-unbound`
-  is then left out; a section without that mark fails the compile. The binding may then declare
+  is then left out; a section without that mark fails the compile, unless the source gives a fallback
+  text for the call in question. The binding may then declare
   a **waiver** for that section — a reason, an owner and an expiry — which `explain` and the
   catalog show. A waiver is the only way a rule is loosened, and it is visible, not silent.
 - **Binding parameters.** Per repository, in the manifest, e.g. `[binding.params]
@@ -535,6 +538,5 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-27: two owner decisions applied after the GREEN round, without another round: the product
   is renamed from Process Studio to Bahamas throughout, and "in use" in the stop gate (§7) is
   decided as proposed.
-- 2026-12-27: small changes from the P1 plan (STU-4) applied to §4: target sections per compile
-  target, note keys in the vocabulary, targets chosen per repository, Cursor's new name. Reviewed
-  together with that plan.
+- 2026-12-27: small changes from the P1 plan (STU-4) applied to §4 and reviewed together with that
+  plan, whose §12 lists them.

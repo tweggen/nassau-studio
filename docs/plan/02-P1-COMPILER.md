@@ -90,8 +90,10 @@ bindings assume it, so the source may name `git` commands, but no code host's CL
 - It stands on one line. `name` is lower-case words joined by dots. A bare value consists of letters,
   digits and `._/-`; anything else is quoted. Inside quotes, `\"` and `\\` are the only escapes.
 - `\{{` is a literal `{{`.
-- `else` gives literal text for the case that there is **nothing to substitute**: a note nobody
-  supplies, or a call whose capability is `unavailable`. `else ""` is allowed.
+- `else` gives literal text for the case that there is **nothing to substitute** (see "Unavailable"
+  below). `else ""` is allowed.
+- What replaces a placeholder never contains a line break. Otherwise the source would decide where a
+  text stands and the adapter whether it fits there, and changing an adapter could break a compile.
 
 | Name | Becomes |
 |---|---|
@@ -104,8 +106,17 @@ bindings assume it, so the source may name `git` commands, but no code host's CL
 | `param.review.min_rounds` | the process parameter |
 | `ref.lifecycle` | the number of the section with that id, such as `§3` |
 
-An unknown name, a missing required argument, a role without any wording and a call to an unavailable
-capability without `else` (outside a block that drops it, §3.2) are errors with file and line.
+An unknown name, a missing required argument and a role without any wording are errors with file and
+line.
+
+**Unavailable.** What a placeholder does when the binding says `unavailable`:
+
+| Placeholder | Then |
+|---|---|
+| a call of an unavailable capability | the `else` text; without `else` its block is dropped (§3.2); outside such a block, an error |
+| `<group>.name` when no adapter speaks for the group (§5) | the same |
+| a note of an unavailable capability or group | nobody supplies it: the `else` text, or nothing |
+| a note whose own text calls an unavailable capability without `else` | the same as a note nobody supplies |
 
 **Process parameters have one source in P1: `process.toml`.** Neither a binding nor the command line
 can set them. Otherwise a binding could loosen a rule, which the design (§4) rules out. Overlays
@@ -128,12 +139,14 @@ namespace that the source cannot use (§5).
 ```
 
 - **`if`** keeps its content when every listed tag is set.
-- **`optional-if-unbound`** drops its content when a capability it depends on is `unavailable`. It
-  depends on every call placeholder in it that has no `else`, and on everything in `needs`, which is
-  for prose that relies on a capability without calling it.
+- **`optional-if-unbound`** drops its content when something it depends on is `unavailable`. It depends
+  on every call and every group name in it that has no `else`, and on the capabilities in `needs`,
+  which is for prose that relies on a capability without calling it. Inner blocks are resolved first,
+  so what they dropped does not count.
 - **`section`** follows a level 2 heading on the next line and gives it an id. All its other
   attributes are optional and apply to the whole section, up to the next heading of level 1 or 2. On
   any other heading it is an error; a block does the job there.
+- `tags` and `needs` are lists separated by commas.
 - A directive takes a whole line and may be indented. Blocks may nest, and `end` closes the innermost
   one. An unclosed block or a surplus `end` is an error.
 
@@ -142,12 +155,15 @@ namespace that the source cannot use (§5).
 The result depends on the order, so it is part of the format:
 
 1. Join the files and convert line ends to LF.
-2. Find fenced code. Inside it nothing is a directive, a heading or a list item.
+2. Find fenced code: from a line that starts, after indentation, with three or more backticks or
+   tildes, to the next line with at least as many of the same. Inside it nothing is a directive, a
+   heading or a list item. Elsewhere only lines starting with `#` are headings; the underlined form
+   is not recognised.
 3. Drop blocks and sections that do not apply, then remove all directive lines with their line ends.
-   Reduce any run of blank lines outside fenced code to one.
 4. Number headings and collect the references.
 5. Number lists.
 6. Substitute placeholders, everywhere: also in code spans and fenced code.
+7. Outside fenced code, reduce every run of blank lines to one.
 
 **Headings.** A level 2 heading with a `section` directive is numbered, as `## 3. Title`. Others keep
 their text, so an appendix can stay without a number. `ref.<id>` becomes `§3`. A reference to a dropped
@@ -160,13 +176,13 @@ continuation line has to be indented. From item 10 on, the marker is one charact
 item's further lines are indented by one more space.
 
 **Substitution.**
-- A value with several lines, which only a note can have, is allowed where nothing but white space
-  shares the placeholder's line. Each of its lines gets that line's indentation. Elsewhere it is an
-  error.
-- A line that holds only placeholders, all of which became nothing, is removed. A placeholder that
-  became nothing in the middle of a line takes one space before it along. White space at the end of a
-  changed line is removed. A substitution that leaves a bare list marker is an error.
-- On a line that starts with `|`, a value containing `|` is an error, because it would add a table cell.
+- A line that holds only placeholders, all of which became nothing, is removed.
+- A placeholder that became nothing within a line takes one space before it along, or, if it is the
+  first thing after the indentation, one space after it.
+- White space at the end of a changed line is removed.
+- A substitution that leaves a bare list marker is an error.
+- On a line that starts with `|`, a value containing `|` is an error, because it would add a table
+  cell.
 
 **Lines are never re-wrapped.** Otherwise a one-word change in a binding would move text across a
 paragraph, and the gate "changes only the lines that use it" could not hold.
@@ -192,7 +208,7 @@ notes = { merge_guard = "What the tracker verifies before it accepts done." }
   change, because a missing note falls back; adding a capability stays a major one (design §9a).
 - **Private note keys** start with `x_` and need no entry. An organisation that writes both the
   process and the adapter can use them without waiting for a release of Bahamas. `adapter check` lists
-  them, so nobody takes them for part of the contract.
+  them for information, not as defects, so nobody takes them for part of the contract.
 - `name` and `note` cannot be names of capabilities.
 
 The vocabulary was compared with every place where Nassau's process names a tool. The capabilities
@@ -208,7 +224,7 @@ repository; it is recorded with STU-4.
 format = 0
 name = "github"
 version = "0.1.0"
-params = { repo = "required" }
+params = { repo = { required = true } }
 
 [group.tracker]
 name = "GitHub Issues"
@@ -226,26 +242,29 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
 
 What the texts in an adapter may contain:
 
-| Text | May use | Lines |
-|---|---|---|
-| `name` | `{{param.…}}` | one |
-| `call` | `{{arg.…}}`, `{{param.…}}`, `{{<group>.name}}` | one |
-| a note | the same without `arg`, and calls such as `{{codehost.merge_state}}` | any |
+| Text | May use |
+|---|---|
+| `name` | `{{param.…}}` |
+| `call` | `{{arg.…}}`, `{{param.…}}`, `{{<group>.name}}` |
+| a note | the same without `arg`, and calls such as `{{codehost.merge_state}}` |
 
 - **`{{arg.ticket}}`** becomes the value the source gives, or `<ticket>` if it gives none, which leaves it
   to the agent. Only required arguments must be given in the source. Any other text in angle brackets
   is literal and also for the agent.
-- **A note can call another capability, and a call cannot.** So substitution is at most two levels
-  deep and cannot loop. It keeps a tracker's adapter from naming the code host: with another code
-  host, the note above changes by itself. A call in a note follows the same rule as in the source:
-  if the capability is unavailable and there is no `else`, the compile fails.
-- **`{{param.repo}}`** is this adapter's own parameter. Its value comes from the binding or from
-  `--param github.repo=…`, which wins.
+- **A note can call another capability; a call cannot, and nothing can use a note.** So substitution
+  cannot loop. It keeps a tracker's adapter from naming the code host: with another code host, the
+  note above changes by itself.
+- **`{{param.repo}}`** is this adapter's own parameter. Each parameter is either `required` or has a
+  `default`. Its value comes from the binding or from `--param github.repo=…`, which wins; both use the
+  name that the binding gives the adapter under `[adapters]`.
+- **A variant** applies when all values in its `when` match. Two variants that could match the same
+  call are a defect.
 
 `bahamas adapter check DIR` reports: unknown keys; capabilities, arguments, values or note keys that are
 not in the vocabulary; an argument that is neither used, nor in a `when`, nor listed under `drops`; a
-text that uses what the table does not allow; a call or name with several lines; a missing group name; a
-parameter that is used but not declared, or declared but not used. Its output says that it is a static
+text that uses what the table does not allow or contains a line break; overlapping variants; a missing
+group name; a parameter that is used but not declared, declared but not used, or neither required nor
+given a default. Its output says that it is a static
 check and does not prove that a call works.
 
 **A binding** is one file.
@@ -274,7 +293,8 @@ reviewer = "a different subagent, read-only"
 ```
 
 - **A group row** binds the capabilities that the adapter provides and names the adapter that speaks
-  for the group. **A capability row** overrides it. This is needed at once: in Nassau's house binding,
+  for the group, which means that it supplies `<group>.name` and the group's notes. With only
+  capability rows, or with `unavailable` in the group row, nobody speaks for it. **A capability row** overrides it. This is needed at once: in Nassau's house binding,
   asking for knowledge and recording it go through different adapters.
 - **Unbound is not unavailable.** A capability that the source uses and no row covers is an error that
   names the missing row. `unavailable` is a decision someone wrote down. The word is reserved and
@@ -311,8 +331,9 @@ bahamas check (the same arguments)
 | `agents-md` | the part of `AGENTS.md` between two markers | everything outside the markers |
 | `cursor-rules` | `.cursor/rules/<name>.mdc`, with `alwaysApply: true`, directly in that directory | its other rules |
 
-- **Markers.** `<!-- bahamas:begin … -->` and `<!-- bahamas:end -->`, each on its own line, exactly one
-  pair. `sync` replaces everything from the first to the second, including the attributes of the first
+- **Markers.** `<!-- bahamas:process-begin … -->` and `<!-- bahamas:process-end -->`, each on its own
+  line, exactly one pair. With one marker missing, or with more than one pair, `sync` treats the file
+  like one without markers and `check` reports a difference. `sync` replaces everything from the first to the second, including the attributes of the first
   one. To adopt it in an existing file, someone adds an empty pair where the process should stand. A
   missing `AGENTS.md` is created with the pair.
 - **`sync` never edits text it does not own, and says what is left to do.** It writes the files and the
@@ -340,12 +361,12 @@ bahamas check (the same arguments)
 ## 7. Building and releasing
 
 - **Module** `go.nassau-records.de/bahamas`, at the root of this repository. Go 1.27, the
-  current stable release. Building does not need the vanity address to resolve, so P1 does not wait for STU-7.
+  newest stable release on 2026-12-27. Building does not need the vanity address to resolve, so P1 does not wait for STU-7.
 - **Dependencies:** the standard library and one TOML parser. The candidate is `BurntSushi/toml`;
   step 2 confirms its licence and that it reports unknown keys, which the formats rely on. A further
   dependency needs a reason in its PR.
 - **CI on every pull request:** `gofmt`, `go vet`, tests on Linux, macOS and Windows, and `sync` plus
-  `check` on the example process. Anyone can open a pull request from a fork, so the workflow has
+  `check` on the example process with `--outputs-only`. Anyone can open a pull request from a fork, so the workflow has
   `permissions: contents: read`, uses no secret, and is triggered by `pull_request`, never by
   `pull_request_target`. Actions are pinned by commit.
 - **Release:** the owner pushes a tag `v0.x.y` (question 3), and a ruleset allows nobody else to create
@@ -422,7 +443,7 @@ merged unless noted. The tickets are filed after approval.
 | 1 | Module, CI, `bahamas version` | studio | CI is green on three systems; `CLAUDE.md` has real build and test commands; the required checks can be set on `main` (STU-10) |
 | 2 | Vocabulary, source format, compile in memory; adapters are stubs behind an interface | studio | every rule of §3 has a test for the accepted and the rejected case; errors carry file and line; compiling twice gives identical bytes |
 | 3 | Adapter and binding formats, `adapter check`; the bare, GitHub, `git` and example adapters; the example process (§8) | studio | all four pass `adapter check`; each defect listed in §5 is found in a broken fixture; the example uses every feature of §3, which a test verifies; pointing one capability row, and one group row, of an example binding at another adapter changes only the lines that use it |
-| 4 | Targets, `sync`, `check` | studio | the example compiles under both bindings to all three targets; a hand edit, a missing import and a missing marker each fail `check`; a run that ends in an error changes nothing; the outputs are loaded in Claude Code, Codex and Cursor and the text is seen to arrive, or the harness is named as not verified |
+| 4 | Targets, `sync`, `check` | studio | the example compiles under both bindings to all three targets; a hand edit, a missing import and a missing marker each fail `check`; a run that ends in an error changes nothing; a first run in a repository without the import writes the files, names the missing line and exits with 1; the outputs are loaded in Claude Code, Codex and Cursor and the text is seen to arrive, or the harness is named as not verified |
 | 5 | Release workflow | studio | a pre-release `v0.1.0` exists for all six platforms; a test run with a deliberate mismatch publishes nothing; the tag ruleset is on (owner); the Linux binary runs `check` in a clean container |
 | 6 | Documentation: getting started, format reference, adapter guide | studio | the getting-started commands run in CI; the format reference is generated; a reader without Nassau context has followed the adapter guide (a fresh agent session with only the docs) and its adapter passes `adapter check` |
 | 7 | Nassau's source, house binding, Crew and thinktank adapters | process | §9 points 1 and 2; both adapters pass `adapter check`; no literal `gh` command in the source |
@@ -450,11 +471,15 @@ before bindings.
 
 ## 12. Changes to the design
 
-This plan's PR also changes `01-PROCESS-STUDIO.md`, in three places:
+This plan's PR also changes `01-PROCESS-STUDIO.md`, all in its §4:
 
-- §4, Binding: a target section belongs to a target, not to a harness (§5).
-- §4, Capability vocabulary: note keys are part of it, and adding one is a minor change (§4).
-- §4, Compiled output: Cursor's new name, and that targets are chosen per repository (§2).
+- Binding: a target section belongs to a target, not to a harness (§5).
+- Binding: an unavailable capability does not fail the compile where the source gives a fallback text
+  for that one call (§3.1).
+- Capability vocabulary: note keys are part of it, adding one is a minor change, and private `x_` keys
+  stand outside it (§4).
+- Capability vocabulary: the process itself supplies a role wording that is true in any harness (§3).
+- Compiled output: Cursor's new name, and that targets are chosen per repository (§2).
 
 ## 13. Questions for the owner
 
@@ -497,3 +522,7 @@ Dependabot are GitHub's documented behaviour as remembered, not looked up; steps
   capabilities and parameters incomplete. All 13 applied: §3 to §6 are largely rewritten, and the
   gates in §11 and the security of §7 and §10 are tightened. Not followed: the note that Codex leaves
   out whole files at its limit; its source cuts the file that crosses the limit.
+- 2026-12-27: Fable round 2: NOT GREEN, 4 required changes and 6 nits for this plan. The reviewer built
+  a throwaway prototype from §3 to §5 alone and compiled the example and three passages of Nassau's
+  process under two bindings. All four and all six applied. Notes are now always one line, which
+  removes a class of cases instead of specifying it.
