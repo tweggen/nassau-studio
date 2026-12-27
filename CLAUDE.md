@@ -10,8 +10,9 @@ tool-neutral terms, into the instruction files that coding agents read in each r
 [`docs/plan/01-PROCESS-STUDIO.md`](docs/plan/01-PROCESS-STUDIO.md). Its §10 is decided; do not
 reopen it.
 
-**Status: design only.** There is no code yet. No Go is written before the owner has approved the
-P1 plan.
+**Status: P1, the compiler, is being built** in the steps of
+[`docs/plan/02-P1-COMPILER.md`](docs/plan/02-P1-COMPILER.md) §11, one ticket and one PR each. A later
+phase needs its own plan, approved by the owner, before any code.
 
 ## What belongs here
 
@@ -50,5 +51,20 @@ For this repository:
 
 ## Build and test
 
-Nothing to build yet. The P1 plan decides the layout and the commands, and the PR that adds the
-first Go code replaces this section with them.
+```bash
+go build -trimpath .        # writes ./bahamas
+go test ./...
+gofmt -l .                  # must print nothing
+go vet ./...
+go mod tidy -diff           # must print nothing
+```
+
+- Set `CGO_ENABLED=0`, as CI does. The `go` command downloads the version in the `toolchain` line of
+  `go.mod`; CI fails if it builds with another one.
+- `main.go` only calls `internal/cli`. All packages are under `internal/`: the command line and the
+  file formats are the public interface, not a Go API.
+- Commands exit with 0 for success and 2 for an error. 1 means the command worked and found
+  something to report, such as a difference (plan 02 §1).
+- The version comes from the git tag through Go's build information. Never write one in the source.
+- CI runs the same commands on Linux, macOS and Windows. The job `ci` succeeds only if all of them do.
+- A new dependency needs a reason in its PR (plan 02 §7).

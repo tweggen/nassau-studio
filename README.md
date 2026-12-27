@@ -3,7 +3,7 @@
 Write your engineering process once. Give every repository a concrete version that its coding
 agents can act on.
 
-> **Status: design stage.** There is nothing to install yet.
+> **Status: early development.** The compiler is being built. There is nothing to install yet.
 
 ## The problem
 
@@ -40,8 +40,7 @@ The full design, including open risks, is in
 ## Feedback
 
 Questions and use cases are welcome in [GitHub Issues](https://github.com/tweggen/nassau-studio/issues).
-Please open an issue before writing code: there is no code to build on yet, and the contribution
-terms are not written.
+Please open an issue before writing code: the contribution terms are not written yet.
 
 ## Licence
 

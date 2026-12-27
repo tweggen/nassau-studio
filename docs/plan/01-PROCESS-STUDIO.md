@@ -1,7 +1,8 @@
 # Bahamas — compile, distribute and run an engineering process for agents
 
 **Status:** Fable review GREEN (2026-12-27, STU-3), after the owner's answers to §10 of 2026-12-23
-and 2026-12-27 (CYB-526) were applied throughout. P0's gate is met. Next is the P1 plan.
+and 2026-12-27 (CYB-526) were applied throughout. P0's gate is met. P1 is being built
+according to [`02-P1-COMPILER.md`](02-P1-COMPILER.md).
 **Copied from:** `docs/seeds/process-studio/01-PROCESS-STUDIO.md` in the private repository
 `tweggen/cyber` at commit `5b70f8d9` (PR #268; tickets CYB-388 and CYB-526). This copy is the
 source of truth from here on, and further work is tracked in YouTrack project STU, not CYB.

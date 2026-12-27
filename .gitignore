@@ -6,3 +6,7 @@ CLAUDE.local.md
 .claude/settings.json
 .claude/hooks/thinktank-*.sh
 .claude/skills/thinktank-extract/
+
+# Build output.
+/bahamas
+/bahamas.exe
