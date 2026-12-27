@@ -1,5 +1,5 @@
 # The capabilities a process can name and an adapter can provide. This file is the single
-# definition; the format reference is generated from it.
+# definition; docs/reference/vocabulary.md is generated from it.
 #
 # An argument is "text" or a list of the permitted values. Adding a note key is a minor change.
 # Adding, removing or changing a capability or an argument is a major one.

@@ -9,6 +9,9 @@ bahamas check (the same arguments)
 `sync` compiles a [process](process-source.md) with a [binding](bindings.md) and writes the files of the targets.
 `check` compiles the same and compares the result with the files. It writes nothing and is meant for CI.
 
+`bahamas adapter check` is described with the [adapters](adapters.md#checking-an-adapter). `bahamas version` prints the version, and
+`bahamas help` a summary.
+
 | Argument | Meaning |
 |---|---|
 | `--process` | the directory of the process source |
