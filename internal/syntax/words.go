@@ -27,6 +27,9 @@ func CheckPlain(s string) error {
 	if strings.ContainsAny(s, "\r\n") {
 		return errors.New("contains a line break")
 	}
+	if s != "" && strings.TrimSpace(s) == "" {
+		return errors.New("is blank")
+	}
 	if strings.Contains(s, "{{") {
 		return errors.New("contains {{, but nothing is substituted here")
 	}

@@ -84,7 +84,6 @@ func scan(file string, data []byte, problems *diag.List) []*Line {
 		parts, err := syntax.Parse(raw)
 		if err != nil {
 			problems.Add(l.Pos, "%s", err)
-			parts = []syntax.Part{{Text: raw}}
 		}
 		l.Parts = parts
 	}

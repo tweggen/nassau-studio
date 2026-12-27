@@ -262,6 +262,10 @@ func (r *reader) text(key []string, s string, rules rules, at *diag.Pos) Text {
 		r.badAt(pos, key, "contains a line break")
 		return nil
 	}
+	if s != strings.TrimSpace(s) {
+		r.badAt(pos, key, "starts or ends with white space")
+		return nil
+	}
 	parts, err := syntax.Parse(s)
 	if err != nil {
 		r.badAt(pos, key, "%s", err)

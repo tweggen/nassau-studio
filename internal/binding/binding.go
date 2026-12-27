@@ -43,6 +43,7 @@ type Binding struct {
 // bound is an adapter with the values of its parameters.
 type bound struct {
 	*adapter.Adapter
+	alias  string // the binding's name for it
 	params map[string]string
 }
 
@@ -105,14 +106,23 @@ type reader struct {
 	vocabulary *vocab.Vocabulary
 	problems   diag.List
 	adapters   map[string]*bound // by the name the binding gives them
+	hasParams  map[string]bool   // which of them have a table of parameters in the file
 }
 
 func (r *reader) bad(key []string, format string, args ...any) {
-	r.problems.Add(r.lines.Pos(key...), "%s %s", tomlfile.Key(key...), fmt.Sprintf(format, args...))
+	r.badAt(r.lines.Pos(key...), key, format, args...)
+}
+
+func (r *reader) badAt(pos diag.Pos, key []string, format string, args ...any) {
+	r.problems.Add(pos, "%s %s", tomlfile.Key(key...), fmt.Sprintf(format, args...))
 }
 
 // override puts the parameters from the command line in place of those of the file.
 func (r *reader) override(overrides map[string]string) error {
+	r.hasParams = map[string]bool{}
+	for alias := range r.file.Params {
+		r.hasParams[alias] = true
+	}
 	for _, full := range slices.Sorted(maps.Keys(overrides)) {
 		alias, param, _ := strings.Cut(full, ".")
 		if _, ok := r.file.Adapters[alias]; !ok || param == "" {
@@ -163,7 +173,7 @@ func (r *reader) open(base string) {
 			r.bad(key, "cannot be read: %s", err)
 			continue
 		}
-		r.adapters[alias] = &bound{Adapter: a, params: r.params(alias, a)}
+		r.adapters[alias] = &bound{Adapter: a, alias: alias, params: r.params(alias, a)}
 	}
 	for _, alias := range slices.Sorted(maps.Keys(r.file.Params)) {
 		if _, ok := r.file.Adapters[alias]; !ok {
@@ -189,7 +199,12 @@ func (r *reader) params(alias string, a *adapter.Adapter) map[string]string {
 		} else if p := a.Params[name]; p.Default != nil {
 			values[name] = *p.Default
 		} else {
-			r.bad([]string{"params", alias, name}, "is missing; the adapter %s requires it", a.Name)
+			key := []string{"params", alias, name}
+			pos := r.lines.Pos("adapters", alias)
+			if r.hasParams[alias] {
+				pos = r.lines.Pos(key...)
+			}
+			r.badAt(pos, key, "is missing; the adapter %s requires it", a.Name)
 		}
 	}
 	return values
@@ -230,7 +245,7 @@ func (r *reader) rows() map[string]*bound {
 		if err != nil {
 			panic(err) // The adapter is part of the binary, and a test reads it.
 		}
-		rows[defaultGroup] = &bound{Adapter: a, params: r.params("", a)}
+		rows[defaultGroup] = &bound{Adapter: a, alias: a.Name, params: r.params("", a)}
 	}
 	return rows
 }

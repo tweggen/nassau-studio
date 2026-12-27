@@ -46,7 +46,7 @@ func (r resolver) provider(capability string) (*bound, error) {
 	}
 	if _, ok := a.Capabilities[capability]; !ok {
 		return nil, fmt.Errorf("the binding %s has %s for %s, but that adapter does not provide %s; add a row for it, or write %s if that is meant",
-			r.Binding.Name, a.Adapter.Name, group, capability, adapter.Unavailable)
+			r.Binding.Name, a.alias, group, capability, adapter.Unavailable)
 	}
 	return a, nil
 }
@@ -90,8 +90,14 @@ func (r resolver) Call(capability string, args map[string]string) (string, error
 		}
 	}
 	text, err := r.render(a, call, args)
+	if errors.Is(err, errNothing) {
+		// The capability is there, so this is a defect. It must not look like one that is unavailable,
+		// or a note that uses this call would disappear without a word.
+		return "", fmt.Errorf("the call of the adapter %s for %s uses %v; that adapter needs an else text there, or the group a row",
+			a.alias, capability, err)
+	}
 	if err != nil {
-		return "", fmt.Errorf("the call of the adapter %s for %s uses %w", a.Adapter.Name, capability, err)
+		return "", fmt.Errorf("the call of the adapter %s for %s uses %w", a.alias, capability, err)
 	}
 	return text, nil
 }
@@ -130,9 +136,9 @@ func (r resolver) Note(about, key string) (string, bool, error) {
 		return "", false, nil // the note relies on something that is not there
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("the note of the adapter %s uses %w", a.Adapter.Name, err)
+		return "", false, fmt.Errorf("the note of the adapter %s uses %w", a.alias, err)
 	}
-	return text, true, nil
+	return text, text != "", nil // an else text can make it empty
 }
 
 // errNothing means that a text uses something that is unavailable and has no else for it.

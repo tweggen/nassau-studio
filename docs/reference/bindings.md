@@ -49,9 +49,10 @@ reviewer = "a subagent with a fresh context that only reads"
   capability's notes come from the same adapter as its call.
 - **`unavailable`** is a decision: the process does without. What the source then does is described
   [there](process-source.md#placeholders).
-- **A capability that the source uses and no row covers is an error**, also in a part that is optional. That
-  includes one that the adapter in the group row does not provide. The message names the missing row. The same
-  goes for a note about such a capability and for the name of a group without any row.
+- **A capability that the source uses and no row covers is an error.** That includes one that the adapter in the
+  group row does not provide. The message names the missing row. The same goes for a note about such a capability,
+  and for the name and the notes of a group without any row. An optional part is checked even if it is dropped;
+  only a part that the chosen tags leave out is not.
 - **Only capability rows, no group row:** nobody speaks for the group, so its name and its notes are
   unavailable. Compiling warns when a part of the source is dropped for that reason.
 - **`workspace` needs no group row.** The built-in `git` adapter provides it, with its default parameters. To

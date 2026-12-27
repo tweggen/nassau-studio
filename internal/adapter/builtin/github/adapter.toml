@@ -62,7 +62,7 @@ call = "`gh pr view {{arg.pr}} --repo {{param.repo}} --json state,mergedAt,merge
 notes = { before_push = "Push with `[ \"$(gh pr view <pr> --repo {{param.repo}} --json state --jq .state)\" = OPEN ] && git push`." }
 
 [capability."codehost.delete_branch"]
-call = "`git push origin --delete {{arg.branch}}`"
+call = "`gh api -X DELETE repos/{{param.repo}}/git/refs/heads/{{arg.branch}}`"
 
 [group.ci]
 name = "GitHub Actions"
