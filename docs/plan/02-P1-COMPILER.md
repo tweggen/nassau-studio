@@ -248,9 +248,9 @@ What the texts in an adapter may contain:
 | `call` | `{{arg.…}}`, `{{param.…}}`, `{{<group>.name}}` |
 | a note | the same without `arg`, and calls such as `{{codehost.merge_state}}` |
 
-- **`{{arg.ticket}}`** becomes the value the source gives, or `<ticket>` if it gives none, which leaves it
-  to the agent. Only required arguments must be given in the source. Any other text in angle brackets
-  is literal and also for the agent.
+- **`{{arg.ticket}}`** becomes the value the source gives, or `<ticket>` if it gives none, which
+  leaves it to the agent. Only required arguments must be given in the source. Any other text in
+  angle brackets is literal and also for the agent.
 - **A note can call another capability; a call cannot, and nothing can use a note.** So substitution
   cannot loop. It keeps a tracker's adapter from naming the code host: with another code host, the
   note above changes by itself.
@@ -294,8 +294,9 @@ reviewer = "a different subagent, read-only"
 
 - **A group row** binds the capabilities that the adapter provides and names the adapter that speaks
   for the group, which means that it supplies `<group>.name` and the group's notes. With only
-  capability rows, or with `unavailable` in the group row, nobody speaks for it. **A capability row** overrides it. This is needed at once: in Nassau's house binding,
-  asking for knowledge and recording it go through different adapters.
+  capability rows, or with `unavailable` in the group row, nobody speaks for it. **A capability
+  row** overrides it. This is needed at once: in Nassau's house binding, asking for knowledge and
+  recording it go through different adapters.
 - **Unbound is not unavailable.** A capability that the source uses and no row covers is an error that
   names the missing row. `unavailable` is a decision someone wrote down. The word is reserved and
   cannot be an adapter's name.
@@ -331,11 +332,12 @@ bahamas check (the same arguments)
 | `agents-md` | the part of `AGENTS.md` between two markers | everything outside the markers |
 | `cursor-rules` | `.cursor/rules/<name>.mdc`, with `alwaysApply: true`, directly in that directory | its other rules |
 
-- **Markers.** `<!-- bahamas:process-begin … -->` and `<!-- bahamas:process-end -->`, each on its own
-  line, exactly one pair. With one marker missing, or with more than one pair, `sync` treats the file
-  like one without markers and `check` reports a difference. `sync` replaces everything from the first to the second, including the attributes of the first
-  one. To adopt it in an existing file, someone adds an empty pair where the process should stand. A
-  missing `AGENTS.md` is created with the pair.
+- **Markers.** `<!-- bahamas:process-begin … -->` and `<!-- bahamas:process-end -->`, each on its
+  own line, exactly one pair. With one marker missing, or with more than one pair, `sync` treats the
+  file like one without markers and `check` reports a difference. `sync` replaces everything from
+  the first to the second, including the attributes of the first one. To adopt it in an existing
+  file, someone adds an empty pair where the process should stand. A missing `AGENTS.md` is created
+  with the pair.
 - **`sync` never edits text it does not own, and says what is left to do.** It writes the files and the
   marked part. If the root `CLAUDE.md` lacks the import or an existing `AGENTS.md` lacks the markers, it
   names the lines to add and exits with 1. The other files are written all the same, so the first run
@@ -360,15 +362,16 @@ bahamas check (the same arguments)
 
 ## 7. Building and releasing
 
-- **Module** `go.nassau-records.de/bahamas`, at the root of this repository. Go 1.27, the
-  newest stable release on 2026-12-27. Building does not need the vanity address to resolve, so P1 does not wait for STU-7.
+- **Module** `go.nassau-records.de/bahamas`, at the root of this repository. Go 1.27, the newest
+  stable release on 2026-12-27. Building does not need the vanity address to resolve, so P1 does not
+  wait for STU-7.
 - **Dependencies:** the standard library and one TOML parser. The candidate is `BurntSushi/toml`;
   step 2 confirms its licence and that it reports unknown keys, which the formats rely on. A further
   dependency needs a reason in its PR.
-- **CI on every pull request:** `gofmt`, `go vet`, tests on Linux, macOS and Windows, and `sync` plus
-  `check` on the example process with `--outputs-only`. Anyone can open a pull request from a fork, so the workflow has
-  `permissions: contents: read`, uses no secret, and is triggered by `pull_request`, never by
-  `pull_request_target`. Actions are pinned by commit.
+- **CI on every pull request:** `gofmt`, `go vet`, tests on Linux, macOS and Windows, and `sync`
+  plus `check` on the example process with `--outputs-only`. Anyone can open a pull request from a
+  fork, so the workflow has `permissions: contents: read`, uses no secret, and is triggered by
+  `pull_request`, never by `pull_request_target`. Actions are pinned by commit.
 - **Release:** the owner pushes a tag `v0.x.y` (question 3), and a ruleset allows nobody else to create
   `v*` tags. A workflow builds static binaries for Linux, macOS and Windows on amd64 and arm64 and
   writes `SHA256SUMS`. It uses a script in this repository instead of a release tool, which would be
@@ -394,8 +397,8 @@ This part happens in `tweggen/nassau-process` (private), in four steps:
 
 1. **Import `NASSAU-PROCESS.md` unchanged** from a named cyber commit, as its own commit.
 2. **Turn it into source**, with the house binding and the Crew and thinktank adapters, which pass
-   `adapter check`. The house output is compared with the imported text. Every remaining difference is listed in the PR with its
-   reason, because this step must not change a rule by accident.
+   `adapter check`. The house output is compared with the imported text. Every remaining difference
+   is listed in the PR with its reason, because this step must not change a rule by accident.
 3. **Add the bare binding.** Sections it cannot serve are marked `optional-if-unbound`. The PR lists
    what the bare output loses, for the owner to read.
 4. **Check in the compiled output** of both bindings for all three targets, one directory per binding,
