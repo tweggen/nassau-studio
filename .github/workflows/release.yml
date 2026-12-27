@@ -49,6 +49,11 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: go test ./...
+      - name: Settings that build.sh has to ignore
+        if: matrix.name == 'second'
+        run: |
+          go env -w GOFLAGS=-ldflags=-w GOEXPERIMENT=nogreenteagc
+          echo GOFIPS140=latest >> "$GITHUB_ENV"
       - run: release/build.sh "$RUNNER_TEMP/build" "$TAG"
       - run: release/test.sh "$RUNNER_TEMP/build"
       - name: Change this build on purpose

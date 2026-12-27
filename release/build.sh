@@ -5,8 +5,9 @@
 #
 # The result depends only on the commit and its tag, so anyone can repeat it and compare. With TAG,
 # the checkout has to be exactly that version. Without it, the version comes from the last commit.
+# DIR has to be outside the checkout, because Go marks a build with additional files as changed.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+root=$(cd "$(dirname "$0")/.." && pwd -P)
 
 out=${1:?write it as: release/build.sh DIR [TAG]}
 tag=${2:-}
@@ -15,11 +16,19 @@ if [ -n "$(ls -A "$out")" ]; then
   echo "$out is not empty" >&2
   exit 2
 fi
-out=$(cd "$out" && pwd)
+out=$(cd "$out" && pwd -P)
+case $out/ in
+  "$root"/*)
+    echo "$out is inside the checkout" >&2
+    exit 2 ;;
+esac
+cd "$root"
 
-# Everything outside the source that could change a binary.
+# Everything outside the source that could change a binary. GOENV=off ignores what somebody has set
+# with "go env -w"; an empty variable alone would not, because Go then reads that file.
 GOTOOLCHAIN=$(awk '$1 == "toolchain" { print $2 }' go.mod)
-export GOTOOLCHAIN CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 GOFLAGS= GOEXPERIMENT= GOWORK=off
+export GOTOOLCHAIN GOENV=off CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0
+export GOFLAGS= GOEXPERIMENT= GOFIPS140=off GOWORK=off
 
 for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
   export GOOS=${platform%/*} GOARCH=${platform#*/}
