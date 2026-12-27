@@ -348,7 +348,7 @@ func TestWorkspaceRowWins(t *testing.T) {
 // groups in one sentence without repeating itself.
 func TestBuiltins(t *testing.T) {
 	const doc = `format = 0
-name = "house"
+name = "own"
 [adapters]
 git = "builtin:git"
 github = "builtin:github"
@@ -358,7 +358,7 @@ tracker = "github"
 codehost = "github"
 ci = "github"
 [params.git]
-worktree = "../<repo>-wt-"
+worktree = "../checkouts/<repo>-"
 [params.github]
 repo = "a/b"
 `
@@ -369,8 +369,8 @@ repo = "a/b"
 	r := b.For("claude-md")
 	args := map[string]string{"ticket": "7", "branch": "7-x"}
 	for capability, want := range map[string]string{
-		"workspace.create_worktree": "`git fetch origin && git worktree add --no-track -b 7-x ../<repo>-wt-7 origin/main`",
-		"workspace.remove_worktree": "`git worktree remove ../<repo>-wt-7`",
+		"workspace.create_worktree": "`git fetch origin && git worktree add --no-track -b 7-x ../checkouts/<repo>-7 origin/main`",
+		"workspace.remove_worktree": "`git worktree remove ../checkouts/<repo>-7`",
 	} {
 		if got, err := r.Call(capability, args); got != want || err != nil {
 			t.Errorf("%s is %q (%v), want %q", capability, got, err, want)
