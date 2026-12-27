@@ -94,7 +94,7 @@ var (
 // Parse reads a vocabulary. The name of the file is only used in errors.
 func Parse(file string, data []byte) (*Vocabulary, error) {
 	var tables map[string]any
-	if _, err := tomlfile.Decode(file, data, &tables, &struct{}{}); err != nil {
+	if _, err := tomlfile.Decode(file, data, &tables); err != nil {
 		return nil, err
 	}
 	v := &Vocabulary{Groups: map[string]*Group{}}
@@ -109,13 +109,13 @@ func Parse(file string, data []byte) (*Vocabulary, error) {
 			continue
 		}
 		if name == "roles" {
-			if _, err := tomlfile.Decode(file, data, &v.Roles, &struct{}{}); err != nil {
+			if _, err := tomlfile.Decode(file, data, &v.Roles); err != nil {
 				problems.Add(at, "%s: %s", name, err)
 			}
 			continue
 		}
 		var raw rawGroup
-		if _, err := tomlfile.Decode(file, data, &raw, &struct{}{}); err != nil {
+		if _, err := tomlfile.Decode(file, data, &raw); err != nil {
 			problems.Add(at, "%s: %s", name, err)
 			continue
 		}

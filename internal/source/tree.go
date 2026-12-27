@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 // NodeKind says what a node of the text is.
@@ -86,7 +87,7 @@ func (p *parser) line(l, previous *Line) {
 			return
 		}
 		if misspelled.MatchString(l.raw) {
-			p.problems.Add(l.Pos, "a directive has to start with <!-- bahamas: in lower case, directly followed by its name")
+			p.problems.Add(l.Pos, "a comment cannot start with the word bahamas unless it is a directive, and that starts with <!-- bahamas: in lower case, directly followed by its name")
 		} else if directiveMark.MatchString(l.raw) {
 			p.problems.Add(l.Pos, "a directive has to stand on its own line")
 		}
@@ -106,11 +107,11 @@ func (p *parser) line(l, previous *Line) {
 
 // directive reads the directive on line l; s is what follows "bahamas:".
 func (p *parser) directive(l, previous *Line, s string) {
-	tokens, n, err := tokenize(s, "-->")
+	tokens, n, err := syntax.Tokenize(s, "-->")
 	if err == nil && strings.TrimSpace(s[n:]) != "" {
 		err = fmt.Errorf("a directive has to stand on its own line")
 	}
-	if err == nil && (len(tokens) == 0 || tokens[0].key != "" || tokens[0].quoted) {
+	if err == nil && (len(tokens) == 0 || tokens[0].Key != "" || tokens[0].Quoted) {
 		err = fmt.Errorf("its name is missing")
 	}
 	if err != nil {
@@ -120,7 +121,7 @@ func (p *parser) directive(l, previous *Line, s string) {
 		}
 		return
 	}
-	name := tokens[0].value
+	name := tokens[0].Value
 	node := &Node{Kind: Block, Pos: l.Pos}
 	bad := func(format string, args ...any) {
 		p.problems.Add(l.Pos, "%s: %s", name, fmt.Sprintf(format, args...))
@@ -176,19 +177,19 @@ func (p *parser) directive(l, previous *Line, s string) {
 	}
 }
 
-func (p *parser) attributes(node *Node, tokens []token, bad func(string, ...any), allowed ...string) {
+func (p *parser) attributes(node *Node, tokens []syntax.Token, bad func(string, ...any), allowed ...string) {
 	seen := map[string]bool{}
 	for _, t := range tokens {
-		name, flag := t.key, false
+		name, flag := t.Key, false
 		if name == "" {
-			name, flag = t.value, true
+			name, flag = t.Value, true
 		}
 		known := false
 		for _, a := range allowed {
 			known = known || a == name
 		}
 		switch {
-		case !known || t.quoted && flag:
+		case !known || t.Quoted && flag:
 			bad("there is no attribute %q; there are %s", name, strings.Join(allowed, ", "))
 			continue
 		case seen[name]:
@@ -204,14 +205,14 @@ func (p *parser) attributes(node *Node, tokens []token, bad func(string, ...any)
 		seen[name] = true
 		switch name {
 		case "id":
-			if !isWord(t.value) {
-				bad("the id %q is not a lower-case word", t.value)
+			if !syntax.IsWord(t.Value) {
+				bad("the id %q is not a lower-case word", t.Value)
 			}
-			node.ID = t.value
+			node.ID = t.Value
 		case "tags":
-			node.Tags = split(t.value, name, bad)
+			node.Tags = split(t.Value, name, bad)
 		case "needs":
-			node.Needs = split(t.value, name, bad)
+			node.Needs = split(t.Value, name, bad)
 		case "optional-if-unbound":
 			node.Optional = true
 		}

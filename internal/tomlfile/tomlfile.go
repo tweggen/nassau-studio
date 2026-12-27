@@ -6,36 +6,48 @@ import (
 	"bytes"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+	"github.com/pelletier/go-toml/v2/unstable"
 
 	"go.nassau-records.de/bahamas/internal/diag"
 )
 
 // Lines knows where the keys of a file are.
 type Lines struct {
-	file  string
-	lines map[string]int
+	file    string
+	lines   map[string][]int // a table in an array of tables has several
+	implied map[string]int   // tables that only occur as a part of longer keys
 }
 
 // Pos returns the place of a key, or of the nearest table around it whose place is known.
 func (l Lines) Pos(key ...string) diag.Pos {
 	for n := len(key); n > 0; n-- {
-		if line, ok := l.lines[path(key[:n])]; ok {
+		p := path(key[:n])
+		if lines := l.lines[p]; len(lines) > 0 {
+			return diag.Pos{File: l.file, Line: lines[0]}
+		}
+		if line, ok := l.implied[p]; ok {
 			return diag.Pos{File: l.file, Line: line}
 		}
 	}
 	return diag.Pos{File: l.file}
 }
 
+// Nth returns the place of the table with index i in an array of tables.
+func (l Lines) Nth(i int, key ...string) diag.Pos {
+	if lines := l.lines[path(key)]; i < len(lines) {
+		return diag.Pos{File: l.file, Line: lines[i]}
+	}
+	return l.Pos(key...)
+}
+
 func path(key []string) string { return strings.Join(key, "\x00") }
 
 // Decode decodes data into v. The name of the file is only used in errors.
-//
-// outline makes the lines of keys inside tables known: it is a pointer to a value with the tables
-// of v, but without the keys in them. Keys at the top level need no outline.
-func Decode(file string, data []byte, v, outline any) (Lines, error) {
+func Decode(file string, data []byte, v any) (Lines, error) {
 	var problems diag.List
 	err := strict(data, v)
 	var unknown *toml.StrictMissingError
@@ -56,7 +68,7 @@ func Decode(file string, data []byte, v, outline any) (Lines, error) {
 	if err := problems.Err(); err != nil {
 		return Lines{file: file}, err
 	}
-	return locate(file, data, outline), nil
+	return locate(file, data), nil
 }
 
 // CheckFormat reports a file whose key format is not want. It comes before Decode, because the
@@ -69,28 +81,81 @@ func CheckFormat(file string, data []byte, want int64) error {
 		return nil
 	}
 	var problems diag.List
-	problems.Add(locate(file, data, &struct{}{}).Pos("format"),
+	problems.Add(locate(file, data).Pos("format"),
 		"format must be %d, the only one this version of bahamas reads", want)
 	return problems.Err()
 }
 
-// locate finds the lines of the keys. The parser gives positions only for keys it cannot place.
-// Decoding into a value without those keys therefore lists them with their lines: first the top
-// level, then what the outline leaves out.
-func locate(file string, data []byte, outline any) Lines {
-	lines := Lines{file: file, lines: map[string]int{}}
-	var unknown *toml.StrictMissingError
-	for _, v := range []any{&struct{}{}, outline} {
-		if errors.As(strict(data, v), &unknown) {
-			for _, e := range unknown.Errors {
-				row, _ := e.Position()
-				if p := path(e.Key()); lines.lines[p] == 0 {
-					lines.lines[p] = row
-				}
-			}
+// locate finds the lines of the keys in valid TOML. The decoder does not tell them, so this uses the
+// parser below it.
+func locate(file string, data []byte) Lines {
+	data = trimMark(data)
+	l := locator{Lines{file: file, lines: map[string][]int{}, implied: map[string]int{}}, data}
+	var p unstable.Parser
+	p.Reset(data)
+	var table []string
+	for p.NextExpression() {
+		switch e := p.Expression(); e.Kind {
+		case unstable.Table, unstable.ArrayTable:
+			table = l.key(nil, e)
+		case unstable.KeyValue:
+			l.keyValue(table, e)
 		}
 	}
-	return lines
+	return l.Lines
+}
+
+type locator struct {
+	Lines
+	data []byte
+}
+
+// key records the key of a node inside the given table and returns it in full.
+func (l *locator) key(table []string, n *unstable.Node) []string {
+	full := slices.Clone(table)
+	line := 0
+	for it := n.Key(); it.Next(); {
+		if line == 0 {
+			line = 1 + bytes.Count(l.data[:it.Node().Raw.Offset], []byte("\n"))
+		}
+		full = append(full, string(it.Node().Data))
+		if p := path(full); l.implied[p] == 0 {
+			l.implied[p] = line
+		}
+	}
+	p := path(full)
+	l.lines[p] = append(l.lines[p], line)
+	return full
+}
+
+func (l *locator) keyValue(table []string, n *unstable.Node) {
+	key := l.key(table, n)
+	switch value := n.Value(); value.Kind {
+	case unstable.InlineTable:
+		for it := value.Children(); it.Next(); {
+			l.keyValue(key, it.Node())
+		}
+	case unstable.Array:
+		// Tables in an array are placed by their first key, as [[…]] is by its own line.
+		var tables []int
+		for it := value.Children(); it.Next(); {
+			if it.Node().Kind != unstable.InlineTable {
+				continue
+			}
+			line := l.lines[path(key)][0]
+			for i, in := 0, it.Node().Children(); in.Next(); i++ {
+				full := l.key(key, in.Node())
+				if i == 0 {
+					all := l.lines[path(full)]
+					line = all[len(all)-1]
+				}
+			}
+			tables = append(tables, line)
+		}
+		if tables != nil {
+			l.lines[path(key)] = tables
+		}
+	}
 }
 
 func strict(data []byte, v any) error {

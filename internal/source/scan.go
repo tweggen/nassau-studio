@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 // Line is one line of the joined text.
@@ -15,15 +16,9 @@ type Line struct {
 	Opens  bool // the line that opens a fenced code block
 
 	// Parts is the text of the line. The first part is always literal, though maybe empty.
-	Parts []Part
+	Parts []syntax.Part
 
 	raw string
-}
-
-// Part is literal text or a placeholder.
-type Part struct {
-	Text        string
-	Placeholder *Placeholder
 }
 
 // Blank reports whether the line has no text, as written in the source.
@@ -32,7 +27,7 @@ func (l *Line) Blank() bool { return strings.TrimSpace(l.raw) == "" }
 // Raw is the line as written in the source.
 func (l *Line) Raw() string { return l.raw }
 
-func blankLine(pos diag.Pos) *Line { return &Line{Pos: pos, Parts: []Part{{}}} }
+func blankLine(pos diag.Pos) *Line { return &Line{Pos: pos, Parts: []syntax.Part{{}}} }
 
 var (
 	lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n")
@@ -86,7 +81,12 @@ func scan(file string, data []byte, problems *diag.List) []*Line {
 		if directiveStart.MatchString(raw) && !l.Fenced {
 			continue // the directive is read when the blocks are
 		}
-		l.Parts = parseText(l.Pos, raw, problems)
+		parts, err := syntax.Parse(raw)
+		if err != nil {
+			problems.Add(l.Pos, "%s", err)
+			parts = []syntax.Part{{Text: raw}}
+		}
+		l.Parts = parts
 	}
 	if open != "" {
 		problems.Add(openPos, "the code block that starts here is not closed in this file")

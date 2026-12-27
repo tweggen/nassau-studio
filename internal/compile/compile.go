@@ -8,6 +8,7 @@ import (
 
 	"go.nassau-records.de/bahamas/internal/diag"
 	"go.nassau-records.de/bahamas/internal/source"
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 // Binding answers what the source leaves open, for one target. Every text it returns is a single
@@ -21,7 +22,8 @@ type Binding interface {
 	// Call returns how to use an available capability.
 	Call(capability string, args map[string]string) (string, error)
 
-	// Name returns the display name of the group's tool; false if no adapter speaks for the group.
+	// Name returns the display name of the group's tool. It returns false if the group is
+	// unavailable, and ErrNoSpeaker if it has tools but none of them speaks for all of it.
 	Name(group string) (string, bool, error)
 
 	// Note returns a note about a capability or a group; false if nobody supplies it, which includes
@@ -32,13 +34,23 @@ type Binding interface {
 	Role(role string) (string, bool)
 }
 
-// Compile returns the text of the process for the given tags. It starts with the first line that
-// is not blank and ends with one line end. The error is a diag.Problems value unless a tag is
-// unknown.
-func Compile(p *source.Process, b Binding, tags []string) (string, error) {
+// ErrNoSpeaker means that a group has rows for single capabilities only. Its name is then
+// unavailable. Unlike with a group that is unavailable nobody decided that, so Compile warns when it
+// makes text disappear.
+var ErrNoSpeaker = errors.New("only single capabilities of this group are bound, so no adapter speaks for the group")
+
+// Result is a compiled process.
+type Result struct {
+	Text     string // starts with a line that is not blank and ends with one line end
+	Warnings diag.Problems
+}
+
+// Compile compiles the process for the given tags. The error is a diag.Problems value unless a tag
+// is unknown.
+func Compile(p *source.Process, b Binding, tags []string) (Result, error) {
 	for _, tag := range tags {
 		if !slices.Contains(p.Tags, tag) {
-			return "", fmt.Errorf("the process %s has no tag %s", p.Name, tag)
+			return Result{}, fmt.Errorf("the process %s has no tag %s", p.Name, tag)
 		}
 	}
 	c := &compiler{process: p, binding: b, tags: tags, sections: map[string]int{}}
@@ -47,9 +59,9 @@ func Compile(p *source.Process, b Binding, tags []string) (string, error) {
 	numberLists(lines)
 	text := c.substitute(lines)
 	if err := c.problems.Err(); err != nil {
-		return "", err
+		return Result{}, err
 	}
-	return text, nil
+	return Result{Text: text, Warnings: c.warnings.Problems()}, nil
 }
 
 type compiler struct {
@@ -58,6 +70,7 @@ type compiler struct {
 	tags     []string
 	sections map[string]int // id to number, for the sections that are in the output
 	problems diag.List
+	warnings diag.List
 }
 
 // line is a source line on its way to the output.
@@ -105,10 +118,14 @@ func (c *compiler) served(n *source.Node, lines []*line) bool {
 				continue
 			}
 			switch ph.Kind {
-			case source.Call:
+			case syntax.Call:
 				served = c.available(l.Pos, "{{"+ph.Name+"}}", ph.Target) && served
-			case source.GroupName:
+			case syntax.GroupName:
 				_, ok, err := c.binding.Name(ph.Target)
+				if errors.Is(err, ErrNoSpeaker) {
+					c.warnings.Add(n.Pos, "this part is dropped, because it uses {{%s}}: %s", ph.Name, err)
+					err = nil
+				}
 				if err != nil {
 					c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)
 				}
@@ -142,7 +159,7 @@ func present(text string, err error) (string, error) {
 }
 
 // value returns what replaces a placeholder.
-func (c *compiler) value(ph *source.Placeholder) (string, error) {
+func (c *compiler) value(ph *syntax.Placeholder) (string, error) {
 	otherwise := func(err error) (string, error) {
 		if ph.Else != nil {
 			return *ph.Else, nil
@@ -150,7 +167,7 @@ func (c *compiler) value(ph *source.Placeholder) (string, error) {
 		return "", err
 	}
 	switch ph.Kind {
-	case source.Call:
+	case syntax.Call:
 		ok, err := c.binding.Available(ph.Target)
 		if err != nil {
 			return "", err
@@ -160,19 +177,22 @@ func (c *compiler) value(ph *source.Placeholder) (string, error) {
 		}
 		text, err := c.binding.Call(ph.Target, ph.Args)
 		return present(text, err)
-	case source.GroupName:
+	case syntax.GroupName:
 		text, ok, err := c.binding.Name(ph.Target)
+		if errors.Is(err, ErrNoSpeaker) {
+			return otherwise(fmt.Errorf("%w; bind the group, give an else text or use an optional-if-unbound block", err))
+		}
 		if err == nil && !ok {
 			return otherwise(errNothing)
 		}
 		return present(text, err)
-	case source.Note:
+	case syntax.Note:
 		text, ok, err := c.binding.Note(ph.Target, ph.Key)
 		if err == nil && !ok {
 			return otherwise(nil)
 		}
 		return text, err
-	case source.Role:
+	case syntax.Role:
 		if text, ok := c.binding.Role(ph.Target); ok {
 			return text, nil
 		}
@@ -180,9 +200,9 @@ func (c *compiler) value(ph *source.Placeholder) (string, error) {
 			return text, nil
 		}
 		return "", fmt.Errorf("neither the binding nor %s has a wording for this role", source.ManifestName)
-	case source.ParamRef:
+	case syntax.Param:
 		return c.process.Params[ph.Target].Value, nil
-	case source.SectionRef:
+	case syntax.SectionRef:
 		if n, ok := c.sections[ph.Target]; ok {
 			return fmt.Sprintf("§%d", n), nil
 		}

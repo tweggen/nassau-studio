@@ -1,0 +1,25 @@
+# Tickets are files too, and there is no CI. Only the code host is a service.
+format = 0
+name = "files"
+
+[adapters]
+files = "../adapters/files"
+github = "builtin:github"
+notebook = "builtin:bare"
+
+[bind]
+tracker = "files"
+"tracker.link" = "unavailable"
+"tracker.release" = "unavailable"
+codehost = "github"
+ci = "unavailable"
+knowledge = "notebook"
+"knowledge.brief" = "unavailable"
+"knowledge.import_document" = "unavailable"
+deployment = "unavailable"
+
+[params.github]
+repo = "example/lighthouse"
+
+[params.notebook]
+file = "NOTEBOOK.md"

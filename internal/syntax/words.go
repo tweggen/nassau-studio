@@ -1,6 +1,9 @@
-package source
+// Package syntax reads what the texts of a process source and of an adapter have in common: words,
+// placeholders, and the names in them.
+package syntax
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -10,15 +13,31 @@ import (
 const word = `[a-z][a-z0-9_-]*`
 
 var (
-	isWord   = regexp.MustCompile(`^` + word + `$`).MatchString
-	isDotted = regexp.MustCompile(`^` + word + `(\.` + word + `)*$`).MatchString
+	// IsWord reports whether s is a word.
+	IsWord = regexp.MustCompile(`^` + word + `$`).MatchString
+	// IsDotted reports whether s is one or more words joined by dots.
+	IsDotted = regexp.MustCompile(`^` + word + `(\.` + word + `)*$`).MatchString
+	// IsVersion reports whether s is a semantic version without build metadata.
+	IsVersion = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`).MatchString
 )
 
-// A token of a placeholder or a directive: a bare word, a quoted text, or key=value.
-type token struct {
-	key    string // empty for a word or a text on its own
-	value  string
-	quoted bool
+// CheckPlain rejects what cannot stand in a text that goes into the output as it is: a line break
+// would move other text, and a placeholder would reach the reader unresolved.
+func CheckPlain(s string) error {
+	if strings.ContainsAny(s, "\r\n") {
+		return errors.New("contains a line break")
+	}
+	if strings.Contains(s, "{{") {
+		return errors.New("contains {{, but nothing is substituted here")
+	}
+	return nil
+}
+
+// Token is a part of a placeholder or a directive: a bare word, a quoted text, or key=value.
+type Token struct {
+	Key    string // empty for a word or a text on its own
+	Value  string
+	Quoted bool
 }
 
 func isBare(c byte) bool {
@@ -28,10 +47,10 @@ func isBare(c byte) bool {
 
 func isBlank(c byte) bool { return c == ' ' || c == '\t' }
 
-// tokenize splits s, which starts after the opening mark, up to the closing mark. It returns the
+// Tokenize splits s, which starts after the opening mark, up to the closing mark. It returns the
 // tokens and how much of s they take, including the closing mark.
-func tokenize(s, closing string) ([]token, int, error) {
-	var tokens []token
+func Tokenize(s, closing string) ([]Token, int, error) {
+	var tokens []Token
 	i := 0
 	bare := func() string {
 		start := i
@@ -61,7 +80,7 @@ func tokenize(s, closing string) ([]token, int, error) {
 				return nil, 0, err
 			}
 			i += n
-			tokens = append(tokens, token{value: text, quoted: true})
+			tokens = append(tokens, Token{Value: text, Quoted: true})
 			continue
 		}
 		name := bare()
@@ -69,7 +88,7 @@ func tokenize(s, closing string) ([]token, int, error) {
 			return nil, 0, fmt.Errorf("unexpected %s", excerpt(s[i:]))
 		}
 		if i == len(s) || s[i] != '=' {
-			tokens = append(tokens, token{value: name})
+			tokens = append(tokens, Token{Value: name})
 			continue
 		}
 		i++
@@ -79,14 +98,14 @@ func tokenize(s, closing string) ([]token, int, error) {
 				return nil, 0, err
 			}
 			i += n
-			tokens = append(tokens, token{key: name, value: text, quoted: true})
+			tokens = append(tokens, Token{Key: name, Value: text, Quoted: true})
 			continue
 		}
 		value := bare()
 		if value == "" {
 			return nil, 0, fmt.Errorf("%s= has no value; blanks are not allowed around = and other characters need quotes", name)
 		}
-		tokens = append(tokens, token{key: name, value: value})
+		tokens = append(tokens, Token{Key: name, Value: value})
 	}
 }
 

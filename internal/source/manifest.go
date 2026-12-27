@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/syntax"
 	"go.nassau-records.de/bahamas/internal/tomlfile"
 	"go.nassau-records.de/bahamas/internal/vocab"
 )
@@ -53,15 +54,7 @@ type manifest struct {
 	Params  map[string]Param  `toml:"params"`
 }
 
-type manifestOutline struct {
-	Roles  struct{}            `toml:"roles"`
-	Params map[string]struct{} `toml:"params"`
-}
-
-var (
-	isVersion = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`).MatchString
-	isOutput  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`).MatchString
-)
+var isOutput = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`).MatchString
 
 // Load reads the process source in fsys. dir is how errors name that directory. The error is a
 // diag.Problems value.
@@ -77,7 +70,7 @@ func Load(fsys fs.FS, dir string, v *vocab.Vocabulary) (*Process, error) {
 		return nil, err
 	}
 	var m manifest
-	lines, err := tomlfile.Decode(file, data, &m, &manifestOutline{})
+	lines, err := tomlfile.Decode(file, data, &m)
 	if err != nil {
 		return nil, err
 	}
@@ -125,10 +118,10 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 	bad := func(key []string, format string, args ...any) {
 		problems.Add(lines.Pos(key...), "%s %s", tomlfile.Key(key...), fmt.Sprintf(format, args...))
 	}
-	if !isWord(m.Name) {
+	if !syntax.IsWord(m.Name) {
 		bad([]string{"name"}, "must be a lower-case word; digits, - and _ may follow the first letter")
 	}
-	if !isVersion(m.Version) {
+	if !syntax.IsVersion(m.Version) {
 		bad([]string{"version"}, "must be a semantic version such as 1.0.0")
 	}
 	if m.Title == "" {
@@ -154,7 +147,7 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 		}
 	}
 	for i, tag := range m.Tags {
-		if !isWord(tag) {
+		if !syntax.IsWord(tag) {
 			bad([]string{"tags"}, "contains %q, which is not a lower-case word", tag)
 		} else if slices.Contains(m.Tags[:i], tag) {
 			bad([]string{"tags"}, "lists %s twice", tag)
@@ -163,7 +156,7 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 	for _, role := range slices.Sorted(maps.Keys(m.Roles)) {
 		key := []string{"roles", role}
 		if _, ok := v.Roles[role]; !ok {
-			bad(key, "is not a role; the roles are %s", list(v.Roles))
+			bad(key, "is not a role; the roles are %s", syntax.List(v.Roles))
 		}
 		if m.Roles[role] == "" {
 			bad(key, "is empty")
@@ -172,7 +165,7 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 	for _, name := range slices.Sorted(maps.Keys(m.Params)) {
 		key := []string{"params", name}
 		p := m.Params[name]
-		if !isDotted(name) {
+		if !syntax.IsDotted(name) {
 			bad(key, "must have a name of lower-case words joined by dots")
 		}
 		if p.Value == "" {
@@ -183,14 +176,9 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 		}
 	}
 
-	// These texts go into the output as they are. A line break would move other text, and a
-	// placeholder would reach the reader unresolved.
 	plain := func(text string, key ...string) {
-		if strings.ContainsAny(text, "\r\n") {
-			bad(key, "contains a line break")
-		}
-		if strings.Contains(text, "{{") {
-			bad(key, "contains {{, but nothing is substituted here")
+		if err := syntax.CheckPlain(text); err != nil {
+			bad(key, "%s", err)
 		}
 	}
 	plain(m.Title, "title")
@@ -200,8 +188,4 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 	for _, name := range slices.Sorted(maps.Keys(m.Params)) {
 		plain(m.Params[name].Value, "params", name, "value")
 	}
-}
-
-func list[V any](m map[string]V) string {
-	return strings.Join(slices.Sorted(maps.Keys(m)), ", ")
 }
