@@ -366,9 +366,9 @@ bahamas check (the same arguments)
 - **Module** `go.nassau-records.de/bahamas`, at the root of this repository. Go 1.27, the newest
   stable release on 2026-12-27. Building does not need the vanity address to resolve, so P1 does not
   wait for STU-7.
-- **Dependencies:** the standard library and one TOML parser. The candidate is `BurntSushi/toml`;
-  step 2 confirms its licence and that it reports unknown keys, which the formats rely on. A further
-  dependency needs a reason in its PR.
+- **Dependencies:** the standard library and one TOML parser, `pelletier/go-toml` (MIT, no dependencies
+  of its own). Step 2 chose it over `BurntSushi/toml`, which reports unknown keys without their line.
+  A further dependency needs a reason in its PR.
 - **CI on every pull request:** `gofmt`, `go vet`, tests on Linux, macOS and Windows, and `sync`
   plus `check` on the example process with `--outputs-only`. Anyone can open a pull request from a
   fork, so the workflow has `permissions: contents: read`, uses no secret, and is triggered by
@@ -459,7 +459,8 @@ Step 6 can run beside steps 7 and 8. Step 7 needs step 5, so that `nassau-proces
 binary like any adopter.
 
 **Left to the steps.** The last review round found these details open and none of them a reason to wait.
-Each gets a sentence in the format reference and a test:
+Each gets a sentence in the format reference and a test. Those of step 2 are settled in
+[`docs/reference/process-source.md`](../reference/process-source.md).
 
 - **Step 2:** blanks inside `{{ }}`; whether `else` text must be quoted; whether a heading needs a space
   after `#` and may be indented; text after a closing fence; whether fenced code at or left of a list

@@ -1,0 +1,142 @@
+# The capabilities a process can name and an adapter can provide. This file is the single
+# definition; the format reference is generated from it.
+#
+# An argument is "text" or a list of the permitted values. Adding a note key is a minor change.
+# Adding, removing or changing a capability or an argument is a major one.
+
+[roles]
+owner = "Decides scope, approves plans and merges."
+coordinator = "The session the owner talks to; hands out work and judges the results."
+implementer = "Makes one change."
+reviewer = "Judges a change without having written it."
+
+[tracker]
+about = "Where work is recorded and assigned."
+[tracker.notes]
+fallback = "What to use when the tracker's normal interface fails."
+shaping = "Where a ticket waits that a human still has to shape."
+
+[tracker.capability.claim]
+about = "Take a ticket, so that no other session works on it."
+args = { ticket = "text", branch = "text" }
+[tracker.capability.claim.notes]
+holder = "How to see who holds a ticket."
+unshaped = "What happens to an attempt to claim a ticket that a human still has to shape."
+
+[tracker.capability.set_state]
+about = "Move a ticket to another state."
+args = { ticket = "text", state = ["in_progress", "review", "done", "blocked"] }
+required = ["state"]
+[tracker.capability.set_state.notes]
+merge_guard = "What the tracker verifies before it accepts done."
+
+[tracker.capability.link]
+about = "Record how two tickets relate."
+args = { ticket = "text", relation = ["depends_on", "relates_to", "caused_by"], other = "text" }
+
+[tracker.capability.file]
+about = "Create a ticket. The value triage is for one that a human still has to shape."
+args = { title = "text", shaping = ["ready", "triage"] }
+
+[tracker.capability.read]
+about = "Read a ticket with its comments."
+args = { ticket = "text" }
+
+[tracker.capability.comment]
+about = "Add a comment to a ticket."
+args = { ticket = "text", text = "text" }
+
+[tracker.capability.next]
+about = "Find the ticket to work on next."
+
+[tracker.capability.release]
+about = "Give a claimed ticket back, or hand it to another session."
+args = { ticket = "text" }
+
+[knowledge]
+about = "Where decisions, rules and findings are kept with their reasons."
+[knowledge.notes]
+fallback = "What to use when the knowledge store fails."
+
+[knowledge.capability.ask]
+about = "Search for the reason behind something."
+args = { question = "text" }
+
+[knowledge.capability.brief]
+about = "Get what is known about the part of the repository in hand."
+args = { path = "text" }
+[knowledge.capability.brief.notes]
+delivery = "How the briefing reaches a session that did not ask for it."
+
+[knowledge.capability.record_convention]
+about = "Record a standing rule."
+[knowledge.capability.record_convention.args]
+text = "text"
+polarity = ["requires", "prohibits"]
+authority = ["stated", "derived"]
+component = "text"
+
+[knowledge.capability.record_finding]
+about = "Record something that another session would need to know."
+args = { text = "text", component = "text" }
+
+[knowledge.capability.retire_rule]
+about = "Withdraw a recorded rule."
+args = { rule = "text" }
+[knowledge.capability.retire_rule.notes]
+replacing = "What happens to an old rule when a new one says that it replaces it."
+
+[knowledge.capability.import_document]
+about = "Take over what a document in the repository says."
+args = { path = "text" }
+[knowledge.capability.import_document.notes]
+trigger = "How a session learns that an imported document has changed."
+
+[codehost]
+about = "Where the repository and its pull requests live."
+[codehost.notes]
+fallback = "What to use when the code host's normal interface fails."
+
+[codehost.capability.open_pr]
+about = "Open a pull request."
+args = { branch = "text", title = "text" }
+
+[codehost.capability.merge_state]
+about = "See whether a pull request is open, merged or closed."
+args = { pr = "text" }
+[codehost.capability.merge_state.notes]
+before_push = "How to make a push depend on the pull request still being open."
+
+[codehost.capability.delete_branch]
+about = "Delete a branch on the code host."
+args = { branch = "text" }
+
+[ci]
+about = "Where checks run."
+[ci.notes]
+fallback = "What to use when the CI system's normal interface fails."
+
+[ci.capability.runs]
+about = "List the latest runs of a branch."
+args = { branch = "text" }
+
+[ci.capability.status]
+about = "See the checks of a pull request."
+args = { pr = "text" }
+
+[deployment]
+about = "Where the software runs."
+
+[deployment.capability.live_revision]
+about = "Find out which revision is deployed."
+
+[workspace]
+about = "The checkouts on the machine an agent works on."
+
+[workspace.capability.create_worktree]
+about = "Create a separate checkout for one ticket."
+args = { ticket = "text", branch = "text" }
+
+[workspace.capability.remove_worktree]
+about = "Remove the checkout of a finished ticket."
+args = { ticket = "text" }
