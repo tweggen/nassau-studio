@@ -540,8 +540,10 @@ Settled in step 4, with Claude Code 2.1.358: the text arrives through an import,
 sentence; an import in a code span or a comment is not followed; `AGENTS.md` is read when there is no
 `CLAUDE.md`. In Claude Code's own scratch directory no `CLAUDE.md` is loaded, so test elsewhere.
 
-Tag rulesets and the handling of secrets for
-Dependabot are GitHub's documented behaviour as remembered, not looked up; steps 5 and 9 confirm them.
+Settled in step 5: the tag ruleset is on, and GitHub reported the owner's tag `v0.1.0` as a bypass of it.
+
+The handling of secrets for Dependabot is GitHub's documented behaviour as remembered, not looked up; step
+9 confirms it.
 
 ## 16. Review log
 
