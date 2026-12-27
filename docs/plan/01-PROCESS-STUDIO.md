@@ -1,8 +1,8 @@
 # Process Studio — compile, distribute and run an engineering process for agents
 
-**Status:** Proposed. Fable review GREEN after 4 rounds (2026-10-13). The owner answered all of
-§10 on 2026-12-23 and 2026-12-27 (CYB-526). Those answers are applied throughout, and P0's gate is
-met.
+**Status:** In review (STU-3). The owner answered all of §10 on 2026-12-23 and 2026-12-27
+(CYB-526), and those answers are applied throughout. P0's gate is met. The version before the
+answers was Fable GREEN on 2026-10-13; the revision with them is under review (§12).
 **Copied from:** `docs/seeds/process-studio/01-PROCESS-STUDIO.md` in the private repository
 `tweggen/cyber` at commit `5b70f8d9` (PR #268; tickets CYB-388 and CYB-526). This copy is the
 source of truth from here on, and further work is tracked in YouTrack project STU, not CYB.
@@ -57,12 +57,20 @@ Nassau's process and bindings are its first content, kept in a separate, private
   `optional-if-unbound` (see Binding). The source is versioned with semver: a new rule or a
   tightened parameter is a minor bump; any change to an existing rule's obligation, its removal
   or its inversion is a major bump.
+
+  A process also names its tools in prose and describes how one of them behaves ("Crew refuses
+  until GitHub reports the PR merged"). Such text is false under another binding even though the
+  capability is bound, so dropping a section does not help. Adapters therefore also supply a
+  **display name** (`{{tracker.name}}`) and named **notes** per capability
+  (`{{tracker.set_state.note.merge_guard}}`): prose about what the tool enforces or leaves to the
+  agent. A note the adapter does not supply compiles to the source's stated fallback, or to nothing.
 - **Capability vocabulary.** A small, fixed set, extended deliberately (§9a):
   - tracker: `claim`, `set_state`, `link`, `file`, `read`, `comment`, `next`, `release`
     (hand-off);
   - knowledge: `ask`, `brief(path)`, `record_convention`, `record_finding`, `retire_rule`,
     `import_document`;
   - code host: `open_pr`, `merge_state`, `delete_branch`;
+  - CI: `runs(branch)`, `status(pr)`;
   - agent roles: owner, coordinator, implementer, reviewer;
   - deployment: `live_revision`;
   - workspace: `create_worktree` (a worktree or a worktree set), `remove_worktree`; provided
@@ -76,15 +84,19 @@ Nassau's process and bindings are its first content, kept in a separate, private
   it is realised: which agent type and model spawn an implementer, or that a harness has no
   subagents and the coordinator does both. Model names appear only there.
 - **Adapter.** Per tool (e.g. thinktank, Crew, GitHub): for each capability it provides, the
-  call template, and per harness the wiring it needs (MCP registration, hooks, skills). Shipped
+  call template, display name and notes, and per harness the wiring it needs (MCP registration,
+  hooks, skills). An adapter is declarative data: `studio` executes no code from it. Shipped
   with Studio (bare, GitHub) or by the tool's vendor (thinktank in cyber). The unit an adapter
   covers is the surface the agent calls (an MCP server, a CLI), not the vendor — which is why
   YouTrack and Jira through Crew are one adapter, hence one binding, the tracker being a binding
   parameter (`tracker_kind`).
 
   Studio is offered to other organisations (Q5), so the adapter format is a **published
-  contract** from P1. It is versioned under §9a's vocabulary rule, documented for vendors who are
-  not Nassau, and comes with a conformance check that a vendor runs against its own adapter.
+  contract** from P1. It is documented for vendors who are not Nassau, and comes with a conformance
+  check, `studio adapter check`, that a vendor runs against its own adapter. The check is static:
+  schema, signature coverage and declared drops. It does not prove that the templates work against
+  the tool. P1 publishes the contract as **version 0**, which may break until P2b's gate is met;
+  after that it is versioned under §9a's vocabulary rule.
   Studio's own adapters (bare, GitHub) are written against that contract like anyone else's.
 
   A knowledge adapter declares its **delivery modes** per harness:
@@ -95,8 +107,8 @@ Nassau's process and bindings are its first content, kept in a separate, private
 
   L3 is reached when the harness's mode is wired.
 - **Binding.** For one organisation or team: which adapter provides each capability,
-  organisation-wide parameters (e.g. `tracker_kind`), and a **target section** per harness (how each role is
-  realised, which delivery mode the knowledge adapter uses). A binding never contains rules.
+  organisation-wide parameters (e.g. `tracker_kind`), and a **target section** per harness (how each
+  role is realised, which delivery mode the knowledge adapter uses). A binding never contains rules.
 
   A capability may be bound to `unavailable`. A section the source marks `optional-if-unbound`
   is then left out; a section without that mark fails the compile. The binding may then declare
@@ -114,15 +126,17 @@ Nassau's process and bindings are its first content, kept in a separate, private
   review question, caught by the overlay PR, not by the compiler.
 - **Manifest** (`.studio.toml` in a repository) and **lockfile** (`.studio.lock`): which process
   version, binding, binding parameters, profile, adoption level and compile targets, pinned to
-  exact versions and digests, and the Studio version that produced the output; CI installs that
+  exact versions and digests, a digest of each output file, and the Studio version that produced
+  the output; CI installs that
   version before `check`. A monorepo declares `[[roots]]`, each with its own profile and
   binding parameters; compiled output per root uses nested instruction files.
 - **Compiled output.** The concrete files the harnesses read:
   - a `<process>.md` that `CLAUDE.md` imports with `@` (a delimited section is the fallback for
     harnesses without imports);
-  - `AGENTS.md`, for harnesses that read it (Claude Code reads it only as a fallback when no
-    `CLAUDE.md` exists, otherwise through `@AGENTS.md`);
-  - `.cursor/rules/*.mdc`, for Cursor (Claude Code reads them only once, at `/init`);
+  - `AGENTS.md`, for harnesses that read it (Claude Code reads it directly from
+    v2.1.277, by default only when there is no `CLAUDE.md` in the working directory or above it;
+    otherwise through `@AGENTS.md`);
+  - `.cursor/rules/*.mdc`, for Cursor (Claude Code does not load them; `/init` can read them);
   - the hooks, skills and MCP configuration the binding requires (§6.4).
 
   It is generated, checked in, and never edited by hand.
@@ -154,13 +168,13 @@ Source plus binding is how the process is written. The compiled output is what a
 drift between them is caught by `studio check` in CI. This is the pattern the cyber repository
 already uses for `registry_tool.py stamp/validate` and the `wwwroot/scripts` sync.
 
-**Scale note.** Compiling is for correctness, not context. In cyber, about 34k tokens are always
-loaded (~17% of a 200k window): `CLAUDE.md` and the knowledge briefing at about 16k each, the
-compiled process at about 1.7k. Compiling leaves that number untouched. The real savings come
-from moving component-only material out of the always-loaded files and into knowledge that is
-delivered by path. That saves context only if the knowledge tool budgets by path: cyber's root
-briefing is already 16k with 87 rules omitted. It is a binding concern (§5(a), `studio init`),
-not the process's.
+**Scale note.** Compiling is for correctness, not context. The compiled process is about 10 kB, or
+roughly 2.5k tokens. The real savings come from moving component-only material out of the
+always-loaded files and into knowledge that is delivered by path. Cyber shows both halves: in
+October 2026 its `CLAUDE.md` and its knowledge briefing were loaded in full, at about 16k tokens
+each. Since then component material has moved out of `CLAUDE.md` (CYB-396), which is now about 3k
+tokens, and sessions get a digest of the briefing instead of all of it (CYB-398). It is a binding
+concern (§5(a), `studio init`), not the process's.
 
 ## 5. The three cases
 
@@ -180,11 +194,14 @@ not the process's.
   manifest pins one process version for all its repositories; `studio check` at workspace level
   refuses a member whose lock disagrees. Repositories keep their full compiled process, so
   each one still works standalone and its own `studio check` holds. The workspace's compiled
-  section carries only the workspace-level sections (worktree sets, linked PRs) and the pin; it
-  never repeats the process. A session touching two repositories therefore sees the same process
-  text at most twice, at one version, never two versions. (Claude Code loads
-  `CLAUDE.md` from the working directory and every ancestor at launch, and a subdirectory's when
-  a file there is first touched; once loaded it stays in context and reloads after `/compact`.)
+  file carries the workspace-level sections (worktree sets, linked PRs) and the pin, and imports the
+  process text from one member (`@<repo>/<process>.md`) instead of holding a copy. The import is
+  needed because of how Claude Code loads `CLAUDE.md`: from the working directory and every ancestor
+  at launch, and from a subdirectory when a file there is first touched. After `/compact` it reloads
+  only the root one; a subdirectory's returns when a file there is touched again. Without the
+  import, a session started at the workspace root would lose the process at its first compaction. A
+  session therefore sees the process text once from the root and once per repository it touches,
+  always at one version. Whether the repeats cost enough to avoid is a P4 question.
   Tickets that span repositories get worktree sets (§4).
 - **(c) New project.** `studio new --profile frontend` scaffolds a project with the manifest
   already at the chosen level. It provisions what the binding needs (tracker project, knowledge
@@ -195,23 +212,23 @@ not the process's.
 ### 6.1 Distribution: the `studio` CLI
 
 - **One binary.** `studio` is written in **Go** and ships as a single static binary per platform
-  (Q3). An adopter installs nothing else on a developer machine or in CI, which matters at the
-  scale of Q7. Go is a third language next to cyber's .NET and Python, so nothing is reused from
-  Crew's Python clients: the GitHub Issues adapter the bare binding needs is written new. Releases
-  are signed (§6.4).
+  (Q3). Studio itself needs no runtime on a developer machine or in CI, which matters at the scale
+  of Q7. (An adapter's call templates may still need their tool, such as `gh`.) Go is a third
+  language next to cyber's .NET and Python, so nothing is reused from Crew's Python clients: the
+  GitHub Issues adapter the bare binding needs is written new. Releases are signed (§6.4).
 - Commands, with the phase that delivers each:
   - `sync` (compile and write) and `check` (CI: compiled output equals the compiler's output for
     its inputs — given as arguments in P1, read from the lock from P2a; overlays are additive;
-    adapter digests verify) — P1;
+    adapter digests verify) and `adapter check` (§4, Adapter) — P1;
   - `upgrade` (bump the lock and recompile) and `explain <rule>` (where a compiled line came
     from: source, version, overlay, waiver, dropped arguments) — P2a;
   - `init` — P2b;
   - `workspace init` — P4;
   - `new` — P6.
-- **Fleet rollout.** This is planned work, not a possibility kept open: the 300-service
-  organisation is a real prospect (Q7). Process versions are dependencies. An upgrade bot opens PRs across
-  repositories: canaries first, then by profile. A major bump comes with migration notes. A
-  catalog shows each repository's version, level and drift.
+- **Fleet rollout.** This is planned work, not a possibility kept open: the 300-service organisation
+  is a real prospect (Q7). Process versions are dependencies. An upgrade bot opens PRs across
+  repositories: canaries first, then by profile. A major bump comes with migration notes. A catalog
+  shows each repository's version, level and drift.
 - **Build vs adopt.** To decide per item in the phase that needs it (P4, P6):
 
   | Need | Candidates | Leaning |
@@ -235,7 +252,9 @@ CI and deploy events:
   two contradicting rules.
 
 These run in the organisation's CI or as a small service. They use the binding, so they work
-with any tracker, knowledge store and code host that has an adapter.
+with any tracker, knowledge store and code host that has an adapter. What a handler executes for a
+vendor's adapter is open: call templates are written for an agent to follow, not for a program to
+run. That is a P3 design question and not part of the version 0 contract.
 
 ### 6.3 Coordination: dispatcher and decision inbox
 
@@ -268,33 +287,51 @@ a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefor
   packages and the compiled hooks they carry. Signing is in scope (owner, 2026-12-27) and has to
   be in place before the first release to an organisation outside Nassau. Who holds the signing
   key, and with which mechanism (a held key, or keyless signing from the release workflow), is
-  still open and is tracked in STU.
-- Hooks, skills and MCP configuration come only from adapter packages that are versioned,
-  digested and signed.
-- The lockfile pins the digests and `studio check` verifies them. An upgrade PR changes a pinned
-  digest, never hook text in place.
+  still open and is tracked in STU. Keyless signing ties the signer's identity to the release
+  workflow on its code host, so moving to Codeberg (§7) would change that identity; the decision has
+  to take that into account.
+- The repository is public, so anyone can build Studio before signing exists. Until it does,
+  releases are marked as pre-releases for evaluation, and `go install` from source is not a
+  supported installation for adopters.
+- Hooks, skills and MCP configuration come only from adapter packages that are versioned, digested
+  and signed **by their publisher**. Studio's key vouches only for what Studio ships. The binding
+  names the signer it accepts for each adapter, and `studio sync` and `studio upgrade` refuse a
+  package signed by anyone else.
+- The lockfile pins the digests, and `studio check` verifies that the checked-in wiring is exactly
+  what the pinned packages produce. An upgrade PR changes a pinned digest, never hook text in place.
+  This check is the only guard for the checked-in copy. It protects branches that passed CI, not a
+  developer who checks out an unreviewed branch.
 - Compiled output never contains a secret. Tokens stay in the vault or the environment
   (`extra_env`).
-- Headless sessions start with `--bare` / `disableAllHooks` unless the lock verifies, because
-  project hooks run before trust.
+- The dispatcher verifies the lock before it starts a headless session, because `claude -p` and
+  the Agent SDK run a project's hooks even in a folder nobody has trusted. If verification fails, it
+  starts no session in that checkout. Where a session has to run on unverified content, its hooks
+  are switched off from outside the checkout:
+  - `--bare` skips hooks, skills, MCP servers and also `CLAUDE.md`, so the process text has to be
+    passed explicitly, and it needs an API key instead of the subscription login;
+  - `--settings '{"disableAllHooks": true}'` on the command line turns hooks off for that run and
+    keeps `CLAUDE.md`. The same key in user settings is not enough, because a project's settings
+    file overrides it;
+  - in the SDK, `settingSources` without `project` and `local` leaves out the project's hooks and
+    its `CLAUDE.md`.
 
 ## 7. Phases
 
 Each phase is shippable and is piloted on **cyber + QBX** — two repositories, both already on
 Crew, and the smallest real multi-repo case — plus **`nassau-studio` itself on the bare binding at
-L1**, the second binding in use. That repository is public, so it uses its own bare binding for
-real: GitHub Issues is where outside adopters file against it (§9).
+L1**, from P2a, when levels and the lock exist. That repository is public, so its checked-in
+process is the bare compile, for outside contributors and their agents (§9).
 
 | Phase | Delivers | Gate (done when) |
 |---|---|---|
 | **P0** Bootstrap | this repository on a code host, a tracker project, a knowledge scope; owner answers to §10 | Q1, Q2, Q4–Q8 answered; Q3 provisionally — **met 2026-12-27**: `tweggen/nassau-studio` and `tweggen/nassau-process` on GitHub, YouTrack project STU and its own thinktank, every question answered (§10) |
-| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `studio sync` and `studio check` as a single Go binary (Q3); three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no `cru_*` or thinktank name |
+| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `studio sync`, `studio check` and `studio adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2a; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
 | **P2a** Manifest and levels | `.studio.toml`, `.studio.lock`, binding parameters, adoption levels, profiles, `studio check` against the lock, `upgrade`, `explain` | QBX at L1 by a hand-written manifest, CI green |
 | **P2b** Init and overlays | `studio init` with the instruction-file split (case a), overlays with the additive check, waivers | QBX adopted at L1 by `studio init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
 | **P3** After-merge automation | merge and deploy handlers (§6.2) through the binding | in cyber, a merge moves the ticket to Done and reports the changed paths, with no agent involved; the live revision is recorded on deploy |
 | **P4** Workspaces | workspace manifest, worktree sets, linked PRs (case b) | one ticket touching cyber and QBX runs end to end as one worktree set |
 | **P5** Dispatcher and inbox | headless sessions, leases, board, decision inbox (§6.3) | the owner runs a ticket from claim to merge without opening a session window, answering only inbox items |
-| **P6** Fleet | `studio new` (case c), upgrade bot, catalog, canary rollout | a minor process bump reaches both pilot repositories as bot PRs; the catalog shows version and level |
+| **P6** Fleet | `studio new` (case c), upgrade bot, catalog, canary rollout | a minor process bump reaches both pilot repositories as bot PRs, the canary repository first; one repository has been created by `studio new`; the catalog shows version and level |
 
 P1, P2a and P2b bring most of the value. P3 removes the most toil. P5 is the largest and the
 most uncertain, and it should be designed only after P3 shows which steps are left for agents
@@ -309,6 +346,12 @@ claim-to-merge on compiled output and at least one minor process bump has shippe
 the plan goes back to the owner. (This gate was written when Studio could stop at P2 and leave
 `nassau-process` with a single compiled file. Q5 and Q7 make Studio a product, so the gate now
 pauses the plan instead of ending it.)
+
+**Proposed for the stop gate, not yet decided.** `nassau-studio` checks in the bare compile, but
+Nassau's own sessions there work under the house binding (§9), so it does not show the bare binding
+in daily use. Proposed: a binding counts as "in use" when its compiled output is checked in and
+verified in CI in at least one repository. The stricter alternative is a repository that takes ten
+tickets on the bare binding with no house tooling.
 
 **A third binding: the code host.** The two P1 bindings differ in tracker, knowledge and hooks,
 but both use GitHub as code host and CI, so P1 never tests whether those capabilities are really
@@ -328,11 +371,11 @@ experiments:
 - It is judged by a few measured signals: review rounds per PR, defects found after merge, time
   from claim to merge, and owner interventions per ticket.
 
-Sources: review rounds from the PR review log, defects from tracker links (`caused by`),
-durations from tracker timestamps, interventions from the dispatcher (P5). The baseline is taken
-from CYB and `gh` before P1; interventions have no dispatcher then, so their baseline is counted
-by hand. Below roughly thirty tickets per arm the signals rank hypotheses;
-they do not decide.
+Sources: review rounds from the PR review log, defects from tracker links (`caused by`), durations
+from tracker timestamps, interventions from the dispatcher (P5). The baseline is taken from CYB and
+`gh` before P1, as its first ticket; interventions have no dispatcher then, so their baseline is
+counted by hand. Below roughly thirty tickets per arm the signals rank hypotheses; they do not
+decide.
 
 A rule that does not pay for itself is removed, and the removal is a version too. New harnesses
 and model roles arrive as compile targets and binding rows, not as edits to 300 repositories.
@@ -341,27 +384,36 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
 
 - **`tweggen/nassau-studio`** (GitHub, **public**): the generic tool. It holds the compiler,
   the formats and the CLI, the bare and GitHub adapters, and the automation handlers, and any
-  organisation can use it. It works under its own **bare binding**: GitHub Issues is its public
-  issue tracker, it has a checked-in `docs/DECISIONS.md` and no hooks. Outside adopters cannot
-  file in a private YouTrack, so the public repository needs a public issue tracker, and running
-  on the bare binding is also the strongest demonstration of Q6. Nassau's own development of it
-  is tracked in YouTrack project **STU**, with its own thinktank (Q2).
+  organisation can use it. Its checked-in compiled process is the **bare** compile: what an outside
+  contributor's agent reads, with a checked-in `docs/DECISIONS.md` and no hooks. GitHub Issues takes
+  outside reports, because outside adopters cannot file in a private YouTrack. Nassau's own work
+  queue is YouTrack project **STU**, with its own thinktank (Q2); an accepted issue gets an STU
+  ticket that links to it. Nassau's sessions add the house binding through local, uncommitted
+  configuration.
+
+  The bare compile publishes that version of Nassau's process text, which the owner accepted on
+  2026-12-27. The source stays private, so CI here cannot recompile it, least of all for a pull
+  request from a fork. Public CI therefore verifies the files against the output digests in the
+  lock, which catches a hand edit without the source. CI in `nassau-process`, which has the source,
+  recompiles the same files and catches an edit that changed both a file and its digest.
 - **`tweggen/nassau-process`** (GitHub, **private**): Nassau's content. It holds the process
   source, profiles, overlays and the Nassau bindings. The first is Crew+thinktank, the house
   binding: GitHub for repositories and CI, YouTrack, thinktank. The second is the bare binding:
   GitHub Issues for the tracker, a checked-in `docs/DECISIONS.md` for knowledge, no hooks. The
   third would be the Codeberg variant (§7), once decided. Its compiled output is what cyber, QBX,
   `nassau-studio` and later repositories check in.
-- **cyber/thinktank**: unchanged in role. Documents how thinktank fulfils the knowledge
-  capability (the thinktank adapter, vendor-shipped, plus a section in
-  `docs/manual/chapters/04b-ai-agent-coder.md`) and gains no process features (owner decision, 2026-10-13).
+- **cyber/thinktank**: unchanged in role. Documents how thinktank fulfils the knowledge capability
+  (the thinktank adapter, vendor-shipped, plus a section in
+  `docs/manual/chapters/04b-ai-agent-coder.md`) and gains no process features (owner decision,
+  2026-10-13).
 
 ## 9a. Governance
 
 - **Ownership.** `nassau-process` has CODEOWNERS with a required review from a
-  process-maintainer group.
+  process-maintainer group. A GitHub team needs an organisation, so on the owner's personal account
+  CODEOWNERS names users.
 - **Vocabulary.** Adding a capability to the vocabulary is a major version of Studio's format,
-  reviewed in `studio`.
+  reviewed in `nassau-studio`.
 - **Support window.** Process majors N and N-1 are supported; the catalog lists repositories
   outside the window.
 - **Exceptions.** Waivers (§4, Binding) with an expiry are the only exception path.
@@ -402,6 +454,17 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   packages (§6.4). This was revised on 2026-12-27; the first answer was "unsigned, as today".
   Still open: who holds the signing key and with which mechanism, tracked in STU.
 
+**Decided at the start of this repository (owner, 2026-12-27):**
+
+- **Licence:** Apache-2.0. It is permissive and grants patents, which suits outside vendors who
+  write adapters.
+- **Go module path:** `go.nassau-records.de/studio`, a vanity path on a domain the owner controls,
+  so that moving the code host does not change the import path.
+- **Trackers:** GitHub Issues takes outside reports and STU is the work queue (§9).
+- **Process text:** it stays in cyber as `NASSAU-PROCESS.md` until P1 rewrites it as source in
+  `nassau-process`, so that two versions do not exist before then.
+- **Signing:** key holder and mechanism are decided before the first release outside Nassau (§6.4).
+
 ## 11. Risks
 
 - **Overengineering.** Q5 and Q7 raise this risk: a product with a real fleet prospect invites
@@ -416,11 +479,12 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   host and CI. The proposed Codeberg binding (§7) covers that gap.
 - **Studio's own distribution.** A Go binary that other organisations install is itself a supply
   chain, and the adopter cannot inspect it as easily as a script. Mitigated by signed releases
-  and checksums (§6.4, Q8).
+  and checksums (§6.4, Q8). The vanity import path adds the domain that answers for it to the same
+  chain.
 - **Compiled files edited by hand.** Mitigated by `studio check` in CI and a header naming the
   source and version.
 - **Supply chain through hooks.** Mitigated by signed, digested adapter packages and the
-  headless default in §6.4.
+  headless rules in §6.4.
 - **Harness changes.** Mitigated because targets are isolated. A harness's instruction format
   changing touches one compile target.
 
@@ -436,3 +500,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-27: the owner's answers to §10 (CYB-526) written into §10 and applied to the header,
   §2, §4, §6.1, §6.4, §7, §9 and §11. P0's gate is met. The Codeberg binding was added as a
   proposal. This revision has not been through a Fable round.
+- 2026-12-27: Fable round 1 of the revision (STU-3): NOT GREEN, 9 required changes and 12 nits.
+  All nine applied. One recommendation was not followed: the reviewer would have kept Nassau's
+  compiled process out of the public repository, but the owner had already accepted publishing it.
+  The definition of "in use" for the stop gate (§7) went to the owner as a proposal.
