@@ -4,52 +4,65 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 var (
 	fence    = regexp.MustCompile("(?ms)^```(\\w+)\n(.*?)^```$")
-	fileName = regexp.MustCompile("`([^`]+)`:\n\n$")
+	fileName = regexp.MustCompile("(?m)^`([^`]+)`:\n\n\\z")
+	exitCode = regexp.MustCompile("(?s)^.*?exit code is ([0-9])")
 )
 
 // guide does what a guide tells its reader. A block after a line such as "`process/process.md`:" is
-// written to that file. A bash block that starts with bahamas is run, the text block after it is
-// what it prints, and codes are the exit codes in this order. All other blocks are for the reader.
-func guide(t *testing.T, text string, codes ...int) {
+// written to that file. A bash block that starts with bahamas is run; the text block after it is
+// what it prints, and the text up to the next block says its exit code. Other blocks are for the
+// reader. The guide has to have this many files and commands, so that none is overlooked.
+func guide(t *testing.T, text string, files, commands int) {
 	t.Helper()
-	printed, files := "", 0
-	pending := false
-	for _, at := range fence.FindAllStringSubmatchIndex(text, -1) {
+	printed, code, pending := "", 0, ""
+	blocks := fence.FindAllStringSubmatchIndex(text, -1)
+	for i, at := range blocks {
 		language, body := text[at[2]:at[3]], text[at[4]:at[5]]
 		name := fileName.FindStringSubmatch(text[:at[0]])
+		if pending != "" && language != "text" {
+			t.Fatalf("the guide does not say what this prints: %s", pending)
+		}
 		switch {
 		case name != nil:
-			if err := os.MkdirAll(filepath.Dir(filepath.FromSlash(name[1])), 0o755); err != nil {
+			file := filepath.FromSlash(name[1])
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.FromSlash(name[1]), []byte(body), 0o644); err != nil {
+			if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			files++
+			files--
 		case language == "bash" && strings.HasPrefix(body, "bahamas "):
-			if pending || len(codes) == 0 {
-				t.Fatalf("no output or no exit code is given before or for: %s", body)
+			var stdout, stderr string
+			code, stdout, stderr = run(strings.Fields(body)[1:]...)
+			printed, pending = stdout+stderr, body
+			commands--
+		case language == "text":
+			if pending == "" {
+				t.Fatalf("no command prints this:\n%s", body)
 			}
-			code, stdout, stderr := run(strings.Fields(body)[1:]...)
-			if code != codes[0] {
-				t.Fatalf("%s exits with %d, want %d\n%s%s", body, code, codes[0], stdout, stderr)
-			}
-			printed, codes, pending = stdout+stderr, codes[1:], true
-		case language == "text" && pending:
 			if printed != body {
 				t.Errorf("the guide prints\n%s\nand the command\n%s", body, printed)
 			}
-			pending = false
+			end := len(text)
+			if i+1 < len(blocks) {
+				end = blocks[i+1][0]
+			}
+			if said := exitCode.FindStringSubmatch(text[at[1]:end]); said == nil || said[1] != strconv.Itoa(code) {
+				t.Errorf("the exit code is %d, and the guide does not say so after: %s", code, pending)
+			}
+			pending = ""
 		}
 	}
-	if pending || len(codes) > 0 || files == 0 {
-		t.Errorf("not everything was used: output pending %v, exit codes left %v, %d files", pending, codes, files)
+	if pending != "" || files != 0 || commands != 0 {
+		t.Errorf("without output: %q; files left: %d; commands left: %d", pending, files, commands)
 	}
 }
 
@@ -64,8 +77,8 @@ func TestGuides(t *testing.T) {
 	}
 	start, adapter := read("getting-started.md"), read("writing-an-adapter.md")
 	t.Chdir(t.TempDir())
-	guide(t, start, exitProblem, exitOK)
-	guide(t, adapter, exitProblem, exitOK, exitOK)
+	guide(t, start, 4, 2)
+	guide(t, adapter, 3, 3)
 
 	out, err := os.ReadFile("HARBOUR-PROCESS.md")
 	if err != nil {

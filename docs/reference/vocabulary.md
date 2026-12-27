@@ -10,6 +10,7 @@ process writes `{{tracker.claim ticket=12}}` for a capability, `{{tracker.name}}
 
 - An argument takes any text unless its values are listed. All arguments are optional unless marked as required.
 - A note says how the tool behaves. It is one or more complete sentences, and an adapter leaves out what does not apply.
+  In `adapter.toml` its key is the last word, such as `holder`.
 - A new note key is a minor change of the vocabulary. A capability or an argument that is added, removed or changed is a
   major one.
 

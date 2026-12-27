@@ -31,7 +31,7 @@ files by hand. Replacing a tool should mean editing only the binding.
 Bahamas is one static binary. `bahamas sync` writes the compiled files, `bahamas check` verifies them in CI,
 and `bahamas adapter check` checks an adapter. It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`.
 
-- [Getting started](docs/getting-started.md): from an empty directory to compiled files, in ten minutes
+- [Getting started](docs/getting-started.md): from nothing to compiled files, in ten minutes
 - [Writing an adapter](docs/writing-an-adapter.md): teach it a tool, also for vendors
 - Reference: [process source](docs/reference/process-source.md), [vocabulary](docs/reference/vocabulary.md),
   [bindings](docs/reference/bindings.md), [adapters](docs/reference/adapters.md), [commands](docs/reference/commands.md)

@@ -1,7 +1,7 @@
 # Getting started
 
 You write a small process, say which tools you use, and compile both into the files that coding agents read. It takes
-about ten minutes. Every file and command from step 2 to step 5 is run by a test, exactly as printed here.
+about ten minutes. Every file and command from step 2 to step 4 is run by a test, exactly as printed here.
 
 ## 1. Install
 
@@ -12,12 +12,18 @@ an Intel or AMD processor:
 VERSION=v0.1.1
 curl -fsSLO "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/bahamas_${VERSION}_linux_amd64"
 curl -fsSL "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/SHA256SUMS" | sha256sum --check --ignore-missing
+mkdir -p ~/.local/bin
 install -m 755 "bahamas_${VERSION}_linux_amd64" ~/.local/bin/bahamas
+bahamas version
 ```
 
-For other systems replace `linux_amd64` by `linux_arm64`, `darwin_amd64` or `darwin_arm64` (macOS), or
-`windows_amd64.exe` or `windows_arm64.exe`. The releases are for evaluation: they are not signed yet, and the formats may
-still change.
+If the last command is not found, add `~/.local/bin` to your `PATH`.
+
+There are also files for `linux_arm64`, for macOS (`darwin_amd64`, `darwin_arm64`) and for Windows
+(`windows_amd64.exe`, `windows_arm64.exe`). The commands above are for Linux; on another system, download the file, compare
+its SHA-256 with the one in `SHA256SUMS`, and put it into your `PATH` as `bahamas`.
+
+The releases are for evaluation: they are not signed yet, and the formats may still change.
 
 ## 2. Write the process
 
@@ -110,7 +116,7 @@ The exit code is 1, because something is left for you: `CLAUDE.md` is your file,
 @HARBOUR-PROCESS.md
 ```
 
-Now everything is in place, and the exit code is 0:
+Now everything is in place:
 
 ```bash
 bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md
@@ -121,18 +127,15 @@ AGENTS.md is current.
 HARBOUR-PROCESS.md is current.
 ```
 
+The exit code is 0.
+
 Read `HARBOUR-PROCESS.md`: it contains the commands of your tools. Commit it together with `AGENTS.md`, `CLAUDE.md`, the
 process and the binding.
 
-## 5. Replace a tool
-
-Suppose you give up GitHub Issues for a tool of your own that has no adapter yet. [Writing an adapter](writing-an-adapter.md)
-goes on from here with exactly these files. Only the binding will change, not the process.
-
-## 6. Check in CI
+## 5. Check in CI
 
 Run the same `check` in CI. It fails when somebody edits a compiled file by hand, or changes the process without compiling
-it. For GitHub Actions, with the checksum of the binary from `SHA256SUMS`:
+it. For GitHub Actions, as a step after the checkout, with the checksum from `SHA256SUMS`:
 
 ```yaml
 - run: |
@@ -141,6 +144,12 @@ it. For GitHub Actions, with the checksum of the binary from `SHA256SUMS`:
     chmod +x bahamas
     ./bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md
 ```
+
+## 6. Replace a tool
+
+Suppose you give up GitHub Issues for a tool of your own that has no adapter yet. [Writing an adapter](writing-an-adapter.md)
+goes on from here with exactly these files. Only the binding changes, not the process. In the
+`check` of your CI, name the new binding too.
 
 ## Which targets?
 
@@ -155,7 +164,7 @@ it. For GitHub Actions, with the checksum of the binary from `SHA256SUMS`:
 - **Many agents read the same `AGENTS.md`.** If a binding has its own wording for a role in `targets.agents-md.roles`, it
   must not name a model or a type of agent, because it would be wrong for all others.
 
-[`commands.md`](reference/commands.md) has all details.
+[`commands.md`](reference/commands.md) has all the details.
 
 ## Several repositories
 

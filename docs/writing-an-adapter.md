@@ -2,7 +2,7 @@
 
 An adapter tells agents how to use one tool. It is one TOML file without any code. This guide writes one for Beacon, an
 invented ticket tool with a command line of its own, and uses it in the process of [Getting started](getting-started.md).
-You need nothing about how Bahamas works inside. Every file and command here is run by a test, exactly as printed.
+You do not need to know how Bahamas works inside. Every file and command here is run by a test, exactly as printed.
 
 ## 1. Find out what your tool provides
 
@@ -87,9 +87,9 @@ call = "`beacon close {{arg.ticket}}`"
   other states use the first call. Check that your tool accepts the values as the vocabulary writes them, such as
   `in_progress`. If it does not, or if a state is a label and the old one has to be removed, write a variant for each.
 - **`notes`** say how your tool behaves where that matters: what it verifies, what it refuses, what to do when it fails.
-  The vocabulary lists the keys. A note is one or more complete sentences and is left out where a tool has none.
+  The vocabulary lists them, such as `tracker.claim.note.holder`; the adapter writes only the last word. A note is one or more complete sentences and is left out where a tool has none.
 - **A note appears only where a process asks for it.** The process of Getting started asks for `holder` and `merge_guard`, but
-  not for `fallback`, so you will not see that one below. What an agent must know in any case belongs into the `call`.
+  not for `fallback`, so you will not see that one below. What an agent must know in any case belongs in the `call`.
 - **`{{codehost.merge_state}}`** in a note is how to do that with the user's code host, whichever it is. The text after
   `else` stands in if there is none.
 - Write the name of your own tool as it is. `{{tracker.name}}` is the tool that speaks for the whole group in the user's
@@ -148,14 +148,15 @@ AGENTS.md is written.
 HARBOUR-PROCESS.md is written.
 ```
 
-`HARBOUR-PROCESS.md` now says `beacon take <ticket>` where it said `gh issue edit` before. Read the whole text once as an
+The exit code is 0, because `CLAUDE.md` already has the line. `HARBOUR-PROCESS.md` now says `beacon take <ticket>` where it said `gh issue edit` before. Read the whole text once as an
 agent would: does every sentence still read well, and is it true for your tool?
 
 This process names only some of the capabilities. To see all texts of your adapter, write a throwaway process that names each
 capability, each value with a variant and each note, and compile it into another directory with `--out` and `--outputs-only`.
 
 If a process uses a capability that your adapter does not provide, compiling stops and names it. The user of the adapter
-then adds a row to the binding, for another tool or, as a decision to do without, `"tracker.link" = "unavailable"`.
+then adds a row to the binding, for another tool or, as a decision to do without, `"tracker.link" = "unavailable"`. For the second one the
+process has to say what happens then, with [`else` or an optional block](reference/process-source.md#placeholders).
 
 ## Before you publish it
 
