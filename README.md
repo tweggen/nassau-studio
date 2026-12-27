@@ -1,4 +1,4 @@
-# Process Studio
+# Bahamas
 
 Write your engineering process once. Give every repository a concrete version that its coding
 agents can act on.
@@ -13,7 +13,7 @@ tools, so replacing a tracker means editing every repository.
 
 ## The idea
 
-Studio keeps four concerns apart:
+Bahamas keeps four concerns apart:
 
 | Concern | What it is |
 |---|---|
@@ -27,12 +27,12 @@ files by hand. Replacing a tool should mean editing only the binding.
 
 ## What is planned
 
-The first phase delivers one static binary with two commands: `studio sync` writes the compiled
-files and `studio check` verifies them in CI. It targets `CLAUDE.md`, `AGENTS.md` and
+The first phase delivers one static binary with two commands: `bahamas sync` writes the compiled
+files and `bahamas check` verifies them in CI. It targets `CLAUDE.md`, `AGENTS.md` and
 `.cursor/rules/*.mdc`, and publishes the adapter format so that tool vendors can write their own.
 Later phases add versioned rollout, multi-repository workspaces and automation after a merge.
 
-Studio ships no process of its own, and it is not a tracker, a knowledge store or a chat client.
+Bahamas ships no process of its own, and it is not a tracker, a knowledge store or a chat client.
 
 The full design, including open risks, is in
 [`docs/plan/01-PROCESS-STUDIO.md`](docs/plan/01-PROCESS-STUDIO.md).
