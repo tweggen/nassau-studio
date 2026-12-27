@@ -78,12 +78,15 @@ Nassau's process and bindings are its first content, kept in a separate, private
 
   Each capability has a **signature**, e.g. `record_convention(text, polarity, authority,
   component)`, which the adapter maps. An adapter that cannot carry an argument declares it
-  dropped (e.g. mem0 has no `authority`), and `explain` shows that.
+  dropped (e.g. mem0 has no `authority`), and `explain` shows that. The keys of the notes an adapter
+  may supply belong to the vocabulary too, or a process and another vendor's adapter could not meet.
+  Adding a note key is a minor change, because a missing note falls back.
 
-  The process defines what a role does. The binding's **target section** (per harness) says how
-  it is realised: which agent type and model spawn an implementer, or that a harness has no
+  The process defines what a role does. The binding's **target section** (per compile target) says
+  how it is realised: which agent type and model spawn an implementer, or that a harness has no
   subagents and the coordinator does both. Model names appear only there. `AGENTS.md` is read by
-  several harnesses; the P1 plan settles what its target section says.
+  several harnesses, so its target section names no model and no agent type
+  ([P1 plan](02-P1-COMPILER.md), §5).
 - **Adapter.** Per tool (e.g. thinktank, Crew, GitHub): for each capability it provides, the call
   template, display name and notes, and per harness the wiring it needs (MCP registration, hooks,
   skills). An adapter is declarative data: `bahamas` executes no code from it. Shipped with Bahamas
@@ -110,8 +113,8 @@ Nassau's process and bindings are its first content, kept in a separate, private
 
   L3 is reached when the harness's mode is wired.
 - **Binding.** For one organisation or team: which adapter provides each capability,
-  organisation-wide parameters (e.g. `tracker_kind`), and a **target section** per harness (how each
-  role is realised, which delivery mode the knowledge adapter uses). A binding never contains rules.
+  organisation-wide parameters (e.g. `tracker_kind`), and a **target section** per compile target (how
+  each role is realised, which delivery mode the knowledge adapter uses). A binding never contains rules.
 
   A capability may be bound to `unavailable`. A section the source marks `optional-if-unbound`
   is then left out; a section without that mark fails the compile. The binding may then declare
@@ -138,8 +141,12 @@ Nassau's process and bindings are its first content, kept in a separate, private
   - `AGENTS.md`, for harnesses that read it (Claude Code reads it directly from
     v2.1.277, by default only when there is no `CLAUDE.md` in the working directory or above it;
     otherwise through `@AGENTS.md`);
-  - `.cursor/rules/*.mdc`, for Cursor (Claude Code does not load them; `/init` can read them);
+  - `.cursor/rules/*.mdc`, for Cursor, which has been called Grok Build since November 2026 (Claude
+    Code does not load them; `/init` can read them);
   - the hooks, skills and MCP configuration the binding requires (§6.4).
+
+  A repository chooses its targets. Some harnesses read several of these files and would show the
+  same process more than once ([P1 plan](02-P1-COMPILER.md), §2).
 
   It is generated, checked in, and never edited by hand.
 - **Adoption level.** How far a repository has moved. Each level is usable on its own. L2 and
@@ -528,3 +535,6 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-27: two owner decisions applied after the GREEN round, without another round: the product
   is renamed from Process Studio to Bahamas throughout, and "in use" in the stop gate (§7) is
   decided as proposed.
+- 2026-12-27: small changes from the P1 plan (STU-4) applied to §4: target sections per compile
+  target, note keys in the vocabulary, targets chosen per repository, Cursor's new name. Reviewed
+  together with that plan.
