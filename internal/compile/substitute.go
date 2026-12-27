@@ -1,0 +1,103 @@
+package compile
+
+import (
+	"regexp"
+	"strings"
+
+	"go.nassau-records.de/bahamas/internal/source"
+)
+
+var (
+	start       = regexp.MustCompile(`^ *(([-*+]|[0-9]+[.)]|#{1,6}( [0-9]+\.)?) +)?$`)
+	bareMarker  = regexp.MustCompile(`^ *([-*+]|[0-9]+[.)])$`)
+	bareHeading = regexp.MustCompile(`^#{1,6}( [0-9]+\.)?$`)
+)
+
+// substitute replaces the placeholders and joins the lines.
+func (c *compiler) substitute(lines []*line) string {
+	var out strings.Builder
+	blank := false // a blank line is due before the next text
+	for _, l := range lines {
+		text, keep := c.replace(l)
+		switch {
+		case !keep:
+		case !l.Fenced && strings.TrimSpace(text) == "":
+			blank = out.Len() > 0
+		default:
+			if blank {
+				out.WriteByte('\n')
+			}
+			blank = false
+			out.WriteString(text)
+			out.WriteByte('\n')
+		}
+	}
+	return out.String()
+}
+
+// replace returns the final text of a line; false if the line goes away.
+func (c *compiler) replace(l *line) (string, bool) {
+	indent := strings.Repeat(" ", l.indent)
+	if len(l.Parts) == 1 {
+		return indent + l.lead, true
+	}
+	var b strings.Builder
+	b.WriteString(l.lead)
+	gone := strings.TrimSpace(l.lead) == "" // whether the line held only placeholders that became nothing
+	eatBlank := false                       // whether the next text loses the space it starts with
+	for _, part := range l.Parts[1:] {
+		if part.Placeholder == nil {
+			text := part.Text
+			if eatBlank {
+				text = strings.TrimPrefix(text, " ")
+			}
+			eatBlank = false
+			b.WriteString(text)
+			gone = gone && strings.TrimSpace(text) == ""
+			continue
+		}
+		value := c.checked(l, part.Placeholder)
+		if value != "" {
+			b.WriteString(value)
+			gone, eatBlank = false, false
+			continue
+		}
+		// Nothing takes one space along, so that none is left over. At the start of the text that is
+		// the space after it, because the one before belongs to the indentation or the marker.
+		if before := b.String(); start.MatchString(before) {
+			eatBlank = true
+		} else if shorter, ok := strings.CutSuffix(before, " "); ok {
+			b.Reset()
+			b.WriteString(shorter)
+		}
+	}
+	if gone {
+		return "", false
+	}
+	text := strings.TrimRight(b.String(), " \t")
+	if !l.Fenced {
+		if bareMarker.MatchString(text) {
+			c.problems.Add(l.Pos, "nothing is left of this list item but its marker; put it in an optional-if-unbound block or give an else text")
+		}
+		if bareHeading.MatchString(text) {
+			c.problems.Add(l.Pos, "nothing is left of this heading; put it in an optional-if-unbound block or give an else text")
+		}
+	}
+	return indent + text, true
+}
+
+// checked returns the value of a placeholder, or "" after reporting a problem.
+func (c *compiler) checked(l *line, ph *source.Placeholder) string {
+	value, err := c.value(ph)
+	switch {
+	case err != nil:
+		c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)
+	case strings.ContainsAny(value, "\r\n"):
+		c.problems.Add(l.Pos, "{{%s}}: the text for it contains a line break", ph.Name)
+	case !l.Fenced && strings.HasPrefix(strings.TrimSpace(l.Raw()), "|") && strings.Contains(value, "|"):
+		c.problems.Add(l.Pos, "{{%s}}: the text for it contains |, which would add a cell to this table", ph.Name)
+	default:
+		return value
+	}
+	return "?" // not nothing, which could cause a second complaint about the same line
+}

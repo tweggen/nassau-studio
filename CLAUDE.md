@@ -63,6 +63,8 @@ go mod tidy -diff           # must print nothing
   of `go.mod`, a newer one is used as it is; CI requires exactly that version.
 - `main.go` only calls `internal/cli`. All other packages are under `internal/`: the command line and
   the file formats are the public interface, not a Go API.
+- The formats are described in `docs/reference/`. A change to what the compiler accepts or produces
+  changes that page and a test in the same PR.
 - Commands exit with 0 for success and 2 for an error. 1 means the command worked and found
   something to report, such as a difference (plan 02 §1).
 - The version comes from the git tag through Go's build information. Never write one in the source.
