@@ -16,9 +16,9 @@ manifest names. So this passes:
 2. Set `ref` back to `main` by hand, in the manifest and in the lock.
 
 `bahamas check --source` then says that everything is current, and agents follow a text that nobody approved. The pull
-request shows a new commit in the lock and a new text, but no change in the manifest, although that is the file whose
-changes a reviewer has to check by the process. The review of cyber's first manifest found this. It was reproduced with `v0.2.0` on
-2026-12-28.
+request shows a new commit in the lock and a new text, but no change in the manifest. Process 1.1.0 asks reviewers to
+check changes of the manifest, so that rule does not help here. The review of cyber's first manifest found this. It was
+reproduced with `v0.2.0` on 2026-12-28.
 
 **Decided by the owner on 2026-12-28:** the test belongs in `bahamas check`, not in the workflow of each repository.
 
@@ -40,8 +40,8 @@ points to, or one before it in its history.
 - **`upgrade` needs no test:** it takes the commit from `ref`.
 - **`sync` stays as it is.** It writes what the lock says, also without a network, and `check` judges the result.
 - **`check` with the arguments of P1 stays as it is.** It has no manifest and no lock.
-- **The formats stay at 0** and no key changes. `docs/reference/manifest.md` gets a new meaning for `source.ref`: the tag
-  or branch that `upgrade` follows and that has to contain the locked commit.
+- **The formats stay at 0** and no key changes. `docs/reference/manifest.md` says two new
+  things about `source.ref`: it has to contain the locked commit, and it cannot be `HEAD`.
 
 **Trying a process before it is merged still works.** `ref` then names the branch, and a reviewer sees that in the
 manifest.
@@ -60,8 +60,8 @@ With `--source DIR` nothing is fetched, so the clone has to answer. The first of
 - **`origin/main` comes before the local `main`,** because the local one can contain commits that nobody has pushed, or
   can be far behind.
 - **Only the first one counts.** If any of them were enough, a local branch could stand in for the merge.
-- **`HEAD` is refused as a name,** or a clone would accept it through `refs/remotes/origin/HEAD`. `upgrade` does not find
-  it today either.
+- **`HEAD` is refused as a name** where the manifest is read, so by every command, and in lower case too. A clone would
+  otherwise accept it through `refs/remotes/origin/HEAD`. With an ordinary source `upgrade` does not find it today either.
 - A clone whose remote has another name than `origin` falls back to its local branch. The reference says so.
 - The clone is trusted for this. Its files are checked against digests, but its history is not: whoever can write into
   the clone can forge it. In CI the job makes the clone itself, and a pull request in the repository that is checked
@@ -102,7 +102,7 @@ One ticket and one PR each, each after the one before it.
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | The test in `check`, with the reference | studio | each row of §2 has a test that fails without it, in each form in which it can occur; so has each rule of §3, for `--source`; without `--source`, `check` stops with 2 if the server does not answer; a local branch with an unmerged commit does not count; the case in §1 is a test; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
+| 1 | The test in `check`, with the reference | studio | each row of §2 has a test that fails without it, in each form in which it can occur; so has each rule of §3, for `--source`; without `--source`, `check` stops with 2 if the server does not answer; a local branch with an unmerged commit does not count; the case in §1 is a test; a manifest with the `ref` `HEAD` is refused; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
 | 2 | Release `v0.3.0` | studio | `docs/getting-started.md` names `v0.3.0`, in the last PR before the tag; the owner has pushed the tag |
 | 3 | The new version in CI | process | `tests/install.sh` has `v0.3.0`; the nightly job finds a repository with an unmerged commit, shown by a case in `tests/repositories-test.sh`; the job is green for the real list |
 | 4 | The new version in CI | cyber (CYB), backer (BAK) | the version and checksum in the workflow are new; CYB-544 is closed |
@@ -119,7 +119,8 @@ One ticket and one PR each, each after the one before it.
 ## 7. Question for the owner
 
 **May `check` without `--source` need the network every time (§4)?** Recommended: yes. CI of cyber and the nightly job
-use `--source` and are not affected. For a developer it costs what §4 lists. One who is offline uses `--source` with a clone, or `--digests-only`.
+use `--source` and are not affected. For a developer it costs what §4 lists. One who is offline uses `--source` with a
+clone, or `--digests-only`.
 
 ## 8. Not verified
 
@@ -133,3 +134,4 @@ use `--source` and are not affected. For a developer it costs what §4 lists. On
 - 2026-12-28: Fable round 1: NOT GREEN, 3 required changes, all applied: `nassau-studio` has no version to raise in step 4,
   a tag with the name of a branch is named in §5, and the gate of step 1 says which test belongs to which form. The
   optional points are applied too.
+- 2026-12-28: Fable round 2: NOT GREEN, 1 required change, applied: where `HEAD` is refused, and its test.
