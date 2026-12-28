@@ -20,8 +20,8 @@ process comes from, and Bahamas does the rest:
 | `bahamas check` | compiles from the commit in the lock and compares |
 | `bahamas check --digests-only` | compares the files with the digests in the lock; needs no source |
 
-At the end, three more things are true. `nassau-studio` and QBX work on compiled output, cyber's pins have moved from
-its CI file into the lock, and the bare binding is in use, which the design's stop gate asks for.
+At the end, three more things are true. `nassau-studio` and backer work on compiled output, cyber's pins have moved
+from its CI file into the lock, and the bare binding is in use, which the design's stop gate asks for.
 
 ## 2. The cut
 
@@ -220,7 +220,7 @@ has to be asked for, and why §7 has a second check.
 
 | | Repository can read the source | Public repository |
 |---|---|---|
-| Who | cyber | `nassau-studio`, QBX |
+| Who | cyber | `nassau-studio`, backer, later QBX |
 | Pull request | full check, with the read-only deploy key and `--source` | `--digests-only`, no secret |
 | Afterwards | – | full check in `nassau-process`, every night and on demand |
 
@@ -230,9 +230,9 @@ has to be asked for, and why §7 has a second check.
   check. A difference turns it red in `nassau-process`. The design also wanted a run after each push to a public
   repository. That would need a token there that can start workflows in the private one, which is too much for what it
   brings: the difference is found by the next morning either way.
-- This is detection after the merge. The owner accepted that for the bare text in `nassau-studio`. For QBX it is new,
-  and part of question 1. In both, the outputs contain no hooks, and the owner merges every PR. An edited lock is
-  visible in the diff.
+- This is detection after the merge. The owner accepted that for the bare text in `nassau-studio`. For the house text
+  in a public repository the same holds (question 1). In both, the outputs contain no hooks, and the owner merges
+  every PR. An edited lock is visible in the diff.
 - **The version and checksum of the `bahamas` binary stay in the workflow.** A program cannot vouch for its own
   download.
 
@@ -249,15 +249,20 @@ compile, with GitHub Issues and a new `docs/DECISIONS.md`. Two things follow:
   reads both, about 5,000 tokens instead of 2,500. An ignored file is missing in a worktree, so such sessions start in
   the main checkout, as they do now.
 
-**QBX, house binding, `claude-md`.** Its tickets are in YouTrack and its knowledge in thinktank, so the bare compile
-would be wrong there. But **QBX is public**, which the design did not know. Checking in the house compile publishes it
-(question 1). Its `CLAUDE.md` keeps what belongs to QBX, such as branch names and where worktrees go (`worktree =
-".claude/worktrees/"` as a parameter). The sentences that the process now says are removed by hand; `bahamas init`
-will help with that in P2b.
+**backer, house binding, `claude-md`.** backer has the problem that P2a solves: its `NASSAU-PROCESS.md` is a copy of
+cyber's, made by hand on 2026-12-24, with a comment that names the source commit and a checksum. It is out of date
+already, and it tells the reader to change the file in cyber, which is wrong since P1. The compile replaces the copy,
+`CLAUDE.md` imports it, and the sentence about copying goes. backer is public and has no CI, so the digest check is
+its first workflow. Its remarks for the tracker project and for submodules in a worktree stay in its `CLAUDE.md`.
+
+**QBX comes after P2a's gate,** with a ticket of its own. The design had it as the pilot. It is the busiest of these
+repositories, it does not have the process text yet, so its `CLAUDE.md` needs a real split, and it belongs to a
+family: `nassau-suite` pins it together with the plugin repositories and their common code. A manifest in the
+repository `qbx` alone is possible at any time after step 4. What the family needs is for P4 (§11).
 
 **cyber, house binding, `claude-md`.** The arguments and the commit move from `ci.yml` into the manifest and the lock.
 
-QBX and cyber are changed by tickets in their own projects. I write the texts, the owner files them.
+backer and cyber are changed by tickets in their own projects. I write the texts, the owner files them.
 
 ## 9. Wiring: what is known for P2c
 
@@ -319,7 +324,7 @@ One ticket and one PR each, reviewed until GREEN, each after the one before it u
 | 4 | Documentation and release `v0.2.0` | studio | "Getting started" goes on to a manifest and its test runs that too; the reference describes both files; the owner has pushed the tag |
 | 5 | Bindings without placeholder values; the nightly check | process | both outputs are unchanged; a manifest without `github.repo` fails; the job runs for a list of repositories and turns red for one with a changed file and digest, shown on a branch |
 | 6 | `nassau-studio` on the bare compile | studio | the digest check is green in public CI and the full one in `nassau-process`; a hand edit turns the PR red; a fresh session finds the process, and a maintainer's session follows the house process |
-| 7 | QBX on the house compile | QBX | the same two checks; the ticket is the owner's to file, after question 1 |
+| 7 | backer on the house compile instead of its copy | backer (BAK) | the same two checks; the differences between the copy and the compile are listed in the PR; the ticket is the owner's to file |
 | 8 | cyber: manifest and lock instead of pins in the workflow | cyber (CYB) | the full check is green, and a hand edit turns it red; `ci.yml` names no commit of `nassau-process` |
 
 Steps 6, 7 and 8 do not depend on each other. **P2a's gate** is steps 6 to 8. In addition, one new version of the
@@ -336,24 +341,26 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - §7: P2a is cut down as in §2, P2c is new, `explain` and profiles are in P2b. The Codeberg paragraph gives way to
   what question 3 says.
 - §6.1: `explain` belongs to P2b.
-- §9: how a maintainer adds the house process (§8), the nightly check without a run after each push (§7), and that QBX
-  is public.
+- §9: how a maintainer adds the house process (§8), the nightly check without a run after each push (§7), and that
+  public repositories may have the house compile.
 - §4: the manifest has no profile and no level in P2a, and parameters stand under the name of their adapter.
-- §7 and §11: P2b's gate names "a repository" instead of QBX, which has a manifest by then, and the stop gate before
-  P3 counts a new version that came through `upgrade`.
+- §7: backer is the pilot next to cyber, in P2a's gate and in the stop gate. P4's case is `nassau-suite` with its
+  parts. It is larger than "cyber and QBX", and its parts exist twice, as clones and as submodules.
+- §7 and §11: P2b's gate names "a repository" instead of QBX, and the stop gate before P3 counts a new version that
+  came through `upgrade`.
 - §12: a line in the review log.
 
 ## 12. Questions for the owner
 
-1. **May QBX, a public repository, check in the house compile?** Recommended: yes. You have already accepted that the
-   bare text is public.
-   - What becomes public in addition: the names of Crew's and thinktank's tools, most of which QBX's `CLAUDE.md` names
-     today; which models implement and review; the tracker key CYB with one ticket number; and the name of one stage
-     of that workflow. There is no address, no customer and no secret in it.
-   - What speaks against it: pull requests there are checked with `--digests-only`, so an edited lock is found the
-     next morning and not before the merge. And what is published once stays public.
-   - If you say no, a private repository becomes the pilot. The design names QBX in P2a's gate and in the stop gate
-     before P3, so both would have to name the other one.
+1. **May a public repository check in the house compile?** Answered with yes by the owner on 2026-12-28, for QBX.
+   backer has published a copy of the same text since 2026-12-24.
+   - What is public with it: the names of Crew's and thinktank's tools; which models implement and review; the tracker
+     key CYB with one ticket number; and the name of one stage of that workflow. There is no address, no customer and
+     no secret in it.
+   - What goes with it: pull requests there are checked with `--digests-only`, so an edited lock is found the next
+     morning and not before the merge.
+   - **What is left to decide: backer in place of QBX** as P2a's pilot and in the stop gate before P3. Recommended:
+     yes, for the reasons in §8.
 2. **Is the division of the wiring in §9 right?** thinktank owns the content, Bahamas brings it into the repositories
    that use it, the installer looks after the machine, and cyber keeps its own files. Recommended: yes. The price is
    that no `check` watches cyber's own hooks, as today. The answer decides what P2c's plan is about, and nothing is
@@ -403,3 +410,5 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
   Both applied, with the four optional points. OpenCommit took the place of Codeberg (owner).
 - 2026-12-28: Fable round 3: GREEN. One optional point applied: what OpenCommit requires for private and for free
   repositories.
+- 2026-12-28: after the GREEN round, from the owner's answer to question 1: backer takes the place of QBX as the pilot
+  (§7, §8, §10, §12). Not reviewed again.
