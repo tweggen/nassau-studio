@@ -199,9 +199,9 @@ values.
 | `[outputs]` does not name exactly the outputs of the chosen targets | writes it | writes it | 1 | 1 |
 | Another line of the lock is not what would be written, except `bahamas` | writes it | writes it | 1 | not found |
 
-- **`upgrade` alone changes `commit` and the digests of the source.** If the files of the new commit have the digests
-  that are in the lock already, the lock keeps the older commit, unless one of the four source keys changed. `upgrade`
-  does not need the older commit for that, so it also works after the history of the source was rewritten.
+- **`upgrade` alone changes `commit` and the digests of the source.** It always takes the newest commit of `ref`, also
+  if none of the files it reads has changed; then only that line of the lock is new. It never needs the older commit,
+  so it also works after the history of the source was rewritten.
 - **A new major version of the process** needs `upgrade --major`. Without it, `upgrade` exits with 1 and writes
   nothing. An older version is accepted and named.
 - `upgrade` prints the old and the new version and commit, and which outputs change. The change itself is in the diff
@@ -210,7 +210,7 @@ values.
   because only a person knows whether something else refers to it.
 - **The lock is written with the outputs:** last, and put back like them after an error. If `AGENTS.md` has no
   markers, it is left alone, as in P1, and the lock gets the digest of the part that belongs there. If a merge left
-  conflict marks in it, delete it and run `upgrade`; the message says so.
+  conflict marks in the lock, delete the lock and run `upgrade`; the message says so.
 
 **What `--digests-only` does not find:** a lock that was edited, that is another commit, another digest of the source,
 or an output that was changed together with its digest. The full check finds all of these. That is why the short form
