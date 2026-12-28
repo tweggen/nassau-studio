@@ -62,7 +62,7 @@ jobs:
           "$RUNNER_TEMP/bahamas.exe" version | tee "$RUNNER_TEMP/version"
           grep -q "^bahamas v" "$RUNNER_TEMP/version" # stamped with a version, not "devel"
       - name: The compiled process of this repository was not edited
-        # The source is private. nassau-process runs the full check every night.
+        # The source is private, so the full check runs in nassau-process and not here.
         run: '"$RUNNER_TEMP/bahamas.exe" check --digests-only'
       - name: The example's output is current
         run: |

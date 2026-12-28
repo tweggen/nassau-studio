@@ -34,12 +34,14 @@ of `AGENTS.md`; CI finds that. A maintainer changes the source and runs `bahamas
 For this repository:
 
 - **Tracker:** GitHub Issues takes outside reports. Open an issue before you write code: the contribution terms are not
-  written yet. Maintainers work from another tracker, see below.
+  written yet. Without write access you cannot assign an issue or set a label: say in a comment that you take it and in
+  which branch, and a maintainer does the rest. Maintainers work from another tracker, see below.
 - **Names:** the product is Bahamas and the command is `bahamas`. "Process Studio" was its working
   name; the repository, the tracker key and the design's file name keep it. Never abbreviate the
   repository name to its initials, in prefixes and package names either: they read badly in German.
 - **Plans:** `docs/plan/NN-NAME.md`. A plan's status is a line in its header; the file does not move
-  when the status changes.
+  when the status changes. A change to a format in `docs/reference/` needs an approved plan whatever its size, because
+  the formats are what others build on.
 
 ### Maintainers
 
@@ -61,8 +63,9 @@ bahamas sync --process ../nassau-process/process --binding ../nassau-process/bin
   --target claude-md --param github.repo=tweggen/nassau-studio --outputs-only --out .bahamas-local
 ```
 
-`CLAUDE.local.md` needs the line `@.bahamas-local/NASSAU-PROCESS.md`. Neither file is checked in, so start sessions in the main
-checkout and not in a worktree.
+The same command with `check` in place of `sync` says whether the local file is current. `CLAUDE.local.md` needs the line
+`@.bahamas-local/NASSAU-PROCESS.md`. Neither file is checked in, so start sessions in the main checkout and not in a
+worktree.
 
 ## Build and test
 
