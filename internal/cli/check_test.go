@@ -116,7 +116,7 @@ func TestCheckRows(t *testing.T) {
 	// The import or the markers are missing. An edited output is found as well.
 	edit(t, p.path("CLAUDE.md"), to("Nothing\n"))
 	edit(t, p.path("AGENTS.md"), to("Nothing\n"))
-	p.checks(1, "add this line to CLAUDE.md", "AGENTS.md has no markers", lighthouse+" is current")
+	p.checks(1, "add this line to CLAUDE.md", "AGENTS.md has no markers", lighthouse+" is current", "To write the files, run:")
 	p.replace(p.path(lighthouse), "Every change", "No change")
 	p.checks(1, "add this line to CLAUDE.md", "AGENTS.md has no markers", "This is bahamas ")
 	good()
@@ -142,7 +142,11 @@ func TestCheckRows(t *testing.T) {
 	// Something is left over although the lock is right.
 	p.mkdir(".cursor/rules")
 	edit(t, p.path(".cursor/rules/lighthouse.mdc"), to("<!-- Compiled by bahamas: x -->\n"))
-	p.checks(1, "delete .cursor/rules/lighthouse.mdc", lighthouse+" is current")
+	for _, command := range []string{full, short} {
+		if out := p.check(command, 1, "delete .cursor/rules/lighthouse.mdc", lighthouse+" is current"); strings.Contains(out, "run:") {
+			t.Errorf("%s: sync deletes nothing:\n%s", command, out)
+		}
+	}
 }
 
 // What only the full check finds, because the short one believes the lock.
