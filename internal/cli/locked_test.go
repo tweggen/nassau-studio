@@ -562,7 +562,7 @@ func TestLinksLeadNowhereElse(t *testing.T) {
 	edit(t, hook, to("mine\n"))
 	p.manifest(`targets = ["claude-md"]`, "")
 	link(filepath.Join(".git", "hooks", "post-checkout"), lighthouse)
-	p.stops("sync", lighthouse+" leads to the files of git")
+	p.stops("sync", lighthouse+" is or leads to a file of git")
 
 	// A link inside of the repository stays, and the file it leads to is written.
 	if err := os.Remove(p.path(".cursor")); err != nil {

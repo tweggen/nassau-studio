@@ -3,6 +3,7 @@
 ```
 bahamas upgrade [--major] [--out DIR]
 bahamas sync    [--source DIR] [--out DIR]
+bahamas check   [--source DIR | --digests-only] [--out DIR]
 
 bahamas sync  --process DIR --binding FILE --target NAME [--target NAME …]
               [--tags A,B] [--param ADAPTER.NAME=VALUE …] [--out DIR] [--outputs-only]
@@ -13,9 +14,9 @@ All of them compile a [process](process-source.md) with a [binding](bindings.md)
 write the files. `check` compares them with the result, writes nothing, and is meant for CI.
 
 - **With a [manifest](manifest.md)**, a repository says itself where its process comes from. `upgrade` takes the newest
-  commit and writes it into the lock; `sync` compiles the commit in the lock.
+  commit and writes it into the lock; `sync` and `check` compile the commit in the lock.
 - **Without one**, or to try something else, the arguments name everything. A manifest is then ignored. Any argument
-  other than `--out` and `--source` chooses this form.
+  other than `--out`, `--source`, `--digests-only` and `--major` chooses this form.
 
 `bahamas adapter check` is described with the [adapters](adapters.md#checking-an-adapter). `bahamas version` prints the version, and
 `bahamas help` a summary.
@@ -25,7 +26,8 @@ write the files. `check` compares them with the result, writes nothing, and is m
 | Argument | Meaning |
 |---|---|
 | `--out` | the root of the repository, with `.bahamas.toml`; the current directory by default |
-| `--source` | `sync` only: a clone of the source that has the commit in the lock. Nothing is fetched. What is not committed there does not count |
+| `--source` | `sync` and `check`: a clone of the source that has the commit in the lock. Nothing is fetched. What is not committed there does not count |
+| `--digests-only` | `check` only: compare the files with the digests in the lock, without the source |
 | `--major` | `upgrade` only: accept a new major version of the process |
 
 - **`upgrade`** looks up `ref`, compiles that commit, and writes the files and the lock. It prints the old and the new
@@ -39,6 +41,14 @@ write the files. `check` compares them with the result, writes nothing, and is m
   `--source` is not the source that the lock was made from.
 - **What is left over** from a target that is no longer chosen is reported and never deleted. The exit code is then 1. A
   file under an earlier name of the process or its output is only reported by the run that changes the name in the lock.
+- **`check`** does the same as `sync` and compares the result with the files and the lock instead of writing them. It
+  also exits with 1 if `[source]`, `targets`, `tags` or `params` in the manifest are not those in the lock. If
+  `[source]` differs, it compares nothing else.
+- **`check --digests-only`** needs neither the source nor `git` nor a network. It is for a repository whose CI cannot
+  read the source. It believes the lock: it does not find another commit there, nor an output that was changed together
+  with its digest. Run the full `check` somewhere else as well.
+- **If a file differs,** `check` names its own version of Bahamas and the one that wrote the lock. Another version can
+  compile the same source differently.
 - **The source is read with the installed `git`,** 2.29 or newer, with your credentials. Copies are kept in the
   directory for caches of your system, under `bahamas/git`. They can be deleted at any time.
 
@@ -59,7 +69,7 @@ write the files. `check` compares them with the result, writes nothing, and is m
 | Exit code | `upgrade` and `sync` | `check` |
 |---|---|---|
 | 0 | all files are written or already current | all files are current |
-| 1 | the same, but something has to be done by hand; or `upgrade` found a new major version and wrote nothing | something differs or has to be done by hand |
+| 1 | the same, but something has to be done by hand; or `upgrade` found a new major version and wrote nothing | something differs, also in the lock, or has to be done by hand |
 | 2 | an error; nothing has changed | an error |
 
 ## Targets
@@ -103,5 +113,6 @@ Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-r
 - All files are prepared before the first one is replaced. If replacing fails, the earlier ones are
   put back. The lock is one of these files, and the last one.
 - Where a file is a symbolic link, the file it leads to is written and the link stays. If that is outside of the
-  directory given by `--out`, or in `.git`, nothing is written: someone else's branch could otherwise choose any file of yours.
+  directory given by `--out`, or in `.git`, it is an error, also for `check` and for `CLAUDE.md`: someone else's branch
+  could otherwise overwrite any file of yours, or show it in the log of your CI.
 - The `sync` command that `check` prints is quoted for a POSIX shell.

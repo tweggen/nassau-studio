@@ -71,11 +71,7 @@ type loaded struct {
 	lock    project.Lock // without outputs
 }
 
-func (r *repository) load(from *gitsource.Repo, commit string) (*loaded, error) {
-	tree, err := from.Tree(commit)
-	if err != nil {
-		return nil, err
-	}
+func (r *repository) load(tree *gitsource.Tree, commit string) (*loaded, error) {
 	in := func(err error) error {
 		with := ""
 		if len(r.settings.Params) > 0 {
@@ -128,9 +124,7 @@ func (r *repository) outputs(l *loaded) ([]output, []string, error) {
 		next.Outputs[o.Path] = project.Digest([]byte(o.Owned()))
 	}
 
-	earlier := []string{}
 	if r.lock != nil {
-		earlier = append(slices.Collect(maps.Keys(r.lock.Outputs)), r.lock.Process.Output)
 		// A new version of bahamas alone is no reason to write the lock.
 		same := next
 		same.Bahamas = r.lock.Bahamas
@@ -138,7 +132,7 @@ func (r *repository) outputs(l *loaded) ([]output, []string, error) {
 			next = same
 		}
 	}
-	left, err := target.Leftovers(targetProcess(l.process, l.binding), r.settings.Targets, earlier, r.read)
+	left, err := target.Leftovers(targetProcess(l.process, l.binding), r.settings.Targets, r.earlier(), r.read)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -149,31 +143,49 @@ func (r *repository) outputs(l *loaded) ([]output, []string, error) {
 	return append(outputs, output{lock, r.lockText, r.lock != nil}), warnings, nil
 }
 
+// earlier returns the files that the lock knows.
+func (r *repository) earlier() []string {
+	if r.lock == nil {
+		return nil
+	}
+	return append(slices.Collect(maps.Keys(r.lock.Outputs)), r.lock.Process.Output)
+}
+
 func (r *repository) read(path string) (string, bool, error) { return target.Read(r.root, path) }
 
-// fromLock compiles the commit in the lock. checkout is a clone of the source to read from instead
-// of the cache, or empty.
-func fromLock(root, checkout string) ([]output, []string, error) {
+// openLocked opens a repository with a manifest and a lock.
+func openLocked(root string) (*repository, error) {
 	r, err := openRepository(root, ", or name a process and a binding with --process, --binding and --target")
-	if err != nil {
-		return nil, nil, err
+	if err == nil && r.lock == nil {
+		err = fmt.Errorf("there is no %s yet; run bahamas upgrade", project.LockName)
 	}
-	if r.lock == nil {
-		return nil, nil, fmt.Errorf("there is no %s yet; run bahamas upgrade", project.LockName)
-	}
-	if r.lock.Source != r.settings.Source {
-		return nil, nil, fmt.Errorf("[source] in %s is not the one in %s; run bahamas upgrade", project.ManifestName, project.LockName)
-	}
+	return r, err
+}
+
+// otherSource is what a command says if the manifest names another source than the lock.
+const otherSource = "[source] in " + project.ManifestName + " is not the one in " + project.LockName + "; run bahamas upgrade"
+
+func (r *repository) otherSource() bool { return r.lock.Source != r.settings.Source }
+
+// lockedTree returns the files of the commit in the lock. checkout is a clone of the source to read
+// from instead of the cache, or empty.
+func (r *repository) lockedTree(checkout string) (*gitsource.Tree, error) {
 	var from *gitsource.Repo
+	var err error
 	if checkout != "" {
 		from, err = gitsource.Checkout(checkout)
 	} else {
 		from, err = r.openCache()
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	l, err := r.load(from, r.lock.Commit)
+	return from.Tree(r.lock.Commit)
+}
+
+// compileLocked compiles the files of the commit in the lock.
+func (r *repository) compileLocked(tree *gitsource.Tree) ([]output, []string, error) {
+	l, err := r.load(tree, r.lock.Commit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -228,7 +240,11 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stopped(err)
 	}
-	l, err := r.load(from, commit)
+	tree, err := from.Tree(commit)
+	if err != nil {
+		return stopped(err)
+	}
+	l, err := r.load(tree, commit)
 	if err != nil {
 		return stopped(err)
 	}

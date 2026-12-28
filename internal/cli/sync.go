@@ -26,6 +26,7 @@ type job struct {
 	targets, tags         []string
 	params                map[string]string
 	outputsOnly           bool
+	digestsOnly           bool // check: compare with the lock alone, without the source
 }
 
 // output is a file of a target and what is on disk in its place.
@@ -43,6 +44,7 @@ func parseJob(command string, args []string) (job, error) {
 	set.StringVar(&j.binding, "binding", "", "")
 	set.StringVar(&j.out, "out", ".", "")
 	set.StringVar(&j.checkout, "source", "", "")
+	set.BoolVar(&j.digestsOnly, "digests-only", false, "")
 	set.BoolVar(&j.outputsOnly, "outputs-only", false, "")
 	set.Func("target", "", func(s string) error {
 		if !slices.Contains(target.Names, s) {
@@ -83,20 +85,22 @@ func parseJob(command string, args []string) (job, error) {
 	named := "" // an argument that belongs to the form without a manifest
 	noSource := false
 	set.Visit(func(f *flag.Flag) {
-		if f.Name != "out" && f.Name != "source" {
+		if !slices.Contains([]string{"out", "source", "digests-only"}, f.Name) {
 			named = f.Name
 		}
 		noSource = noSource || f.Name == "source" && j.checkout == ""
 	})
-	if noSource {
-		return job{}, errors.New("--source needs a directory")
-	}
-	if named == "" && command == "sync" { // check reads no lock yet
-		return j, nil
-	}
 	switch {
-	case j.checkout != "":
-		return job{}, fmt.Errorf("--source cannot be used here; it is for a repository with a manifest")
+	case noSource:
+		return job{}, errors.New("--source needs a directory")
+	case j.digestsOnly && command != "check":
+		return job{}, errors.New("--digests-only belongs to check")
+	case j.digestsOnly && j.checkout != "":
+		return job{}, errors.New("--digests-only reads no source, so it cannot be used with --source")
+	case named == "":
+		return j, nil
+	case j.checkout != "" || j.digestsOnly:
+		return job{}, fmt.Errorf("--source and --digests-only are for a repository with a manifest and cannot be used with --%s", named)
 	case j.process == "":
 		return job{}, errors.New("--process DIR is missing")
 	case j.binding == "":
@@ -117,11 +121,8 @@ func checkRoot(dir string) error {
 	return nil
 }
 
-// compile compiles for every target and compares nothing yet. It writes nothing.
+// compile compiles the process that the arguments name, for every target. It writes nothing.
 func (j job) compile() ([]output, []string, error) {
-	if j.process == "" {
-		return fromLock(j.out, j.checkout)
-	}
 	if err := checkRoot(j.out); err != nil {
 		return nil, nil, err
 	}
@@ -170,8 +171,15 @@ func compileFor(p *source.Process, b *binding.Binding, targets, tags []string, r
 	return outputs, append(warnings, target.Warnings(targets, files, outputsOnly)...), nil
 }
 
+// result is what a command prints and its exit code.
+type result struct {
+	report   string
+	code     int
+	warnings []string
+}
+
 // runJob does what sync and check have in common.
-func runJob(name string, args []string, stdout, stderr io.Writer, do func(job, []output) (string, int, error)) int {
+func runJob(name string, args []string, stdout, stderr io.Writer, stopped string, do func(job) (result, error)) int {
 	j, err := parseJob(name, args)
 	if errors.Is(err, flag.ErrHelp) {
 		return write(stdout, stderr, usage)
@@ -179,20 +187,12 @@ func runJob(name string, args []string, stdout, stderr io.Writer, do func(job, [
 	if err != nil {
 		return fail(stderr, name+": "+err.Error()+"; see bahamas help")
 	}
-	stopped := name + " stopped:\n"
-	if name == "sync" {
-		stopped = name + " stopped, and nothing was written:\n"
-	}
-	outputs, warnings, err := j.compile()
+	r, err := do(j)
+	warn(stderr, r.warnings)
 	if err != nil {
-		return fail(stderr, stopped+err.Error())
+		return fail(stderr, name+" "+stopped+":\n"+err.Error())
 	}
-	warn(stderr, warnings)
-	report, code, err := do(j, outputs)
-	if err != nil {
-		return fail(stderr, stopped+err.Error())
-	}
-	return max(code, write(stdout, stderr, report))
+	return max(r.code, write(stdout, stderr, r.report))
 }
 
 func warn(stderr io.Writer, warnings []string) {
@@ -202,9 +202,34 @@ func warn(stderr io.Writer, warnings []string) {
 }
 
 func runSync(args []string, stdout, stderr io.Writer) int {
-	return runJob("sync", args, stdout, stderr, func(j job, outputs []output) (string, int, error) {
-		return writeOutputs(j.out, outputs)
+	return runJob("sync", args, stdout, stderr, "stopped, and nothing was written", func(j job) (result, error) {
+		compile := j.compile
+		if j.process == "" {
+			compile = func() ([]output, []string, error) { return fromLock(j.out, j.checkout) }
+		}
+		outputs, warnings, err := compile()
+		if err != nil {
+			return result{}, err
+		}
+		report, code, err := writeOutputs(j.out, outputs)
+		return result{report, code, warnings}, err
 	})
+}
+
+// fromLock compiles the commit in the lock for sync.
+func fromLock(root, checkout string) ([]output, []string, error) {
+	r, err := openLocked(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	if r.otherSource() {
+		return nil, nil, errors.New(otherSource)
+	}
+	tree, err := r.lockedTree(checkout)
+	if err != nil {
+		return nil, nil, err
+	}
+	return r.compileLocked(tree)
 }
 
 // writeOutputs writes the files that are not current, all or none, and reports what a person has to
@@ -230,36 +255,6 @@ func writeOutputs(root string, outputs []output) (string, int, error) {
 		}
 	}
 	return report.String(), code, target.Write(root, stale)
-}
-
-func runCheck(args []string, stdout, stderr io.Writer) int {
-	return runJob("check", args, stdout, stderr, func(j job, outputs []output) (string, int, error) {
-		var report strings.Builder
-		code, stale := exitOK, false
-		for _, o := range outputs {
-			switch {
-			case o.Blocked:
-				stale = true
-			case !o.found:
-				fmt.Fprintf(&report, "%s does not exist.\n\n", o.Path)
-				stale = true
-			case !o.Current(o.disk):
-				fmt.Fprintf(&report, "%s is not what the source compiles to:\n%s\n", o.Path, o.Diff(o.disk))
-				stale = true
-			default:
-				fmt.Fprintf(&report, "%s is current.\n", o.Path)
-			}
-			if o.Todo != "" {
-				fmt.Fprintf(&report, "\nTo do by hand: %s\n\n", o.Todo)
-				code = exitProblem
-			}
-		}
-		if stale {
-			code = exitProblem
-			fmt.Fprintf(&report, "To write the files, run:\n  bahamas sync%s\n", quoted(args))
-		}
-		return report.String(), code, nil
-	})
 }
 
 var plainArgument = regexp.MustCompile(`^[A-Za-z0-9_./:=,@%+-]+$`)

@@ -1,0 +1,170 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+
+	"go.nassau-records.de/bahamas/internal/project"
+	"go.nassau-records.de/bahamas/internal/target"
+)
+
+func runCheck(args []string, stdout, stderr io.Writer) int {
+	return runJob("check", args, stdout, stderr, "stopped", func(j job) (result, error) {
+		if j.process == "" {
+			return j.checkLocked()
+		}
+		outputs, warnings, err := j.compile()
+		if err != nil {
+			return result{}, err
+		}
+		f := findings{}
+		f.compare(outputs)
+		return f.result("bahamas sync"+quoted(args), "", warnings), nil
+	})
+}
+
+// checkLocked compares a repository with its manifest and its lock.
+func (j job) checkLocked() (result, error) {
+	r, err := openLocked(j.out)
+	if err != nil {
+		return result{}, err
+	}
+	if r.otherSource() {
+		// The lock belongs to something else, so comparing more would say nothing.
+		return result{report: otherSource + ".\n", code: exitProblem}, nil
+	}
+	f := findings{}
+	if changed := r.settings.Changed(r.lock.Settings); len(changed) > 0 {
+		f.differs("%s in %s and in %s are not the same.\n\n", strings.Join(changed, " and "), project.ManifestName, project.LockName)
+	}
+
+	var warnings []string
+	if j.digestsOnly {
+		if err := f.compareDigests(r); err != nil {
+			return result{}, err
+		}
+	} else {
+		tree, err := r.lockedTree(j.checkout)
+		if err != nil {
+			return result{}, fmt.Errorf("%w\nTo read the commit from a clone of the source, use --source DIR. Without the source, --digests-only compares with the lock alone", err)
+		}
+		var outputs []output
+		if outputs, warnings, err = r.compileLocked(tree); err != nil {
+			return result{}, err
+		}
+		f.compare(outputs)
+	}
+
+	var again []string
+	if j.checkout != "" {
+		again = append(again, "--source", j.checkout)
+	}
+	if j.out != "." {
+		again = append(again, "--out", j.out)
+	}
+	versions := fmt.Sprintf("This is bahamas %s; %s was written by %s. Another version can compile differently.\n", thisVersion(), project.LockName, r.lock.Bahamas)
+	return f.result("bahamas sync"+quoted(again), versions, warnings), nil
+}
+
+// findings is the report of check while it is being written.
+type findings struct {
+	text  strings.Builder
+	found bool // something is not as it should be
+	stale bool // and sync can change that
+}
+
+func (f *findings) differs(format string, args ...any) {
+	fmt.Fprintf(&f.text, format, args...)
+	f.found, f.stale = true, true
+}
+
+func (f *findings) current(path string) { fmt.Fprintf(&f.text, "%s is current.\n", path) }
+
+func (f *findings) todo(file target.File) {
+	if file.Todo == "" {
+		return
+	}
+	fmt.Fprintf(&f.text, "\nTo do by hand: %s\n\n", file.Todo)
+	f.found = true
+	// After the markers are there, sync has to write between them. It does nothing about a file that is
+	// left over, which has no part.
+	f.stale = f.stale || file.Blocked && file.Part != ""
+}
+
+// compare compares the files with what was compiled.
+func (f *findings) compare(outputs []output) {
+	for _, o := range outputs {
+		switch {
+		case o.Blocked:
+		case !o.found:
+			f.differs("%s does not exist.\n\n", o.Path)
+		case !o.Current(o.disk) && o.Path == project.LockName:
+			f.differs("%s is not what sync would write:\n%s\n", o.Path, o.Diff(o.disk))
+		case !o.Current(o.disk):
+			f.differs("%s is not what the source compiles to:\n%s\n", o.Path, o.Diff(o.disk))
+		default:
+			f.current(o.Path)
+		}
+		f.todo(o.File)
+	}
+}
+
+// compareDigests compares the files with the digests in the lock. It needs no source.
+func (f *findings) compareDigests(r *repository) error {
+	l := r.lock
+	p := target.Process{Name: l.Process.Name, Version: l.Process.Version, Output: l.Process.Output, Binding: l.Binding.Name}
+	more := maps.Clone(l.Outputs)
+	for _, name := range r.settings.Targets {
+		file, err := target.Plan(name, p, false, r.read) // without a text, so only for the place and what is to do
+		if err != nil {
+			return err
+		}
+		disk, found, err := r.read(file.Path)
+		if err != nil {
+			return err
+		}
+		digest, known := l.Outputs[file.Path]
+		delete(more, file.Path)
+		if !known {
+			f.differs("%s is not in [outputs] of %s.\n\n", file.Path, project.LockName)
+		}
+		switch {
+		case file.Blocked:
+		case !found:
+			f.differs("%s does not exist.\n\n", file.Path)
+		case !known:
+		case project.Digest([]byte(file.OwnedIn(disk))) != digest:
+			f.differs("%s does not have the digest in %s.\n\n", file.Path, project.LockName)
+		default:
+			f.current(file.Path)
+		}
+		f.todo(file)
+	}
+	for _, path := range slices.Sorted(maps.Keys(more)) {
+		f.differs("%s is in [outputs] of %s, but no target writes it.\n\n", path, project.LockName)
+	}
+	left, err := target.Leftovers(p, r.settings.Targets, r.earlier(), r.read)
+	if err != nil {
+		return err
+	}
+	for _, file := range left {
+		f.todo(file)
+	}
+	f.text.WriteString("Only the digests in the lock were compared. Whether the lock itself is right, only the check with the source finds out.\n")
+	return nil
+}
+
+// result ends the report. sync is the command that writes the files, versions a line about bahamas.
+func (f *findings) result(sync, versions string, warnings []string) result {
+	if f.stale {
+		fmt.Fprintf(&f.text, "%sTo write the files, run:\n  %s\n", versions, sync)
+	}
+	code := exitOK
+	if f.found {
+		code = exitProblem
+	}
+	return result{f.text.String(), code, warnings}
+}

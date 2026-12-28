@@ -9,12 +9,23 @@ import (
 	"strings"
 )
 
-// Read returns the content of a file below root, or false if there is none.
+// Read returns the content of a file below root, or false if there is none. It follows links as Write
+// does, because a message can show parts of the file, for example in the log of a CI job.
 func Read(root, path string) (string, bool, error) {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
+	name, err := resolve(root, path)
+	if err != nil {
+		return "", false, err
+	}
+	info, err := os.Stat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
+	} else if err != nil {
+		return "", false, err
 	}
+	if !info.Mode().IsRegular() { // a device can have no end
+		return "", false, fmt.Errorf("%s is not a regular file", path)
+	}
+	data, err := os.ReadFile(name)
 	return string(data), err == nil, err
 }
 
@@ -59,7 +70,7 @@ func resolve(root, path string) (string, error) {
 	}
 	for part := range strings.SplitSeq(filepath.ToSlash(inside), "/") {
 		if strings.EqualFold(part, ".git") {
-			return "", fmt.Errorf("%s leads to the files of git through a symbolic link; remove the link", path)
+			return "", fmt.Errorf("%s is or leads to a file of git, which bahamas does not touch; if it is a symbolic link, remove it", path)
 		}
 	}
 	return name, nil
