@@ -112,8 +112,8 @@ func (f *findings) notContained(commit, ref, checkout string) {
 	if checkout != "" {
 		fetch = " If it is there already, fetch in the clone that --source names."
 	}
-	fmt.Fprintf(&f.text, "%q of the source does not contain the commit %s, which is in %s. Merge the commit there, or run bahamas upgrade.%s\n\n",
-		ref, commit, project.LockName, fetch)
+	fmt.Fprintf(&f.text, "%q of the source does not contain the commit %s, which is in %s. Merge the commit into %q of the source, or run bahamas upgrade.%s\n\n",
+		ref, commit, project.LockName, ref, fetch)
 	f.found = true
 }
 

@@ -315,6 +315,8 @@ func TestContains(t *testing.T) {
 		wantError(t, err, "the ref")
 		_, err = c.Contains("main", strings.Repeat("1", 40)) // no answer is not a no
 		wantError(t, err, "git merge-base")
+		_, err = c.Contains("main", "--all")
+		wantError(t, err, "has to be a complete commit id")
 	}
 
 	// The server is asked where the branch is now, also if its history was rewritten.
@@ -343,6 +345,15 @@ func TestContainsInAClone(t *testing.T) {
 	contains(t, checkout(t, clone), "main", unmerged, false)
 	clone.git("reset", "--quiet", "--hard", first)
 	contains(t, checkout(t, clone), "main", last, true)
+
+	// A damaged branch of origin does not make the local one count.
+	clone.git("merge", "--quiet", "--message=test", "origin/other")
+	clone.git("pack-refs", "--all")
+	for _, damaged := range []string{"garbage\n", ""} {
+		write(t, filepath.Join(clone.dir, ".git/refs/remotes/origin/main"), damaged)
+		_, err := checkout(t, clone).Contains("main", unmerged)
+		wantError(t, err, "broken ref refs/remotes/origin/main")
+	}
 
 	// Without origin, the local branch is all there is.
 	clone = r.clone("--branch=main", "--origin=upstream")
@@ -458,6 +469,8 @@ func TestNoCommandOfTheCloneRuns(t *testing.T) {
 			_, err = tree.ReadFile("a.md")
 			wantError(t, err, "has to be a complete clone")
 			contains(t, checkout(t, clone), "main", id, true)
+			_, err = checkout(t, clone).Contains("main", strings.Repeat("1", 40)) // git would fetch this too
+			wantError(t, err, "git merge-base")
 			if _, err := os.Stat(ran); err == nil {
 				t.Errorf("%s, GIT_NO_LAZY_FETCH=%s: a command from the configuration of the clone ran", name, noLazyFetch)
 				os.Remove(ran)

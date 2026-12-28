@@ -93,7 +93,7 @@ type Repo struct {
 	command command
 	url     string // where to fetch from; empty for a checkout
 	dir     string // of a cache
-	offline bool   // a cache that contacts no server
+	offline bool   // a cache for which Tree fetches nothing
 }
 
 // Checkout returns the repository of a clone. Nothing is ever fetched for it.
@@ -139,7 +139,7 @@ func Cached(cache, url string) (*Repo, error) {
 	return r, nil
 }
 
-// Offline returns the same repository as one that contacts no server.
+// Offline returns the same cache, but its Tree fetches nothing.
 func (r *Repo) Offline() *Repo {
 	o := *r
 	o.offline = true
@@ -178,12 +178,14 @@ func (r *Repo) Latest(ref string) (string, error) {
 // Contains reports whether the history of a tag or branch has a commit that the repository has. For a
 // cache, the server says where the tag or branch is now.
 func (r *Repo) Contains(ref, commit string) (bool, error) {
-	tip, err := "", error(nil)
-	if r.url != "" {
-		tip, err = r.Latest(ref)
-	} else {
-		tip, err = r.local(ref)
+	if err := CheckCommit(commit); err != nil {
+		return false, fmt.Errorf("the commit %w", err)
 	}
+	find := r.Latest
+	if r.url == "" {
+		find = r.local
+	}
+	tip, err := find(ref)
 	if err != nil {
 		return false, err
 	}
@@ -208,9 +210,13 @@ func (r *Repo) local(ref string) (string, error) {
 	}
 	tag, branch := fullNames(ref)
 	names := []string{tag, "refs/remotes/origin/" + ref, branch}
-	out, err := r.command.run(append([]string{"for-each-ref", "--format=%(objectname) %(refname)"}, names...)...)
+	out, says, err := r.command.start(nil, "", append([]string{"for-each-ref", "--format=%(objectname) %(refname)"}, names...))
 	if err != nil {
 		return "", err
+	}
+	if strings.Contains(says, "broken ref") {
+		// git leaves such a ref out and goes on. Then a later name would count in its place.
+		return "", fmt.Errorf("the checkout is damaged: git for-each-ref: %s", says)
 	}
 	ids := map[string]string{}
 	for line := range strings.Lines(string(out)) {

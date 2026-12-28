@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -358,17 +359,16 @@ func TestCommitThatIsNotMerged(t *testing.T) {
 
 func TestOffline(t *testing.T) {
 	p := newProject(t)
-	requests := 0
+	var requests atomic.Int32
 	handler := p.server.Config.Handler
 	p.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
+		requests.Add(1)
 		handler.ServeHTTP(w, r)
 	})
 	p.run(0, "upgrade")
-	if requests == 0 {
+	if requests.Swap(0) == 0 {
 		t.Fatal("the requests are not counted")
 	}
-	requests = 0
 	state := p.state()
 	p.check(full+" --offline", 0, lighthouse+" is current", ".bahamas.lock is current")
 	p.replace(p.path(lighthouse), "Every change", "No change")
@@ -386,8 +386,8 @@ func TestOffline(t *testing.T) {
 	if out := p.check(full+" --offline", 2, "run the command once without --offline", "--digests-only"); strings.Contains(out, "use --offline") {
 		t.Errorf("--offline is there already:\n%s", out)
 	}
-	if requests != 0 {
-		t.Errorf("the server was asked %d times", requests)
+	if n := requests.Load(); n != 0 {
+		t.Errorf("the server was asked %d times", n)
 	}
 
 	// Once without it. Later the server does not answer.

@@ -209,6 +209,9 @@ values.
 | `[outputs]` does not name exactly the outputs of the chosen targets | writes it | writes it | 1 | 1 |
 | Another line of the lock is not what would be written, except `bahamas` | writes it | writes it | 1 | not found |
 
+[Plan 04](04-LOCKED-COMMIT.md) adds to this table: `check` also tests whether `ref` contains the locked commit, and `sync`
+and `check` have `--offline`.
+
 - **`upgrade` alone changes `commit` and the digests of the source.** It always takes the newest commit of `ref`, also
   if none of the files it reads has changed; then only that line of the lock is new. It never needs the older commit,
   so it also works after the history of the source was rewritten.

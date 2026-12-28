@@ -204,8 +204,8 @@ From now on:
 
 - **The process has changed:** run `bahamas upgrade` in each repository and open a pull request with the result. Until then
   a repository keeps its version. A new major version needs `bahamas upgrade --major`.
-- **`check` asks the server** whether the branch in the manifest contains the commit in the lock, so it finds a process that
-  nobody has merged. Without a network, use `bahamas check --offline`, which leaves this out.
+- **`check` asks the server** whether the branch or tag in the manifest contains the commit in the lock, so it finds a
+  process that nobody has merged. Without a network, use `bahamas check --offline`, which leaves this out.
 - **You have changed `targets`, `tags` or `params`,** or somebody has edited a compiled file: run `bahamas sync`. It stays
   at the commit in the lock.
 
