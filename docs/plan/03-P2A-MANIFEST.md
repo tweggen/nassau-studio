@@ -394,7 +394,8 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - **Two processes in one session** in `nassau-studio` (§8). If a maintainer's agent follows the bare text by mistake,
   it files a GitHub issue instead of an STU ticket. Step 6 tests it, and the fallback is a house session that starts
   outside the repository.
-- **`git` differs between machines.** Only long-standing commands are used, and step 1 tests on three systems.
+- **`git` differs between machines.** Only long-standing commands are used, and step 1 was tested on three systems.
+  Since then CI tests on Linux and Windows only (STU-40).
 
 ## 14. Not verified
 

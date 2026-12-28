@@ -69,5 +69,6 @@ go mod tidy -diff           # must print nothing
   something to report, such as a difference (plan 02 §1).
 - The version comes from the git tag through Go's build information. Never write one in the source.
 - Only the owner pushes release tags; [`docs/releasing.md`](docs/releasing.md) describes a release.
-- CI runs the same commands on Linux, macOS and Windows. The job `ci` succeeds only if all of them do.
+- CI runs the same commands on Linux and Windows. The job `ci` succeeds only if all of them do. macOS is
+  suspended (STU-40): the code is only compiled and vetted for it, on Linux, and its tests do not run.
 - A new dependency needs a reason in its PR (plan 02 §7).
