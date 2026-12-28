@@ -1,16 +1,48 @@
-# `bahamas sync` and `bahamas check`
+# `bahamas upgrade`, `bahamas sync` and `bahamas check`
 
 ```
+bahamas upgrade [--major] [--out DIR]
+bahamas sync    [--source DIR] [--out DIR]
+
 bahamas sync  --process DIR --binding FILE --target NAME [--target NAME …]
               [--tags A,B] [--param ADAPTER.NAME=VALUE …] [--out DIR] [--outputs-only]
-bahamas check (the same arguments)
+bahamas check (the same arguments as the second form of sync)
 ```
 
-`sync` compiles a [process](process-source.md) with a [binding](bindings.md) and writes the files of the targets.
-`check` compiles the same and compares the result with the files. It writes nothing and is meant for CI.
+All of them compile a [process](process-source.md) with a [binding](bindings.md) for the targets. `upgrade` and `sync`
+write the files. `check` compares them with the result, writes nothing, and is meant for CI.
+
+- **With a [manifest](manifest.md)**, a repository says itself where its process comes from. `upgrade` takes the newest
+  commit and writes it into the lock; `sync` compiles the commit in the lock.
+- **Without one**, or to try something else, the arguments name everything. A manifest is then ignored. Any argument
+  other than `--out` and `--source` chooses this form.
 
 `bahamas adapter check` is described with the [adapters](adapters.md#checking-an-adapter). `bahamas version` prints the version, and
 `bahamas help` a summary.
+
+## With a manifest
+
+| Argument | Meaning |
+|---|---|
+| `--out` | the root of the repository, with `.bahamas.toml`; the current directory by default |
+| `--source` | `sync` only: a clone of the source that has the commit in the lock. Nothing is fetched. What is not committed there does not count |
+| `--major` | `upgrade` only: accept a new major version of the process |
+
+- **`upgrade`** looks up `ref`, compiles that commit, and writes the files and the lock. It prints the old and the new
+  version and commit. It is the only command that changes the commit in the lock.
+  The first `upgrade` creates the lock; without one, `sync` stops.
+- **A new major version** needs `--major`. Without it, `upgrade` writes nothing and exits with 1. An older version is
+  accepted and named. If the name of the process changes too, the versions are not compared.
+- **`sync`** compiles the commit in the lock again, for example after an output was edited or after `targets`, `tags` or
+  `params` changed in the manifest. If `[source]` changed, it stops and asks for `upgrade`.
+- **`sync` stops if the files of the commit do not have the digests in the lock.** Then the lock was edited, or
+  `--source` is not the source that the lock was made from.
+- **What is left over** from a target that is no longer chosen is reported and never deleted. The exit code is then 1. A
+  file under an earlier name of the process or its output is only reported by the run that changes the name in the lock.
+- **The source is read with the installed `git`,** 2.29 or newer, with your credentials. Copies are kept in the
+  directory for caches of your system, under `bahamas/git`. They can be deleted at any time.
+
+## Without a manifest
 
 | Argument | Meaning |
 |---|---|
@@ -22,10 +54,12 @@ bahamas check (the same arguments)
 | `--out` | the root of the repository, which has to exist; the current directory by default |
 | `--outputs-only` | the directory is not the root of a repository, such as a collection of outputs: nothing has to import the output, and targets that overlap are fine |
 
-| Exit code | `sync` | `check` |
+## Exit codes
+
+| Exit code | `upgrade` and `sync` | `check` |
 |---|---|---|
 | 0 | all files are written or already current | all files are current |
-| 1 | the same, but something has to be done by hand | something differs or has to be done by hand |
+| 1 | the same, but something has to be done by hand; or `upgrade` found a new major version and wrote nothing | something differs or has to be done by hand |
 | 2 | an error; nothing has changed | an error |
 
 ## Targets
@@ -66,6 +100,8 @@ Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-r
 - The same input always gives the same bytes: UTF-8, LF, no time stamps.
 - CRLF on disk is no difference, so a checkout on Windows passes `check`. In an `AGENTS.md` whose first marker
   ends with CRLF, the part between the markers is written that way too.
-- All files are prepared before the first one is replaced. If replacing fails, `sync` puts the earlier ones back.
-- Where a file is a symbolic link, the file it leads to is written and the link stays.
+- All files are prepared before the first one is replaced. If replacing fails, the earlier ones are
+  put back. The lock is one of these files, and the last one.
+- Where a file is a symbolic link, the file it leads to is written and the link stays. If that is outside of the
+  directory given by `--out`, or in `.git`, nothing is written: someone else's branch could otherwise choose any file of yours.
 - The `sync` command that `check` prints is quoted for a POSIX shell.

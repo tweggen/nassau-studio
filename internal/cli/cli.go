@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.nassau-records.de/bahamas/internal/adapter"
 	"go.nassau-records.de/bahamas/internal/diag"
@@ -27,13 +28,22 @@ const (
 const usage = `Usage: bahamas <command>
 
 Commands:
+  upgrade             take the newest commit of the source that .bahamas.toml names, write it into
+                      .bahamas.lock and compile
   sync                compile a process and write the files of the targets
   check               compile the same and compare it with the files; writes nothing
   adapter check DIR   check the adapter in a directory against the format
   version             print the version of this binary
   help                print this text
 
-Arguments of sync and check:
+Without --process, sync compiles the commit in .bahamas.lock.
+
+Arguments of upgrade, and of sync without --process:
+  --out DIR           the root of the repository; the current directory by default
+  --source DIR        only sync: read the commit from this clone of the source and use no network
+  --major             only upgrade: accept a new major version of the process
+
+Arguments of check, and of sync without a manifest:
   --process DIR       the process source
   --binding FILE      the binding
   --target NAME       agents-md, claude-md or cursor-rules; can be repeated
@@ -57,6 +67,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	switch args[0] {
+	case "upgrade":
+		return runUpgrade(args[1:], stdout, stderr)
 	case "sync":
 		return runSync(args[1:], stdout, stderr)
 	case "check":
@@ -78,14 +90,28 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+// visible replaces the characters that can control a terminal or turn around a line. Messages show
+// parts of files that may come from someone else.
+func visible(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)) {
+			fmt.Fprintf(&b, "\\u%04x", r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func fail(stderr io.Writer, message string) int {
-	fmt.Fprintf(stderr, "bahamas: %s\n", message)
+	fmt.Fprintf(stderr, "bahamas: %s\n", visible(message))
 	return exitError
 }
 
 // write reports a failed write, for example to a full disk, instead of exiting with 0.
 func write(stdout, stderr io.Writer, text string) int {
-	if _, err := io.WriteString(stdout, text); err != nil {
+	if _, err := io.WriteString(stdout, visible(text)); err != nil {
 		return fail(stderr, err.Error())
 	}
 	return exitOK

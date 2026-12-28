@@ -157,7 +157,10 @@ func TestSyncArguments(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no process":     {[]string{"sync"}, "--process DIR is missing"},
+		"no process":     {[]string{"check"}, "--process DIR is missing"},
+		"no manifest":    {[]string{"sync"}, ".bahamas.toml does not exist; create it, or name a process and a binding with --process"},
+		"source":         {example("sync", "bare", dir, "--target", "claude-md", "--source", "x"), "--source cannot be used here"},
+		"one argument":   {[]string{"sync", "--outputs-only"}, "--process DIR is missing"},
 		"no binding":     {[]string{"check", "--process", "x"}, "--binding FILE is missing"},
 		"no target":      {example("sync", "bare", dir), "--target NAME is missing"},
 		"unknown target": {example("sync", "bare", dir, "--target", "claude"), "there are agents-md, claude-md, cursor-rules"},

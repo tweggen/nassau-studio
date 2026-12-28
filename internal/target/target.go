@@ -2,12 +2,13 @@
 package target
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 // The names of the targets.
@@ -42,10 +43,22 @@ func (p Process) origin() string {
 	return fmt.Sprintf("process %s %s, binding %s", p.Name, p.Version, p.Binding)
 }
 
+// path returns the file of a target.
+func (p Process) path(name string) string {
+	switch name {
+	case ClaudeMD:
+		return p.Output
+	case CursorRules:
+		return ".cursor/rules/" + p.Name + ".mdc"
+	}
+	return agentsFile
+}
+
 // File is what one target needs on disk.
 type File struct {
 	Path string // relative to the root, with /
 	Want string // the full content
+	Part string // if only a part of the file belongs to Bahamas, that part, without what surrounds it
 
 	// Todo is what a person has to do because Bahamas does not edit text it does not own. If
 	// Blocked is set, the file cannot be written before that, and Want is empty.
@@ -60,8 +73,8 @@ func Plan(name string, p Process, outputsOnly bool, read func(string) (string, b
 	switch name {
 	case ClaudeMD:
 		f := File{
-			Path: p.Output,
-			Want: fmt.Sprintf("<!-- Compiled by bahamas: %s. Do not edit; change the source and run bahamas sync. -->\n\n%s", p.origin(), p.Text),
+			Path: p.path(name),
+			Want: fmt.Sprintf("%s%s. Do not edit; change the source and run bahamas sync. -->\n\n%s", compiledMark, p.origin(), p.Text),
 		}
 		if outputsOnly {
 			return f, nil
@@ -78,13 +91,9 @@ func Plan(name string, p Process, outputsOnly bool, read func(string) (string, b
 		return f, nil
 
 	case CursorRules:
-		title, err := yamlString(p.Title)
-		if err != nil {
-			return File{}, err
-		}
 		return File{
-			Path: ".cursor/rules/" + p.Name + ".mdc",
-			Want: fmt.Sprintf("---\ndescription: %s\nalwaysApply: true\n---\n\n<!-- Compiled by bahamas: %s. Do not edit; change the source and run bahamas sync. -->\n\n%s", title, p.origin(), p.Text),
+			Path: p.path(name),
+			Want: fmt.Sprintf("---\ndescription: %s\nalwaysApply: true\n---\n\n%s%s. Do not edit; change the source and run bahamas sync. -->\n\n%s", syntax.Quote(p.Title), compiledMark, p.origin(), p.Text),
 		}, nil
 
 	case AgentsMD:
@@ -93,16 +102,9 @@ func Plan(name string, p Process, outputsOnly bool, read func(string) (string, b
 	return File{}, fmt.Errorf("unknown target %s", name)
 }
 
-// yamlString quotes a text. A JSON string is also a YAML string.
-func yamlString(s string) (string, error) {
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	err := e.Encode(s)
-	return strings.TrimSpace(b.String()), err
-}
-
 const (
+	compiledMark = "<!-- Compiled by bahamas: " // starts a line in a file that Bahamas owns as a whole
+
 	beginMark = "<!-- bahamas:process-begin"
 	endMark   = "<!-- bahamas:process-end -->"
 	mark      = "\ufeff" // the byte order mark some editors write
@@ -117,12 +119,13 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 	part := fmt.Sprintf("%s %s. Do not edit up to process-end; change the source and run bahamas sync. -->\n\n%s\n%s\n",
 		beginMark, p.origin(), p.Text, endMark)
 
+	own := strings.TrimSuffix(part, "\n")
 	text, found, err := read(agentsFile)
 	if err != nil {
 		return File{}, err
 	}
 	if !found {
-		return File{Path: agentsFile, Want: part}, nil
+		return File{Path: agentsFile, Want: part, Part: own}, nil
 	}
 	lines := strings.SplitAfter(text, "\n")
 	begin, end, pairs := -1, -1, 0
@@ -139,7 +142,7 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 		if pairs > 0 {
 			what = "does not have exactly one pair of markers for the process, each on its own line"
 		}
-		return File{Path: agentsFile, Blocked: true, Todo: fmt.Sprintf(
+		return File{Path: agentsFile, Part: own, Blocked: true, Todo: fmt.Sprintf(
 			"%s %s. Put these two lines where the process should stand, remove any other markers, and run bahamas sync again:\n\n%s -->\n%s",
 			agentsFile, what, beginMark, endMark)}, nil
 	}
@@ -153,7 +156,7 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 	if strings.HasPrefix(lines[begin], mark) {
 		part = mark + part
 	}
-	return File{Path: agentsFile, Want: strings.Join(lines[:begin], "") + part + strings.Join(lines[end+1:], "")}, nil
+	return File{Path: agentsFile, Part: own, Want: strings.Join(lines[:begin], "") + part + strings.Join(lines[end+1:], "")}, nil
 }
 
 func isBegin(line string) bool {
@@ -164,6 +167,56 @@ func isBegin(line string) bool {
 
 func isEnd(line string) bool {
 	return strings.TrimSpace(line) == endMark
+}
+
+// Leftovers returns the files with something compiled that no chosen target needs any more, each with
+// what a person has to do. names are the chosen targets. It looks where the other targets write, and
+// at the paths in earlier, which may have had other names.
+func Leftovers(p Process, names, earlier []string, read func(string) (string, bool, error)) ([]File, error) {
+	places := map[string]bool{}
+	for _, path := range earlier {
+		places[path] = true
+	}
+	for _, name := range Names {
+		places[p.path(name)] = true
+	}
+	for _, name := range names {
+		for path := range places {
+			// Where upper and lower case are the same, this is the file that is needed.
+			if strings.EqualFold(path, p.path(name)) {
+				delete(places, path)
+			}
+		}
+	}
+	var files []File
+	for _, path := range slices.Sorted(maps.Keys(places)) {
+		text, _, err := read(path)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, compiledMark) {
+				files = append(files, File{Path: path, Blocked: true, Todo: fmt.Sprintf(
+					"delete %s and anything that refers to it, such as an import. It was compiled for a target or under a name that is not used any more.", path)})
+				break
+			}
+			// Markers that a person has put there for a first run do not name a process yet.
+			if isBegin(line) && strings.Contains(line, beginMark+" process ") {
+				files = append(files, File{Path: path, Blocked: true, Todo: fmt.Sprintf(
+					"remove the part of %s from process-begin to process-end, with both lines. No target needs it any more.", path)})
+				break
+			}
+		}
+	}
+	return files, nil
+}
+
+// Owned returns what Bahamas owns of the file, in the form that a digest is taken of: with LF.
+func (f File) Owned() string {
+	if f.Part != "" {
+		return f.Part
+	}
+	return f.Want
 }
 
 // normalize makes all line ends LF. A checkout on Windows can have CRLF, which is no difference.

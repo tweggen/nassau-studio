@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Read returns the content of a file below root, or false if there is none.
@@ -26,6 +27,42 @@ type pending struct {
 	temp string
 	old  []byte // nil if there was no file
 	mode fs.FileMode
+}
+
+// resolve returns where a file below root really is after following symbolic links. A repository can
+// contain a link that someone else has made, so one that leads out of it, or to the files of git, such
+// as a hook, is an error.
+func resolve(root, path string) (string, error) {
+	root, err := filepath.Abs(root) // a link can be absolute
+	if err != nil {
+		return "", err
+	}
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		return "", err
+	}
+	there, missing := filepath.Join(root, filepath.FromSlash(path)), ""
+	for {
+		if _, err := os.Lstat(there); err == nil {
+			break
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		there, missing = filepath.Dir(there), filepath.Join(filepath.Base(there), missing)
+	}
+	if there, err = filepath.EvalSymlinks(there); err != nil {
+		return "", fmt.Errorf("%s: a symbolic link on the way cannot be followed: %w", path, err)
+	}
+	name := filepath.Join(there, missing)
+	inside, err := filepath.Rel(root, name)
+	if err != nil || !filepath.IsLocal(inside) {
+		return "", fmt.Errorf("%s leads out of the directory through a symbolic link, to %s; remove the link", path, filepath.ToSlash(name))
+	}
+	for part := range strings.SplitSeq(filepath.ToSlash(inside), "/") {
+		if strings.EqualFold(part, ".git") {
+			return "", fmt.Errorf("%s leads to the files of git through a symbolic link; remove the link", path)
+		}
+	}
+	return name, nil
 }
 
 // Write writes the files below root, all or none: it prepares every content in a temporary file
@@ -50,20 +87,17 @@ func Write(root string, files []File) (err error) {
 		}
 	}()
 	for _, f := range files {
-		p := pending{name: filepath.Join(root, filepath.FromSlash(f.Path)), mode: 0o644}
+		name, err := resolve(root, f.Path)
+		if err != nil {
+			return err
+		}
+		p := pending{name: name, mode: 0o644}
 		made, err := makeDirs(filepath.Dir(p.name))
 		dirs = append(dirs, made...)
 		if err != nil {
 			return err
 		}
-		if _, err := os.Lstat(p.name); err == nil {
-			if p.name, err = filepath.EvalSymlinks(p.name); err != nil {
-				return err
-			}
-			info, err := os.Stat(p.name)
-			if err != nil {
-				return err
-			}
+		if info, err := os.Stat(p.name); err == nil {
 			p.mode = info.Mode().Perm()
 			if p.old, err = os.ReadFile(p.name); err != nil {
 				return err
