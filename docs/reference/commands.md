@@ -47,8 +47,10 @@ write the files. `check` compares them with the result, writes nothing, and is m
 - **`check --digests-only`** needs neither the source nor `git` nor a network. It is for a repository whose CI cannot
   read the source. It believes the lock: it does not find another commit there, nor an output that was changed together
   with its digest. Run the full `check` somewhere else as well.
-- **If a file differs,** `check` names its own version of Bahamas and the one that wrote the lock. Another version can
+- **If an output has another content,** `check` names its own version of Bahamas and the one that wrote the lock. Another version can
   compile the same source differently.
+- **The warnings** about overlapping targets and the size of `AGENTS.md` come from the compiled text, so
+  `--digests-only` does not give them.
 - **The source is read with the installed `git`,** 2.29 or newer, with your credentials. Copies are kept in the
   directory for caches of your system, under `bahamas/git`. They can be deleted at any time.
 

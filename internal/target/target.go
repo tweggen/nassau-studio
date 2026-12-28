@@ -2,6 +2,7 @@
 package target
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -201,7 +202,9 @@ func Leftovers(p Process, names, earlier []string, read func(string) (string, bo
 	var files []File
 	for _, path := range slices.Sorted(maps.Keys(places)) {
 		text, _, err := read(path)
-		if err != nil {
+		if errors.As(err, new(notOurs)) {
+			continue // Bahamas has not written there, and no chosen target needs it
+		} else if err != nil {
 			return nil, err
 		}
 		for _, line := range strings.Split(text, "\n") {

@@ -4,7 +4,8 @@
 
 A repository says in `.bahamas.toml` where its process comes from. Bahamas writes into `.bahamas.lock` what exactly it
 compiled. Both stand in the root of the repository and are checked in. The commands are
-[`bahamas upgrade` and `bahamas sync`](commands.md#with-a-manifest).
+[`bahamas upgrade`, `bahamas sync` and `bahamas check`](commands.md#with-a-manifest). `check` finds out whether the
+manifest, the lock and the files still belong together.
 
 ## `.bahamas.toml`
 

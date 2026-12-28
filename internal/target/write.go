@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// notOurs is an error about a place where Bahamas neither reads nor writes.
+type notOurs struct{ error }
+
 // Read returns the content of a file below root, or false if there is none. It follows links as Write
 // does, because a message can show parts of the file, for example in the log of a CI job.
 func Read(root, path string) (string, bool, error) {
@@ -23,7 +26,7 @@ func Read(root, path string) (string, bool, error) {
 		return "", false, err
 	}
 	if !info.Mode().IsRegular() { // a device can have no end
-		return "", false, fmt.Errorf("%s is not a regular file", path)
+		return "", false, notOurs{fmt.Errorf("%s is not a regular file", path)}
 	}
 	data, err := os.ReadFile(name)
 	return string(data), err == nil, err
@@ -61,16 +64,16 @@ func resolve(root, path string) (string, error) {
 		there, missing = filepath.Dir(there), filepath.Join(filepath.Base(there), missing)
 	}
 	if there, err = filepath.EvalSymlinks(there); err != nil {
-		return "", fmt.Errorf("%s: a symbolic link on the way cannot be followed: %w", path, err)
+		return "", notOurs{fmt.Errorf("%s: a symbolic link on the way cannot be followed: %w", path, err)}
 	}
 	name := filepath.Join(there, missing)
 	inside, err := filepath.Rel(root, name)
 	if err != nil || !filepath.IsLocal(inside) {
-		return "", fmt.Errorf("%s leads out of the directory through a symbolic link, to %s; remove the link", path, filepath.ToSlash(name))
+		return "", notOurs{fmt.Errorf("%s leads out of the directory through a symbolic link, to %s; remove the link", path, filepath.ToSlash(name))}
 	}
 	for part := range strings.SplitSeq(filepath.ToSlash(inside), "/") {
 		if strings.EqualFold(part, ".git") {
-			return "", fmt.Errorf("%s is or leads to a file of git, which bahamas does not touch; if it is a symbolic link, remove it", path)
+			return "", notOurs{fmt.Errorf("%s is or leads to a file of git, which bahamas does not touch; if it is a symbolic link, remove it", path)}
 		}
 	}
 	return name, nil

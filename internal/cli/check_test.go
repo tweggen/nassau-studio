@@ -117,6 +117,11 @@ func TestCheckRows(t *testing.T) {
 	edit(t, p.path("CLAUDE.md"), to("Nothing\n"))
 	edit(t, p.path("AGENTS.md"), to("Nothing\n"))
 	p.checks(1, "add this line to CLAUDE.md", "AGENTS.md has no markers", lighthouse+" is current", "To write the files, run:")
+	for _, command := range []string{full, short} {
+		if out := p.check(command, 1); strings.Contains(out, "This is bahamas") || strings.Contains(out, "AGENTS.md does not") {
+			t.Errorf("%s: no output has another content:\n%s", command, out)
+		}
+	}
 	p.replace(p.path(lighthouse), "Every change", "No change")
 	p.checks(1, "add this line to CLAUDE.md", "AGENTS.md has no markers", "This is bahamas ")
 	good()
@@ -182,7 +187,13 @@ func TestEditedLockIsFound(t *testing.T) {
 	edit(t, p.path(".bahamas.lock"), to(lock))
 	p.checks(0)
 	p.replace(p.path(lighthouse), "Every change", "No change")
-	p.checks(1, "This is bahamas v9; .bahamas.lock was written by "+before()+".")
+	p.checks(1, "This is bahamas v9; .bahamas.lock was written by "+before()+". Another version")
+	thisVersion = before
+	for _, command := range []string{full, short} {
+		if out := p.check(command, 1, "This is bahamas "); strings.Contains(out, "Another version") {
+			t.Errorf("%s: it is the same version:\n%s", command, out)
+		}
+	}
 }
 
 func TestCheckNeedsTheSourceOnlyInFull(t *testing.T) {
@@ -196,6 +207,9 @@ func TestCheckNeedsTheSourceOnlyInFull(t *testing.T) {
 	}
 	p.check(full, 2, "use --source DIR", "--digests-only")
 	p.check(short, 0)
+	if out := p.check(full+" --source "+t.TempDir(), 2, "--digests-only"); strings.Contains(out, "use --source") {
+		t.Errorf("--source is there already:\n%s", out)
+	}
 
 	code, stdout, stderr := run("check", "--source", clone, "--out", p.root)
 	if code != 0 {
@@ -258,6 +272,18 @@ func TestCheckReadsNothingElse(t *testing.T) {
 		}
 		edit(t, p.path(name), to(text))
 	}
+
+	// Where only another target would write, such a link is not our business.
+	if err := os.Symlink(filepath.Dir(outside), p.path(".cursor")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("gone", p.path("AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{full, short, "sync"} {
+		p.run(0, command)
+	}
+
 	if err := os.Remove(p.path(lighthouse)); err != nil {
 		t.Fatal(err)
 	}

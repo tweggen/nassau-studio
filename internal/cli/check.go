@@ -49,7 +49,11 @@ func (j job) checkLocked() (result, error) {
 	} else {
 		tree, err := r.lockedTree(j.checkout)
 		if err != nil {
-			return result{}, fmt.Errorf("%w\nTo read the commit from a clone of the source, use --source DIR. Without the source, --digests-only compares with the lock alone", err)
+			hint := "To read the commit from a clone of the source, use --source DIR. "
+			if j.checkout != "" {
+				hint = ""
+			}
+			return result{}, fmt.Errorf("%w\n%sWithout the source, --digests-only compares with the lock alone", err, hint)
 		}
 		var outputs []output
 		if outputs, warnings, err = r.compileLocked(tree); err != nil {
@@ -65,8 +69,11 @@ func (j job) checkLocked() (result, error) {
 	if j.out != "." {
 		again = append(again, "--out", j.out)
 	}
-	versions := fmt.Sprintf("This is bahamas %s; %s was written by %s. Another version can compile differently.\n", thisVersion(), project.LockName, r.lock.Bahamas)
-	return f.result("bahamas sync"+quoted(again), versions, warnings), nil
+	versions := fmt.Sprintf("This is bahamas %s; %s was written by %s.", thisVersion(), project.LockName, r.lock.Bahamas)
+	if thisVersion() != r.lock.Bahamas {
+		versions += " Another version can compile differently."
+	}
+	return f.result("bahamas sync"+quoted(again), versions+"\n", warnings), nil
 }
 
 // findings is the report of check while it is being written.
@@ -74,6 +81,7 @@ type findings struct {
 	text  strings.Builder
 	found bool // something is not as it should be
 	stale bool // and sync can change that
+	other bool // an output has another content
 }
 
 func (f *findings) differs(format string, args ...any) {
@@ -105,6 +113,7 @@ func (f *findings) compare(outputs []output) {
 			f.differs("%s is not what sync would write:\n%s\n", o.Path, o.Diff(o.disk))
 		case !o.Current(o.disk):
 			f.differs("%s is not what the source compiles to:\n%s\n", o.Path, o.Diff(o.disk))
+			f.other = true
 		default:
 			f.current(o.Path)
 		}
@@ -138,6 +147,7 @@ func (f *findings) compareDigests(r *repository) error {
 		case !known:
 		case project.Digest([]byte(file.OwnedIn(disk))) != digest:
 			f.differs("%s does not have the digest in %s.\n\n", file.Path, project.LockName)
+			f.other = true
 		default:
 			f.current(file.Path)
 		}
@@ -157,10 +167,14 @@ func (f *findings) compareDigests(r *repository) error {
 	return nil
 }
 
-// result ends the report. sync is the command that writes the files, versions a line about bahamas.
+// result ends the report. sync is the command that writes the files, versions a line about bahamas for
+// the case that an output has another content.
 func (f *findings) result(sync, versions string, warnings []string) result {
+	if f.other {
+		f.text.WriteString(versions)
+	}
 	if f.stale {
-		fmt.Fprintf(&f.text, "%sTo write the files, run:\n  %s\n", versions, sync)
+		fmt.Fprintf(&f.text, "To write the files, run:\n  %s\n", sync)
 	}
 	code := exitOK
 	if f.found {
