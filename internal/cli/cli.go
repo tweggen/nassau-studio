@@ -27,13 +27,22 @@ const (
 const usage = `Usage: bahamas <command>
 
 Commands:
+  upgrade             take the newest commit of the source that .bahamas.toml names, write it into
+                      .bahamas.lock and compile
   sync                compile a process and write the files of the targets
   check               compile the same and compare it with the files; writes nothing
   adapter check DIR   check the adapter in a directory against the format
   version             print the version of this binary
   help                print this text
 
-Arguments of sync and check:
+Without --process, sync compiles the commit in .bahamas.lock.
+
+Arguments of upgrade, and of sync without --process:
+  --out DIR           the root of the repository; the current directory by default
+  --source DIR        only sync: read the commit from this clone of the source and use no network
+  --major             only upgrade: accept a new major version of the process
+
+Arguments of check, and of sync without a manifest:
   --process DIR       the process source
   --binding FILE      the binding
   --target NAME       agents-md, claude-md or cursor-rules; can be repeated
@@ -57,6 +66,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	switch args[0] {
+	case "upgrade":
+		return runUpgrade(args[1:], stdout, stderr)
 	case "sync":
 		return runSync(args[1:], stdout, stderr)
 	case "check":

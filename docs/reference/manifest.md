@@ -1,0 +1,65 @@
+# The manifest and the lock
+
+**Format 0** for both. It may change until version 1 is declared.
+
+A repository says in `.bahamas.toml` where its process comes from. Bahamas writes into `.bahamas.lock` what exactly it
+compiled. Both stand in the root of the repository and are checked in. The commands are
+[`bahamas upgrade` and `bahamas sync`](commands.md#with-a-manifest).
+
+## `.bahamas.toml`
+
+```toml
+format = 0
+targets = ["claude-md"]
+tags = []
+
+[source]
+git = "https://example.com/team/process.git"
+ref = "main"
+process = "process"
+binding = "bindings/house.toml"
+
+[params.github]
+repo = "example/project"
+```
+
+| Key | Meaning |
+|---|---|
+| `format` | `0` |
+| `targets` | `agents-md`, `claude-md` or `cursor-rules`; at least one |
+| `tags` | the tags that apply; each has to be in the `tags` of the process; optional |
+| `source.git` | the Git repository with the process, by `https://` or `ssh://` |
+| `source.ref` | the tag or branch that `upgrade` follows; if there are both, the tag |
+| `source.process` | the directory of the [process source](process-source.md) in that repository; `.` if it is the root |
+| `source.binding` | the [binding](bindings.md) in that repository |
+| `params.ADAPTER.NAME` | a parameter of an adapter, by the name the binding gives the adapter; wins over the binding; optional |
+
+- An unknown key is an error.
+- The order in `targets` and `tags` has no meaning.
+- **The URL cannot contain a password or a token,** because the file is checked in. `git` gets them from its credential
+  helper, or from your key with `ssh://`. The short form `git@example.com:team/process.git` is written as
+  `ssh://git@example.com/team/process.git`.
+- The process, the binding and its adapters have to be in the same repository, or built in. A symbolic link or a
+  submodule on the way to one of their files is an error.
+
+## `.bahamas.lock`
+
+Do not edit it. If a merge left conflict marks in it, delete it and run `bahamas upgrade`.
+
+| Key | Meaning |
+|---|---|
+| `bahamas` | the version that wrote the lock. Information only: another version alone changes nothing |
+| `targets`, `tags`, `source`, `params` | the values of the manifest |
+| `source.commit` | the commit that was compiled |
+| `process` | name, version and output of the process, and a digest of its files |
+| `binding` | name and digest of the binding |
+| `adapters` | the digest of each adapter, or `builtin` for one that is part of Bahamas |
+| `outputs` | the digest of each compiled file |
+
+The digests are SHA-256, in hexadecimal digits:
+
+- **Process:** of `process.toml` and the files it lists, by their paths in the directory of the process. It is the digest
+  of what `sha256sum` prints for them, sorted by path.
+- **Binding and adapters:** of the binding file, and of each `adapter.toml`.
+- **Outputs:** of the file with LF as line end. In `AGENTS.md` only the part that belongs to Bahamas counts, from the
+  first marker to the end of the second.

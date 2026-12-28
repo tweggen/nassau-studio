@@ -3,6 +3,8 @@
 package syntax
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -38,6 +40,17 @@ func CheckPlain(s string) error {
 		return errors.New("contains {{, but nothing is substituted here")
 	}
 	return nil
+}
+
+// Quote writes a text without control characters as a string that JSON, YAML and TOML read alike.
+func Quote(s string) string {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(s); err != nil {
+		panic(err) // A string can always be encoded.
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // Token is a part of a placeholder or a directive: a bare word, a quoted text, or key=value.

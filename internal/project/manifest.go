@@ -1,0 +1,165 @@
+// Package project reads and writes the two files that say where a repository's process comes from:
+// the manifest, which a person writes, and the lock, which Bahamas writes.
+package project
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/gitsource"
+	"go.nassau-records.de/bahamas/internal/syntax"
+	"go.nassau-records.de/bahamas/internal/target"
+	"go.nassau-records.de/bahamas/internal/tomlfile"
+)
+
+// Format is the version of both formats that this package reads.
+const Format = 0
+
+// The names of the two files, in the root of a repository.
+const (
+	ManifestName = ".bahamas.toml"
+	LockName     = ".bahamas.lock"
+)
+
+// Settings is what a person decides. The manifest contains it, and the lock repeats it.
+type Settings struct {
+	Targets []string // sorted, at least one
+	Tags    []string // sorted
+	Source  Source
+	Params  map[string]map[string]string // by adapter and name
+}
+
+// Source says where the process is. Process and Binding are paths in the repository Git.
+type Source struct {
+	Git     string `toml:"git"`
+	Ref     string `toml:"ref"`
+	Process string `toml:"process"`
+	Binding string `toml:"binding"`
+}
+
+// Overrides returns the parameters by their full names, such as "github.repo".
+func (s Settings) Overrides() map[string]string {
+	all := map[string]string{}
+	for adapter, params := range s.Params {
+		for name, value := range params {
+			all[adapter+"."+name] = value
+		}
+	}
+	return all
+}
+
+type manifestFile struct {
+	Format  int                          `toml:"format"`
+	Targets []string                     `toml:"targets"`
+	Tags    []string                     `toml:"tags"`
+	Source  Source                       `toml:"source"`
+	Params  map[string]map[string]string `toml:"params"`
+}
+
+// ReadManifest reads the manifest in the directory root. It returns nil if there is none.
+func ReadManifest(root string) (*Settings, error) {
+	data, err := os.ReadFile(filepath.Join(root, ManifestName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	if err := tomlfile.CheckFormat(ManifestName, data, Format); err != nil {
+		return nil, err
+	}
+	var f manifestFile
+	lines, err := tomlfile.Decode(ManifestName, data, &f)
+	if err != nil {
+		return nil, err
+	}
+	r := reader{lines: lines}
+	s := r.settings(f)
+	return &s, r.problems.Err()
+}
+
+type reader struct {
+	lines    tomlfile.Lines
+	problems diag.List
+}
+
+func (r *reader) bad(key []string, format string, args ...any) {
+	r.problems.Add(r.lines.Pos(key...), "%s %s", tomlfile.Key(key...), fmt.Sprintf(format, args...))
+}
+
+// text checks a value that is given and that a message can show.
+func (r *reader) text(s string, key ...string) bool {
+	if s == "" {
+		r.bad(key, "is missing")
+		return false
+	} else if err := syntax.CheckPlain(s); err != nil {
+		r.bad(key, "%s", err)
+		return false
+	}
+	return true
+}
+
+func (r *reader) settings(f manifestFile) Settings {
+	if len(f.Targets) == 0 {
+		r.bad([]string{"targets"}, "must list at least one of %s", strings.Join(target.Names, ", "))
+	}
+	r.set("targets", f.Targets, func(s string) string {
+		if !slices.Contains(target.Names, s) {
+			return "is not a target; there are " + strings.Join(target.Names, ", ")
+		}
+		return ""
+	})
+	r.set("tags", f.Tags, func(s string) string {
+		if !syntax.IsWord(s) {
+			return "is not a lower-case word"
+		}
+		return ""
+	})
+
+	src := f.Source
+	if src.Git == "" {
+		r.bad([]string{"source", "git"}, "is missing")
+	} else if err := gitsource.CheckURL(src.Git); err != nil {
+		r.bad([]string{"source", "git"}, "%s", err) // without the URL, which may contain a password
+	}
+	r.text(src.Ref, "source", "ref") // git checks the rest when it is looked up
+	path := func(s, name string) {
+		if r.text(s, "source", name) {
+			if err := gitsource.CheckPath(s); err != nil {
+				r.bad([]string{"source", name}, "%s", err)
+			}
+		}
+	}
+	path(src.Process, "process")
+	path(src.Binding, "binding")
+	for _, adapter := range slices.Sorted(maps.Keys(f.Params)) {
+		if !syntax.IsWord(adapter) {
+			r.bad([]string{"params", adapter}, "must be named like an adapter, with a lower-case word")
+		}
+		for _, name := range slices.Sorted(maps.Keys(f.Params[adapter])) {
+			if !syntax.IsWord(name) {
+				r.bad([]string{"params", adapter, name}, "must have a lower-case word as its name")
+			}
+			r.text(f.Params[adapter][name], "params", adapter, name)
+		}
+	}
+	return Settings{f.Targets, f.Tags, src, f.Params}
+}
+
+// set checks and sorts a list in which the order has no meaning.
+func (r *reader) set(key string, items []string, defect func(string) string) {
+	for i, s := range items {
+		if d := defect(s); d != "" {
+			r.bad([]string{key}, "contains %q, which %s", s, d)
+		} else if slices.Contains(items[:i], s) {
+			r.bad([]string{key}, "lists %s twice", s)
+		}
+	}
+	slices.Sort(items)
+}

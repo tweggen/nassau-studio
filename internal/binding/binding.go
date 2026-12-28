@@ -32,7 +32,8 @@ const (
 
 // Binding is a binding that has passed all checks, with its adapters.
 type Binding struct {
-	Name string
+	Name     string
+	Adapters map[string]string // what the binding names: a directory or a built-in adapter
 
 	rows    map[string]*bound // by group or capability; a nil value is "unavailable"
 	targets map[string]section
@@ -119,7 +120,7 @@ func read(shown string, data []byte, open opener, overrides map[string]string, v
 		return nil, err
 	}
 	r.open(open)
-	b := &Binding{Name: f.Name, rows: r.rows(), targets: f.Targets}
+	b := &Binding{Name: f.Name, Adapters: f.Adapters, rows: r.rows(), targets: f.Targets}
 	r.targets()
 	if !syntax.IsWord(f.Name) {
 		r.bad([]string{"name"}, "must be a lower-case word; digits, - and _ may follow the first letter")

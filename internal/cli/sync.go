@@ -18,8 +18,10 @@ import (
 	"go.nassau-records.de/bahamas/internal/vocab"
 )
 
-// job is what sync and check are asked to compile.
+// job is what sync and check are asked to compile. If it names no process, the manifest and the
+// lock do.
 type job struct {
+	checkout              string // a clone to read the locked commit from
 	process, binding, out string
 	targets, tags         []string
 	params                map[string]string
@@ -33,13 +35,14 @@ type output struct {
 	found bool
 }
 
-func parseJob(args []string) (job, error) {
+func parseJob(command string, args []string) (job, error) {
 	j := job{params: map[string]string{}}
 	set := flag.NewFlagSet("", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	set.StringVar(&j.process, "process", "", "")
 	set.StringVar(&j.binding, "binding", "", "")
 	set.StringVar(&j.out, "out", ".", "")
+	set.StringVar(&j.checkout, "source", "", "")
 	set.BoolVar(&j.outputsOnly, "outputs-only", false, "")
 	set.Func("target", "", func(s string) error {
 		if !slices.Contains(target.Names, s) {
@@ -74,9 +77,21 @@ func parseJob(args []string) (job, error) {
 	if err := set.Parse(args); err != nil {
 		return job{}, err
 	}
-	switch {
-	case set.NArg() > 0:
+	if set.NArg() > 0 {
 		return job{}, fmt.Errorf("unexpected argument %q", set.Arg(0))
+	}
+	named := "" // an argument that belongs to the form without a manifest
+	set.Visit(func(f *flag.Flag) {
+		if f.Name != "out" && f.Name != "source" {
+			named = f.Name
+		}
+	})
+	if named == "" && command == "sync" { // check reads no lock yet
+		return j, nil
+	}
+	switch {
+	case j.checkout != "":
+		return job{}, fmt.Errorf("--source cannot be used here; it is for a repository with a manifest")
 	case j.process == "":
 		return job{}, errors.New("--process DIR is missing")
 	case j.binding == "":
@@ -88,12 +103,22 @@ func parseJob(args []string) (job, error) {
 	return j, nil
 }
 
-// compile compiles for every target and compares nothing yet. It writes nothing.
-func (j job) compile() (outputs []output, warnings []string, err error) {
-	if info, err := os.Stat(j.out); err != nil {
-		return nil, nil, err
+func checkRoot(dir string) error {
+	if info, err := os.Stat(dir); err != nil {
+		return err
 	} else if !info.IsDir() {
-		return nil, nil, fmt.Errorf("%s is not a directory", j.out)
+		return fmt.Errorf("%s is not a directory", dir)
+	}
+	return nil
+}
+
+// compile compiles for every target and compares nothing yet. It writes nothing.
+func (j job) compile() ([]output, []string, error) {
+	if j.process == "" {
+		return fromLock(j.out, j.checkout)
+	}
+	if err := checkRoot(j.out); err != nil {
+		return nil, nil, err
 	}
 	v := vocab.Builtin()
 	p, err := source.Load(os.DirFS(j.process), filepath.ToSlash(filepath.Clean(j.process)), v)
@@ -104,10 +129,18 @@ func (j job) compile() (outputs []output, warnings []string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	read := func(path string) (string, bool, error) { return target.Read(j.out, path) }
+	return compileFor(p, b, j.targets, j.tags, j.out, j.outputsOnly)
+}
+
+func targetProcess(p *source.Process, b *binding.Binding) target.Process {
+	return target.Process{Name: p.Name, Version: p.Version, Title: p.Title, Output: p.Output, Binding: b.Name}
+}
+
+func compileFor(p *source.Process, b *binding.Binding, targets, tags []string, root string, outputsOnly bool) (outputs []output, warnings []string, err error) {
+	read := func(path string) (string, bool, error) { return target.Read(root, path) }
 	var files []target.File
-	for _, name := range j.targets {
-		result, err := compile.Compile(p, b.For(name), j.tags)
+	for _, name := range targets {
+		result, err := compile.Compile(p, b.For(name), tags)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -116,10 +149,9 @@ func (j job) compile() (outputs []output, warnings []string, err error) {
 				warnings = append(warnings, w.Error())
 			}
 		}
-		f, err := target.Plan(name, target.Process{
-			Name: p.Name, Version: p.Version, Title: p.Title, Output: p.Output,
-			Binding: b.Name, Text: result.Text,
-		}, j.outputsOnly, read)
+		compiled := targetProcess(p, b)
+		compiled.Text = result.Text
+		f, err := target.Plan(name, compiled, outputsOnly, read)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -130,12 +162,12 @@ func (j job) compile() (outputs []output, warnings []string, err error) {
 		files = append(files, f)
 		outputs = append(outputs, output{f, disk, found})
 	}
-	return outputs, append(warnings, target.Warnings(j.targets, files, j.outputsOnly)...), nil
+	return outputs, append(warnings, target.Warnings(targets, files, outputsOnly)...), nil
 }
 
 // runJob does what sync and check have in common.
 func runJob(name string, args []string, stdout, stderr io.Writer, do func(job, []output) (string, int, error)) int {
-	j, err := parseJob(args)
+	j, err := parseJob(name, args)
 	if errors.Is(err, flag.ErrHelp) {
 		return write(stdout, stderr, usage)
 	}
@@ -150,9 +182,7 @@ func runJob(name string, args []string, stdout, stderr io.Writer, do func(job, [
 	if err != nil {
 		return fail(stderr, stopped+err.Error())
 	}
-	for _, w := range warnings {
-		fmt.Fprintf(stderr, "bahamas: warning: %s\n", w)
-	}
+	warn(stderr, warnings)
 	report, code, err := do(j, outputs)
 	if err != nil {
 		return fail(stderr, stopped+err.Error())
@@ -160,29 +190,41 @@ func runJob(name string, args []string, stdout, stderr io.Writer, do func(job, [
 	return max(code, write(stdout, stderr, report))
 }
 
+func warn(stderr io.Writer, warnings []string) {
+	for _, w := range warnings {
+		fmt.Fprintf(stderr, "bahamas: warning: %s\n", w)
+	}
+}
+
 func runSync(args []string, stdout, stderr io.Writer) int {
 	return runJob("sync", args, stdout, stderr, func(j job, outputs []output) (string, int, error) {
-		var report strings.Builder
-		var stale []target.File
-		code := exitOK
-		for _, o := range outputs {
-			switch {
-			case o.Blocked:
-			case o.found && o.Current(o.disk):
-				fmt.Fprintf(&report, "%s is current.\n", o.Path)
-			default:
-				fmt.Fprintf(&report, "%s is written.\n", o.Path)
-				stale = append(stale, o.File)
-			}
-		}
-		for _, o := range outputs {
-			if o.Todo != "" {
-				fmt.Fprintf(&report, "\nTo do by hand: %s\n", o.Todo)
-				code = exitProblem
-			}
-		}
-		return report.String(), code, target.Write(j.out, stale)
+		return writeOutputs(j.out, outputs)
 	})
+}
+
+// writeOutputs writes the files that are not current, all or none, and reports what a person has to
+// do.
+func writeOutputs(root string, outputs []output) (string, int, error) {
+	var report strings.Builder
+	var stale []target.File
+	code := exitOK
+	for _, o := range outputs {
+		switch {
+		case o.Blocked:
+		case o.found && o.Current(o.disk):
+			fmt.Fprintf(&report, "%s is current.\n", o.Path)
+		default:
+			fmt.Fprintf(&report, "%s is written.\n", o.Path)
+			stale = append(stale, o.File)
+		}
+	}
+	for _, o := range outputs {
+		if o.Todo != "" {
+			fmt.Fprintf(&report, "\nTo do by hand: %s\n", o.Todo)
+			code = exitProblem
+		}
+	}
+	return report.String(), code, target.Write(root, stale)
 }
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
