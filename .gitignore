@@ -7,6 +7,9 @@ CLAUDE.local.md
 .claude/hooks/thinktank-*.sh
 .claude/skills/thinktank-extract/
 
+# The process with the maintainers' own tools (CLAUDE.md, "Maintainers").
+/.bahamas-local/
+
 # Build output.
 /bahamas
 /bahamas.exe

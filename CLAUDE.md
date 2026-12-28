@@ -19,35 +19,53 @@ phase needs its own plan, approved by the owner, before any code.
 This repository is **public** and generic. Keep out of it, including commits, PRs and issues:
 
 - one organisation's process rules, profiles or bindings (Nassau's are in the private
-  `tweggen/nassau-process`);
+  `tweggen/nassau-process`). The one exception is the compiled process that this repository itself works by;
 - secrets, customer or prospect names, and internal hostnames.
 
 Bahamas's own code and documentation name a specific tool only inside an adapter.
 
 ## How work is done
 
-Maintainers follow Nassau's process, `NASSAU-PROCESS.md`. Until Bahamas compiles it for this
-repository, read it from the maintainer's checkout at `../cyber/NASSAU-PROCESS.md`. If that file is
-missing, these rules are enough:
+@NASSAU-PROCESS.md
 
-- Every change has a ticket and its own branch, in a worktree beside the checkout, and arrives as a
-  PR. Never push to `main` and never merge; the owner merges.
-- A ticket moves to Done only once its PR is confirmed merged.
-- A large, security-relevant or format-changing piece of work gets a plan in `docs/plan/`, approved
-  by the owner before implementation.
+That file is compiled by Bahamas itself from a private source, `tweggen/nassau-process`. Never edit it, nor the marked part
+of `AGENTS.md`; CI finds that. A maintainer changes the source and runs `bahamas upgrade`.
 
 For this repository:
 
-- **Tracker:** YouTrack project `STU` is the work queue. GitHub Issues takes outside reports; an
-  accepted issue gets an STU ticket that links to it.
+- **Tracker:** GitHub Issues takes outside reports. Open an issue before you write code: the contribution terms are not
+  written yet. Without write access you cannot assign an issue or set a label: say in a comment that you take it and in
+  which branch, and a maintainer does the rest. Maintainers work from another tracker, see below.
 - **Names:** the product is Bahamas and the command is `bahamas`. "Process Studio" was its working
   name; the repository, the tracker key and the design's file name keep it. Never abbreviate the
   repository name to its initials, in prefixes and package names either: they read badly in German.
-- **Knowledge:** the thinktank notebook `Studio`. Ask it for the reason behind something before
-  searching the code, and record decisions there when they are made.
 - **Plans:** `docs/plan/NN-NAME.md`. A plan's status is a line in its header; the file does not move
-  when the status changes.
+  when the status changes. A change to a format in `docs/reference/` needs an approved plan whatever its size, because
+  the formats are what others build on.
+
+### Maintainers
+
+You are a maintainer's agent if your instructions also contain `.bahamas-local/NASSAU-PROCESS.md`. This section and that
+file are only for you.
+
+- **`.bahamas-local/NASSAU-PROCESS.md` replaces `NASSAU-PROCESS.md`.** It is the same process with the maintainers' own
+  tools. Where the two differ, follow only the local one.
+- **Tracker:** YouTrack project `STU` is the work queue. An accepted GitHub issue gets an STU ticket that links to it.
+- **Knowledge:** the thinktank notebook `Studio`. Ask it for the reason behind something before searching the code, and
+  record decisions there when they are made. What outside contributors have to know also goes to `docs/DECISIONS.md`.
 - **Cyber is out of bounds.** Never change `../cyber` from here. Tell the owner what it needs.
+
+To write the local file, or to bring it up to date, in the main checkout with `../nassau-process` beside it:
+
+```bash
+mkdir -p .bahamas-local
+bahamas sync --process ../nassau-process/process --binding ../nassau-process/bindings/house.toml \
+  --target claude-md --param github.repo=tweggen/nassau-studio --outputs-only --out .bahamas-local
+```
+
+The same command with `check` in place of `sync` says whether the local file is current. `CLAUDE.local.md` needs the line
+`@.bahamas-local/NASSAU-PROCESS.md`. Neither file is checked in, so start sessions in the main checkout and not in a
+worktree.
 
 ## Build and test
 
