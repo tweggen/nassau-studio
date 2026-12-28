@@ -135,3 +135,4 @@ clone, or `--digests-only`.
   a tag with the name of a branch is named in §5, and the gate of step 1 says which test belongs to which form. The
   optional points are applied too.
 - 2026-12-28: Fable round 2: NOT GREEN, 1 required change, applied: where `HEAD` is refused, and its test.
+- 2026-12-28: Fable round 3: GREEN.
