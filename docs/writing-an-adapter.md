@@ -2,6 +2,7 @@
 
 An adapter tells agents how to use one tool. It is one TOML file without any code. This guide writes one for Beacon, an
 invented ticket tool with a command line of its own, and uses it in the process of [Getting started](getting-started.md).
+Work in the same repository, with its directories `process` and `bindings`.
 You do not need to know how Bahamas works inside. Every file and command here is run by a test, exactly as printed.
 
 ## 1. Find out what your tool provides

@@ -1,7 +1,8 @@
 # Getting started
 
 You write a small process, say which tools you use, and compile both into the files that coding agents read. It takes
-about ten minutes. Every file and command from step 2 to step 4 is run by a test, exactly as printed here.
+about ten minutes. Every file and command of steps 2 to 4, and of step 6 up to its `check`, is run by a test, exactly as
+printed here. Only the ids of commits differ.
 
 ## 1. Install
 
@@ -9,7 +10,7 @@ Download the binary for your system from the [releases](https://github.com/twegg
 an Intel or AMD processor:
 
 ```bash
-VERSION=v0.1.1
+VERSION=v0.2.0
 curl -fsSLO "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/bahamas_${VERSION}_linux_amd64"
 curl -fsSL "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/SHA256SUMS" | sha256sum --check --ignore-missing
 mkdir -p ~/.local/bin
@@ -135,21 +136,110 @@ process and the binding.
 ## 5. Check in CI
 
 Run the same `check` in CI. It fails when somebody edits a compiled file by hand, or changes the process without compiling
-it. For GitHub Actions, as a step after the checkout, with the checksum from `SHA256SUMS`:
+it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.2.0_linux_amd64` from `SHA256SUMS`,
+so that nobody can exchange the binary unnoticed:
 
 ```yaml
 - run: |
-    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.1.1/bahamas_v0.1.1_linux_amd64"
-    echo "231e6c96b8d63c02ef7b9c10abf97797683a140caa6b5dc7b110b2e95b7ae6e6  bahamas" | sha256sum --check --strict
+    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.2.0/bahamas_v0.2.0_linux_amd64"
+    echo "<CHECKSUM>  bahamas" | sha256sum --check --strict
     chmod +x bahamas
     ./bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md
 ```
 
-## 6. Replace a tool
+## 6. Use the process in several repositories
+
+So far the process is in the repository that uses it. For more than one, give it a repository of its own, here
+`https://github.com/example/process`, with the directories `process` and `bindings` as they are. Each repository that uses
+it then has a manifest, which says where the process comes from. Bahamas reads it with your installed `git` (2.29 or
+newer) and your credentials.
+
+`.bahamas.toml`:
+
+```toml
+format = 0
+targets = ["agents-md", "claude-md"]
+
+[source]
+git = "https://github.com/example/process"
+ref = "main"
+process = "process"
+binding = "bindings/github.toml"
+
+[params.github]
+repo = "example/harbour"
+```
+
+`ref` is a branch or a tag. Under `params` is what differs between your repositories; it wins over the binding.
+
+```bash
+bahamas upgrade
+```
+
+```text
+The first version here is harbour 1.0.0 (commit 4f2a9c81d07e).
+AGENTS.md is current.
+HARBOUR-PROCESS.md is current.
+.bahamas.lock is written.
+```
+
+The exit code is 0. The two files are current because step 4 has compiled the same text. The new file `.bahamas.lock` says
+exactly which commit was compiled. In a repository that has none of these files yet, the first `upgrade` writes them and
+asks for the line in `CLAUDE.md`, as `sync` did in step 4.
+
+```bash
+bahamas check
+```
+
+```text
+AGENTS.md is current.
+HARBOUR-PROCESS.md is current.
+.bahamas.lock is current.
+```
+
+The exit code is 0. Commit the manifest, the lock and the compiled files. The directories `process` and `bindings` are not
+needed here any more, but keep them until you have done step 7.
+
+From now on:
+
+- **The process has changed:** run `bahamas upgrade` in each repository and open a pull request with the result. Until then
+  a repository keeps its version. A new major version needs `bahamas upgrade --major`.
+- **You have changed `targets`, `tags` or `params`,** or somebody has edited a compiled file: run `bahamas sync`. It stays
+  at the commit in the lock.
+
+**In CI,** keep the download from step 5 and replace its last line, the `check`, by one of these:
+
+- **CI can read the repository of the process.** Check it out beside the files, with its history, because the lock can
+  name an older commit. If it is private, the checkout also needs a key or a token that can read it.
+
+  ```yaml
+  - uses: actions/checkout@v7
+    with:
+      repository: example/process
+      path: process-source
+      fetch-depth: 0
+      persist-credentials: false
+  - run: ./bahamas check --source process-source
+  ```
+
+- **CI cannot read it,** for example in a public repository with a private process: run `./bahamas check --digests-only`. It
+  finds an edited file, but it believes the lock. So also run the full `bahamas check` regularly in a place that can read
+  both.
+
+[The manifest and the lock](reference/manifest.md) describes both files.
+
+## 7. Replace a tool
 
 Suppose you give up GitHub Issues for a tool of your own that has no adapter yet. [Writing an adapter](writing-an-adapter.md)
-goes on from here with exactly these files. Only the binding changes, not the process. In the
-`check` of your CI, name the new binding too.
+goes on from here, with the directories `process` and `bindings` that you still have. Only the binding changes, not the
+process.
+
+Afterwards,
+
+- **without a manifest,** name the new binding in the `check` of your CI too;
+- **with a manifest,** add the new directory `adapters` and the new binding to the repository of the process. Then name
+  that binding in `.bahamas.toml` and run `bahamas upgrade`. Until then `bahamas check` reports a difference, because the
+  lock still belongs to the old binding.
 
 ## Which targets?
 
@@ -166,8 +256,4 @@ goes on from here with exactly these files. Only the binding changes, not the pr
 
 [`commands.md`](reference/commands.md) has all the details.
 
-## Several repositories
-
-Keep the process and the bindings in a repository of their own and compile into each repository with `--out`. What differs
-between them can be set at the command line, for example `--param github.repo=example/lighthouse`.
 [`examples/process`](https://github.com/tweggen/nassau-studio/tree/main/examples/process) is a larger process that uses every feature.

@@ -36,11 +36,12 @@ repo = "example/project"
 | `params.ADAPTER.NAME` | a parameter of an adapter, by the name the binding gives the adapter; wins over the binding; optional |
 
 - An unknown key is an error.
-- The order in `targets` and `tags` has no meaning.
+- The order in `targets` and `tags` has no meaning. A name can only be there once. Tags are lower-case words.
+- A parameter is a text on one line and not empty, also if it is a number: `"5"`.
 - **The URL cannot contain a password or a token,** because the file is checked in. `git` gets them from its credential
   helper, or from your key with `ssh://`. The short form `git@example.com:team/process.git` is written as
   `ssh://git@example.com/team/process.git`.
-- Paths are written with `/` and cannot contain `..` or start with `-`.
+- Paths are written with `/`, without `./` in front or `/` at the end. They cannot contain `..` or start with `-`.
 - The process, the binding and its adapters have to be in the same repository, or built in. A symbolic link or a
   submodule on the way to one of their files is an error.
 
@@ -50,6 +51,7 @@ Do not edit it. If a merge left conflict marks in it, delete it and run `bahamas
 
 | Key | Meaning |
 |---|---|
+| `format` | `0` |
 | `bahamas` | the version that wrote the lock. Information only: another version alone changes nothing |
 | `targets`, `tags`, `source`, `params` | the values of the manifest |
 | `source.commit` | the commit that was compiled |

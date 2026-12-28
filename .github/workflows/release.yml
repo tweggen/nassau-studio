@@ -109,5 +109,7 @@ jobs:
 
           Two builds on different machines gave the same bytes. `SHA256SUMS` has the checksums, and
           `docs/releasing.md` says how to repeat the build yourself.
+
+          The automatic tests run on Linux and Windows. The macOS binaries are built but not tested.
           NOTES
           gh release create "$TAG" build/* --verify-tag --prerelease --title "$TAG" --notes-file notes.md --generate-notes

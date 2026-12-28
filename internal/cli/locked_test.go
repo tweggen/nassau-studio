@@ -26,6 +26,15 @@ type fixture struct {
 
 func newProject(t *testing.T) *fixture {
 	t.Helper()
+	p := newSource(t, examples)
+	p.manifest(`targets = ["claude-md"]`, "")
+	edit(t, p.path("CLAUDE.md"), to("@"+lighthouse+"\n"))
+	return p
+}
+
+// newSource puts the files of a directory into the source. The repository that uses it is empty.
+func newSource(t *testing.T, files string) *fixture {
+	t.Helper()
 	home := t.TempDir()
 	config := filepath.Join(home, "gitconfig")
 	for name, value := range map[string]string{
@@ -36,7 +45,7 @@ func newProject(t *testing.T) *fixture {
 	}
 	edit(t, config, to("[user]\nname = Test\nemail = test@example.com\n[core]\nautocrlf = false\n"))
 	p := &fixture{t: t, source: filepath.Join(t.TempDir(), "source"), root: t.TempDir()}
-	if err := os.CopyFS(p.source, os.DirFS(examples)); err != nil {
+	if err := os.CopyFS(p.source, os.DirFS(files)); err != nil {
 		t.Fatal(err)
 	}
 	p.git("init", "--quiet", "--initial-branch=main")
@@ -50,8 +59,6 @@ func newProject(t *testing.T) *fixture {
 		"GIT_PROJECT_ROOT=" + filepath.ToSlash(filepath.Dir(p.source)), "GIT_HTTP_EXPORT_ALL=1",
 	}, InheritEnv: []string{"PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"}, Stderr: io.Discard})
 	t.Cleanup(p.server.Close)
-	p.manifest(`targets = ["claude-md"]`, "")
-	edit(t, p.path("CLAUDE.md"), to("@"+lighthouse+"\n"))
 	return p
 }
 
