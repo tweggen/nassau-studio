@@ -137,7 +137,7 @@ Nassau's process and bindings are its first content, kept in a separate, private
 - **Manifest** (`.bahamas.toml` in a repository) and **lockfile** (`.bahamas.lock`): which process
   version, binding, binding parameters, profile, adoption level and compile targets, pinned to exact
   versions and digests, a digest of each output file, and the Bahamas version that produced the
-  output; CI installs that version before `check`. A monorepo declares `[[roots]]`, each with its
+  output. Profile and adoption level come with P2b and P2c. A monorepo declares `[[roots]]`, each with its
   own profile and binding parameters; compiled output per root uses nested instruction files.
 - **Compiled output.** The concrete files the harnesses read:
   - a `<process>.md` that `CLAUDE.md` imports with `@` (a delimited section is the fallback for
@@ -249,13 +249,13 @@ concern (§5(a), `bahamas init`), not the process's.
   - `sync` (compile and write), `check` (for CI) and `adapter check` (§4, Adapter) — P1. What
     `check` verifies grows with the phases:
     - P1: the compiled output equals the compiler's output for inputs given as arguments;
-    - P2a: the inputs come from the lock, and adapter digests are verified too;
+    - P2a: the inputs come from the lock, and the digests of the source and its adapters are verified too;
     - P2b: overlays are additive;
   - `check --digests-only`: the checked-in files match the output digests in the lock. It needs no
     source, has to be asked for explicitly, and is never a silent fallback for the full check — P2a;
-  - `upgrade` (bump the lock and recompile) and `explain <rule>` (where a compiled line came
-    from: source, version, overlay, waiver, dropped arguments) — P2a;
-  - `init` — P2b;
+  - `upgrade` (bump the lock and recompile) — P2a;
+  - `init` and `explain <rule>` (where a compiled line came from: source, version, overlay, waiver,
+    dropped arguments) — P2b;
   - `workspace init` — P4;
   - `new` — P6.
 - **Fleet rollout.** This is planned work, not a possibility kept open: the 300-service organisation
@@ -321,7 +321,7 @@ a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefor
   be in place before the first release to an organisation outside Nassau. Who holds the signing
   key, and with which mechanism (a held key, or keyless signing from the release workflow), is
   still open and is tracked in STU. Keyless signing ties the signer's identity to the release
-  workflow on its code host, so moving to Codeberg (§7) would change that identity; the decision has
+  workflow on its code host, so moving to another host (§7) would change that identity; the decision has
   to take that into account.
 - The repository is public, so anyone can build Bahamas before signing exists. Until it does,
   releases are marked as pre-releases for evaluation, and `go install` from source is not a
@@ -353,27 +353,28 @@ a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefor
 
 Each phase is shippable and is piloted on **cyber + QBX** — two repositories, both already on
 Crew, and the smallest real multi-repo case — plus **`nassau-studio` itself on the bare binding at
-L1**, from P2a, when levels and the lock exist. That repository is public, so its checked-in
+L1**, from P2a, when the lock exists. That repository is public, so its checked-in
 process is the bare compile, for outside contributors and their agents (§9).
 
 | Phase | Delivers | Gate (done when) |
 |---|---|---|
 | **P0** Bootstrap | this repository on a code host, a tracker project, a knowledge scope; owner answers to §10 | Q1, Q2, Q4–Q8 answered; Q3 provisionally — **met 2026-12-27**: `tweggen/nassau-studio` and `tweggen/nassau-process` on GitHub, YouTrack project STU and its own thinktank, every question answered (§10) |
 | **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `bahamas sync`, `bahamas check` and `bahamas adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2a; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
-| **P2a** Manifest and levels | `.bahamas.toml`, `.bahamas.lock`, binding parameters, adoption levels, profiles, `bahamas check` against the lock and `bahamas check --digests-only`, `upgrade`, `explain`; adapter packages, versioned and pinned by digest in the lock; emission of hooks, skills and MCP configuration for L2 and L3; signer verification once the mechanism is decided (§6.4), digest pinning alone until then | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber at L2 and L3 with its wiring emitted by `sync` and verified by `check` (the cyber side is a CYB ticket; the P2a plan says whether Bahamas or thinktank's own installer owns the hooks there) |
-| **P2b** Init and overlays | `bahamas init` with the instruction-file split (case a), overlays with the additive check, waivers | QBX adopted at L1 by `bahamas init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
+| **P2a** Manifest and lock | `.bahamas.toml`, `.bahamas.lock`, binding parameters per repository, `bahamas check` against the lock and `bahamas check --digests-only`, `upgrade` ([P2a plan](03-P2A-MANIFEST.md)) | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber's pins moved into its lock (a CYB ticket); one change to the process has reached all three through `upgrade` |
+| **P2b** Init and overlays | `bahamas init` with the instruction-file split (case a), overlays with the additive check, waivers, profiles, `explain` | a repository adopted at L1 by `bahamas init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
+| **P2c** Wiring | hooks, skills and MCP configuration for L2 and L3, from adapter packages that are versioned and pinned by digest in the lock; signer verification once the mechanism is decided (§6.4), digest pinning alone until then. It depends on P2a, not on P2b, and gets its own plan | one repository that uses Crew and thinktank is at L2 and L3, with its wiring emitted by `sync` and verified by `check`. cyber cannot be that repository, because its hooks are the source of what thinktank publishes ([P2a plan](03-P2A-MANIFEST.md), §9) |
 | **P3** After-merge automation | merge and deploy handlers (§6.2) through the binding | in cyber, a merge moves the ticket to Done and reports the changed paths, with no agent involved; the live revision is recorded on deploy |
 | **P4** Workspaces | workspace manifest, worktree sets, linked PRs (case b) | one ticket touching cyber and QBX runs end to end as one worktree set |
 | **P5** Dispatcher and inbox | headless sessions, leases, board, decision inbox (§6.3) | the owner runs a ticket from claim to merge without opening a session window, answering only inbox items |
 | **P6** Fleet | `bahamas new` (case c), upgrade bot, catalog, canary rollout | a minor process bump reaches both pilot repositories as bot PRs, the canary repository first; one repository has been created by `bahamas new`; the catalog shows version and level |
 
-P1, P2a and P2b bring most of the value. P3 removes the most toil. P5 is the largest and the
+P1 and P2 bring most of the value. P3 removes the most toil. P5 is the largest and the
 most uncertain, and it should be designed only after P3 shows which steps are left for agents
 and humans. Because of Q7, P6 is planned work.
 
 P1 is larger than first costed, because of Q4's third target and Q5's adapter contract and
-external documentation. Re-estimate it when it is filed. The same goes for P2a, which now also
-carries the wiring for L2 and L3 and three gates.
+external documentation. P2a was cut down for the same reason when it was planned (2026-12-28), and
+the wiring became P2c.
 
 **Stop gates.** P3 starts only after ten tickets each in cyber and QBX have gone
 claim-to-merge on compiled output and at least one minor process bump has shipped through
@@ -390,12 +391,12 @@ tickets on the bare binding with no house tooling, was not chosen.
 
 **A third binding: the code host.** The two P1 bindings differ in tracker, knowledge and hooks,
 but both use GitHub as code host and CI, so P1 never tests whether those capabilities are really
-abstract. Nassau's house binding is GitHub for repositories and CI, a YouTrack tracker and a
-thinktank knowledge store, and its code hosting is meant to move to Codeberg eventually (owner,
-2026-12-27). Proposed, not yet decided: make that move the third binding, the house binding with
-Codeberg (Forgejo, and Woodpecker or Forgejo Actions for CI) in place of GitHub, and treat it as
-§2's acceptance test. If the move takes more than an edit to the binding, the design is wrong
-somewhere. It fits P2a, where bindings become parameters.
+abstract. The owner means to leave GitHub eventually (2026-12-27). Codeberg was the proposed
+destination, but its terms of use exclude projects written mostly by AI tools and most private
+repositories (read 2026-12-28). Proposed, not yet decided: the third binding is the house binding
+with Forgejo, the software Codeberg runs, on a server of Nassau's own, once that move is planned. It
+is then §2's acceptance test: if the move takes more than an edit to the binding, the design is
+wrong somewhere. It belongs to no phase.
 
 ## 8. Evolving the process
 
@@ -424,22 +425,21 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
   outside reports, because outside adopters cannot file in a private YouTrack. Nassau's own work
   queue is YouTrack project **STU**, with its own thinktank (Q2); an accepted issue gets an STU
   ticket that links to it. Nassau's sessions add the house binding through local, uncommitted
-  configuration, which has to say that it replaces the checked-in tracker and knowledge
-  instructions; P2a settles how.
+  configuration, which says that it replaces the checked-in process ([P2a plan](03-P2A-MANIFEST.md), §8).
 
   The bare compile publishes that version of Nassau's process text, which the owner accepted on
   2026-12-27. The source stays private, so CI here cannot recompile it, least of all for a pull
   request from a fork. Public CI therefore runs `bahamas check --digests-only`, which catches a hand
   edit without the source. CI in `nassau-process`, which has the source, recompiles the same files
-  on a schedule and after each push to `main` here, and catches an edit that changed both a file and
+  every night, and catches an edit that changed both a file and
   its digest. That is detection after the merge, not prevention. It is acceptable here because the
   bare compile carries no hooks and the owner merges every PR.
 - **`tweggen/nassau-process`** (GitHub, **private**): Nassau's content. It holds the process
   source, profiles, overlays, the Nassau bindings and, until the contract is stable, the Crew and
   thinktank adapters. The first binding is Crew+thinktank, the house binding: GitHub for
   repositories and CI, YouTrack, thinktank. The second is the bare binding: GitHub Issues for the
-  tracker, a checked-in `docs/DECISIONS.md` for knowledge, no hooks. The third would be the Codeberg
-  variant (§7), once decided. Its compiled output is what cyber, QBX, `nassau-studio` and later
+  tracker, a checked-in `docs/DECISIONS.md` for knowledge, no hooks. A third is proposed for another
+  code host (§7). Its compiled output is what cyber, QBX, `nassau-studio` and later
   repositories check in.
 - **cyber/thinktank**: unchanged in role. Documents how thinktank fulfils the knowledge capability
   (the thinktank adapter, vendor-shipped once the contract is stable, plus a section in
@@ -483,7 +483,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   (§2, §4 Adapter, §7).
 - **Q6 Second binding.** *Which second binding does P1 compile under?* **The bare binding**, as
   proposed. It is the path a new organisation arrives on, and `nassau-studio` checks in its compile
-  (§9). The Codeberg variant of the house binding is proposed as a third, to test the code host
+  (§9). A variant of the house binding is proposed as a third, to test the code host
   (§7).
 - **Q7 Scale.** *Is the 300-service organisation a real prospect or a design horizon?* **A real
   prospect.** P6, the catalog, the upgrade bot, canary rollout and harness diversity are planned
@@ -517,7 +517,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   Mitigated by compiling Nassau's process under two bindings from P1: the Crew+thinktank
   binding, and the **bare binding** (§9). The bare binding is also what most of a
   300-repository fleet starts on (L0/L1), so it is not a test fixture. Both share GitHub as code
-  host and CI. The proposed Codeberg binding (§7) covers that gap.
+  host and CI. The proposed third binding (§7) covers that gap.
 - **Bahamas's own distribution.** A Go binary that other organisations install is itself a supply
   chain, and the adopter cannot inspect it as easily as a script. Mitigated by signed releases
   and checksums (§6.4, Q8). The vanity import path adds the domain that answers for it to the same
@@ -556,3 +556,5 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   decided as proposed.
 - 2026-12-27: small changes from the P1 plan (STU-4) applied to §4 and reviewed together with that
   plan, whose §12 lists them.
+- 2026-12-28: changes from the P2a plan (STU-31), reviewed together with it: P2a is manifest and lock, the wiring is
+  P2c, profiles and `explain` are in P2b (§4, §6.1, §7, §9), and Codeberg is no longer the proposed code host (§7).

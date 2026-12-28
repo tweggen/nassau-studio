@@ -1,7 +1,7 @@
 # P1: the compiler
 
-**Status:** approved by the owner on 2026-12-27, after Fable review GREEN. Being built in the steps of
-§11.
+**Status:** complete on 2026-12-28. Approved by the owner on 2026-12-27, after Fable review GREEN, and built in the
+steps of §11. What comes next is in the [P2a plan](03-P2A-MANIFEST.md).
 **Ticket:** STU-4. **Written against:** `e921f12` of this repository.
 **Implements:** phase P1 of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design"
 below. A bare § means a section of this plan.
@@ -542,8 +542,8 @@ sentence; an import in a code span or a comment is not followed; `AGENTS.md` is 
 
 Settled in step 5: the tag ruleset is on, and GitHub reported the owner's tag `v0.1.0` as a bypass of it.
 
-The handling of secrets for Dependabot is GitHub's documented behaviour as remembered, not looked up; step
-9 confirms it.
+Settled in step 9: a hand edit in a test PR turned cyber's CI red. GitHub's documentation, read on 2026-12-28, says that a
+pull request from Dependabot gets no Actions secrets, so it fails the check, as intended. No such PR has been seen yet.
 
 ## 16. Review log
 
@@ -561,3 +561,4 @@ The handling of secrets for Dependabot is GitHub's documented behaviour as remem
   `check` and the targets were read, not prototyped. The details it left to the building steps are
   listed in §11.
 - 2026-12-27: approved by the owner (PR #4), with yes to the three questions of §13.
+- 2026-12-28: complete. Every gate of §11 is met; the last one closed in cyber.
