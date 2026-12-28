@@ -20,6 +20,8 @@ The workflow [`release.yml`](../.github/workflows/release.yml) then
 - **Never publish a version again with other content.** If something is wrong, fix it and release the next version.
   GitHub enforces this only if *Immutable releases* is on in the settings of the repository.
 - If publishing failed for a reason outside the code, start the failed job again.
+- **The tests do not run on macOS at the moment** (STU-40), neither in CI nor in this workflow. Run
+  `CGO_ENABLED=0 go test ./...` on a Mac before a release, or say in its notes that macOS is untested.
 
 Releases are pre-releases until they are signed. The version is in the binary through the tag; there is no number in
 the source to change.
