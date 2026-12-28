@@ -25,9 +25,9 @@ const (
 )
 
 func (r *Repo) list(commit string) (*Tree, error) {
-	out, err := r.command.run("ls-tree", "-r", "-t", "-z", "--full-tree", "--end-of-options", commit)
+	out, err := r.command.run("ls-tree", "-r", "-t", "-z", "--full-tree", commit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the files of the commit cannot be read; if this is a checkout, %s: %w", needsCompleteClone, err)
 	}
 	t := &Tree{r.command, map[string]entry{}}
 	for line := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
@@ -73,7 +73,7 @@ func (t *Tree) ReadFile(name string) ([]byte, error) {
 	default:
 		data, err := t.command.run("cat-file", "blob", e.id)
 		if err != nil {
-			return fail(err)
+			return fail(fmt.Errorf("the file cannot be read; if this is a checkout, %s: %w", needsCompleteClone, err))
 		}
 		return data, nil
 	}

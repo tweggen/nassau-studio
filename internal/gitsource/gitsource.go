@@ -1,5 +1,6 @@
 // Package gitsource reads files from one commit of a Git repository. It runs the installed git and
-// never checks anything out: every machine sees the bytes of the commit, whatever its settings are.
+// never checks anything out, so settings for files on disk change nothing. It trusts the objects of the
+// repository; whoever does not has to compare what is read with digests.
 //
 // What it is given may come from someone else's pull request, and so may the configuration of a
 // repository. Nothing in either can make git run a command or use another protocol.
@@ -53,7 +54,8 @@ func CheckRef(ref string) error {
 	if strings.HasPrefix(ref, "-") {
 		return errors.New("starts with -")
 	}
-	for _, full := range fullNames(ref) {
+	tag, branch := fullNames(ref)
+	for _, full := range []string{tag, branch} {
 		if _, err := (command{}).run("check-ref-format", full); errors.Is(err, errNoGit) {
 			return err
 		} else if err != nil {
@@ -64,7 +66,7 @@ func CheckRef(ref string) error {
 }
 
 // fullNames returns what ref can stand for. A tag comes before a branch.
-func fullNames(ref string) []string { return []string{"refs/tags/" + ref, "refs/heads/" + ref} }
+func fullNames(ref string) (tag, branch string) { return "refs/tags/" + ref, "refs/heads/" + ref }
 
 // CheckCommit reports why id is not a complete object id.
 func CheckCommit(id string) error {
@@ -102,24 +104,42 @@ func Checkout(dir string) (*Repo, error) {
 }
 
 // Cached returns the copy of the repository at url that is kept in the directory cache. It is
-// created if there is none; nothing is fetched yet.
+// created if there is none; nothing is fetched yet. Several runs can use a cache at the same time.
 func Cached(cache, url string) (*Repo, error) {
 	if err := CheckURL(url); err != nil {
 		return nil, fmt.Errorf("the URL %w", err)
 	}
-	dir, err := filepath.Abs(filepath.Join(cache, fmt.Sprintf("%.16x", sha256.Sum256([]byte(url)))))
+	cache, err := filepath.Abs(cache)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	dir := filepath.Join(cache, fmt.Sprintf("%.16x", sha256.Sum256([]byte(url))))
+	r := &Repo{command: command{global: []string{"--git-dir=" + dir}}, url: url}
+	if r.exists() {
+		return r, nil
+	}
+	if err := os.MkdirAll(cache, 0o700); err != nil {
 		return nil, err
 	}
-	r := &Repo{command: command{global: []string{"--git-dir=" + dir}}, url: url}
-	// It does no harm to a repository that exists, and it repairs one that is incomplete.
-	if _, err := r.command.run("init", "--quiet", "--bare", "--template=", "--object-format=sha1"); err != nil {
+	// Another run never sees an incomplete repository, because it gets its name last.
+	made, err := os.MkdirTemp(cache, "new-")
+	if err != nil {
 		return nil, err
+	}
+	defer os.RemoveAll(made)
+	in := command{global: []string{"--git-dir=" + made}}
+	if _, err := in.run("init", "--quiet", "--bare", "--template=", "--object-format=sha1"); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(made, dir); err != nil && !r.exists() { // another run may have been faster
+		return nil, fmt.Errorf("cannot create the cache: %w; if %s exists, delete it", err, filepath.ToSlash(dir))
 	}
 	return r, nil
+}
+
+func (r *Repo) exists() bool {
+	_, err := r.command.run("rev-parse", "--git-dir")
+	return err == nil
 }
 
 // Latest fetches the newest commit of a tag or branch and returns its id.
@@ -127,28 +147,21 @@ func (r *Repo) Latest(ref string) (string, error) {
 	if err := CheckRef(ref); err != nil {
 		return "", fmt.Errorf("the ref %q %w", ref, err)
 	}
-	names := fullNames(ref)
-	out, err := r.command.online("ls-remote", "--", r.url, names[0], names[1])
+	tag, branch := fullNames(ref)
+	peeled := tag + "^{}" // the commit of an annotated tag
+	out, err := r.command.online("ls-remote", "--", r.url, peeled, tag, branch)
 	if err != nil {
 		return "", err
 	}
-	there := map[string]bool{}
+	ids := map[string]string{}
 	for line := range strings.Lines(string(out)) {
-		_, name, _ := strings.Cut(strings.TrimSpace(line), "\t")
-		there[name] = true // ls-remote also returns names that only end like the ones asked for
+		id, name, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		ids[name] = id // ls-remote also returns names that only end like the ones asked for
 	}
-	for _, name := range names {
-		if !there[name] {
-			continue
+	for _, name := range []string{peeled, tag, branch} {
+		if id, ok := ids[name]; ok {
+			return id, r.need(id)
 		}
-		if err := r.fetch("+" + name + ":refs/bahamas/latest"); err != nil {
-			return "", err
-		}
-		id, err := r.command.run("rev-parse", "--verify", "refs/bahamas/latest^{commit}")
-		if err != nil {
-			return "", fmt.Errorf("%s is not a commit: %w", name, err)
-		}
-		return strings.TrimSpace(string(id)), nil
 	}
 	return "", fmt.Errorf("the source repository has no tag and no branch %q", ref)
 }
@@ -159,26 +172,40 @@ func (r *Repo) Tree(commit string) (*Tree, error) {
 	if err := CheckCommit(commit); err != nil {
 		return nil, fmt.Errorf("the commit %w", err)
 	}
-	found, err := r.has(commit)
-	if err == nil && !found && r.url != "" {
-		// A ref keeps it from being removed as unused.
-		err = r.fetch(commit + ":refs/bahamas/commits/" + commit)
-		if err != nil {
-			// Some servers only let one ask for what a branch or a tag points to.
-			err = r.fetch("--prune", "+refs/heads/*:refs/bahamas/all/heads/*", "+refs/tags/*:refs/bahamas/all/tags/*")
-		}
-		if err == nil {
-			found, err = r.has(commit)
-		}
-	}
-	if err != nil {
+	if err := r.need(commit); err != nil {
 		return nil, err
-	}
-	if !found {
-		return nil, fmt.Errorf("the source repository does not have the commit %s", commit)
 	}
 	return r.list(commit)
 }
+
+// need makes sure that the repository has the commit.
+func (r *Repo) need(commit string) error {
+	found, err := r.has(commit)
+	if err != nil || found {
+		return err
+	}
+	if r.url == "" {
+		return fmt.Errorf("the checkout does not have the commit %s; %s", commit, needsCompleteClone)
+	}
+	for _, refspecs := range [][]string{
+		{commit + ":refs/bahamas/commits/" + commit}, // the ref keeps it from being removed as unused
+		// Some servers only let one ask for what a branch or a tag points to.
+		{"--prune", "+refs/heads/*:refs/bahamas/all/heads/*", "+refs/tags/*:refs/bahamas/all/tags/*"},
+	} {
+		fetchErr := r.fetch(refspecs...)
+		// A run at the same time may have made this one fail and have fetched the commit itself.
+		if found, err = r.has(commit); err != nil || found {
+			return err
+		}
+		err = fetchErr
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("the source repository does not have the commit %s", commit)
+}
+
+const needsCompleteClone = "it has to be a complete clone, neither shallow nor partial"
 
 // has reports whether the repository has the commit. Another object with this id is an error.
 func (r *Repo) has(commit string) (bool, error) {

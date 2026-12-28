@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -209,7 +210,7 @@ func TestLatest(t *testing.T) {
 	}
 	r.git("tag", "file", r.git("rev-parse", "HEAD:a.md"))
 	_, err := c.Latest("file")
-	wantError(t, err, "is not a commit")
+	wantError(t, err, "is a blob and not a commit")
 }
 
 func TestTreeFetchesOnlyWhatIsMissing(t *testing.T) {
@@ -255,7 +256,7 @@ func TestCheckoutIsNotFetched(t *testing.T) {
 	refs := clone.git("for-each-ref")
 	later := r.commit("a.md", "2")
 	_, err := checkout(t, clone).Tree(later)
-	wantError(t, err, "does not have the commit")
+	wantError(t, err, "the checkout does not have the commit")
 	if got := clone.git("for-each-ref"); got != refs {
 		t.Errorf("the refs of the clone were\n%s\nand are\n%s", refs, got)
 	}
@@ -300,35 +301,97 @@ func TestReplacedCommit(t *testing.T) {
 }
 
 // In a partial clone, git fetches a missing file when it is read, with a program that the
-// configuration names.
+// configuration names. Each of the two limits has to be enough alone: an older git knows only one.
 func TestNoCommandOfTheCloneRuns(t *testing.T) {
 	r := newRepo(t)
 	r.git("config", "uploadpack.allowFilter", "true")
 	id := r.commit("a.md", "text")
-	clone := r.clone("--filter=blob:none", "--no-checkout")
+	blob := r.git("rev-parse", "HEAD:a.md")
 	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
-	for key, value := range map[string]string{
-		"remote.origin.uploadpack": "echo >'" + ran + "'; git-upload-pack",
-		"core.fsmonitor":           "echo >'" + ran + "'",
-		"core.pager":               "echo >'" + ran + "'; cat",
-		"diff.external":            "echo >'" + ran + "'",
-		"alias.cat-file":           "!echo >'" + ran + "'",
+	touch := "echo >'" + ran + "'"
+	for name, config := range map[string][]string{
+		"file": {"remote.origin.uploadpack", touch + "; git-upload-pack"},
+		"ssh":  {"remote.origin.url", "ssh://example.invalid/a", "core.sshCommand", touch + "; false", "ssh.variant", "ssh"},
 	} {
-		clone.git("config", key, value)
+		clone := r.clone("--filter=blob:none", "--no-checkout")
+		config = append(config, "core.fsmonitor", touch, "core.pager", touch+"; cat", "diff.external", touch, "alias.cat-file", "!"+touch)
+		for i := 0; i < len(config); i += 2 {
+			clone.git("config", config[i], config[i+1])
+		}
+		for _, noLazyFetch = range []string{"0", "1"} {
+			tree, err := checkout(t, clone).Tree(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = tree.ReadFile("a.md")
+			wantError(t, err, "has to be a complete clone")
+			if _, err := os.Stat(ran); err == nil {
+				t.Errorf("%s, GIT_NO_LAZY_FETCH=%s: a command from the configuration of the clone ran", name, noLazyFetch)
+				os.Remove(ran)
+			}
+		}
+		_ = exec.Command("git", "-C", clone.dir, "cat-file", "blob", blob).Run()
+		if err := os.Remove(ran); err != nil {
+			t.Errorf("%s: the command does not run without the limits either, so this test shows nothing", name)
+		}
 	}
-	tree, err := checkout(t, clone).Tree(id)
+}
+
+// Runs at the same time share a cache.
+func TestParallelRuns(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	want := map[string]string{}
+	for _, ref := range []string{"one", "two", "three"} {
+		want[ref] = r.commit("a.md", ref)
+		r.git("branch", ref)
+	}
+	for range 3 {
+		cache := t.TempDir()
+		var wg sync.WaitGroup
+		for range 3 {
+			for ref, id := range want {
+				wg.Go(func() {
+					c, err := Cached(cache, r.url())
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if got, err := c.Latest(ref); err != nil || got != id {
+						t.Errorf("%s is %s, want %s; error %v", ref, got, id, err)
+						return
+					}
+					tree, err := c.Tree(id)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if data, err := tree.ReadFile("a.md"); err != nil || string(data) != ref {
+						t.Errorf("%s: got %q, %v", ref, data, err)
+					}
+				})
+			}
+		}
+		wg.Wait()
+		if entries, err := os.ReadDir(cache); err != nil || len(entries) != 1 {
+			t.Errorf("the cache contains %v, %v", entries, err)
+		}
+	}
+}
+
+// Another run holds the lock of a ref: the commit arrives, but the fetch fails.
+func TestLockedRef(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	id := r.commit("a.md", "text")
+	c := cached(t, r)
+	dir, err := c.command.run("rev-parse", "--absolute-git-dir")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fs.ReadFile(tree, "a.md"); err == nil {
-		t.Error("a file was read that the clone does not have")
-	}
-	if _, err := os.Stat(ran); err == nil {
-		t.Error("a command from the configuration of the clone ran")
-	}
-	clone.git("cat-file", "blob", r.git("rev-parse", "HEAD:a.md"))
-	if _, err := os.Stat(ran); err != nil {
-		t.Error("the command does not run without the limits either, so this test shows nothing")
+	write(t, filepath.Join(strings.TrimSpace(string(dir)), "refs/bahamas/commits", id+".lock"), "")
+	if got := readFile(t, c, id, "a.md"); got != "text" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -366,6 +429,15 @@ func TestReadFile(t *testing.T) {
 	} {
 		_, err := tree.ReadFile(name)
 		wantError(t, err, want)
+	}
+
+	// The paths are those of the repository, also if the directory is not its top.
+	below, err := Checkout(filepath.Join(r.dir, "dir"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, below, id, "dir/a.md"); got != "text" {
+		t.Errorf("got %q", got)
 	}
 
 	// The same limits hold for the adapters of a binding.
@@ -544,8 +616,20 @@ func TestErrors(t *testing.T) {
 	if got := withoutCredentials("fatal: https://user:token@example.com/a@b: no"); got != "fatal: https://***@example.com/a@b: no" {
 		t.Errorf("got %q", got)
 	}
+	const url = "https://user:token@example.com/"
+	allowFiles(t)
+	c := cached(t, newRepo(t))
+	_, err := c.command.run("ls-tree", url)
+	wantError(t, err, "https://***@example.com/")
+
+	// A URL that git could take for an option. CheckURL refuses it, and git must not see one either.
+	c.url = "--upload-pack=x"
+	_, err = c.Latest("main")
+	wantError(t, err, "'--upload-pack=x'")
+	wantError(t, c.fetch("main"), "'--upload-pack=x'")
+
 	t.Setenv("PATH", t.TempDir())
-	_, err := Checkout(".")
+	_, err = Checkout(".")
 	wantError(t, err, errNoGit.Error())
 	wantError(t, CheckRef("main"), errNoGit.Error())
 }

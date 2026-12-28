@@ -153,19 +153,20 @@ Therefore:
   a command from the URL.
 - `commit` has to be a complete object id in lower-case hexadecimal digits, and nothing else that Git would resolve.
   For `ref`, both `refs/tags/<ref>` and `refs/heads/<ref>` have to pass `git check-ref-format`.
-- A URL, ref or path that starts with `-` is an error, and arguments are separated by `--` or `--end-of-options`.
+- A URL, ref or path that starts with `-` is an error, and a URL stands after `--`.
 - No command from `DIR`'s configuration runs. Reading alone does not ensure that: in a partial clone, `git cat-file`
   fetches a missing file, with the program that the configuration names. So a command that only reads may use no
   protocol at all, and a file that the clone lacks is an error.
-- Replacement objects (`git replace`) are ignored, or a clone could show other files under the id of a commit.
-- Of the variables that start with `GIT_`, only those that say how a user reaches a server are passed on, such as
-  `GIT_SSH_COMMAND`. `GIT_DIR` and the like are not.
+- Replacement objects (`git replace`) are ignored. That does not make a clone trustworthy: its files can be forged so
+  that other text stands under the id of a commit. The digests in the lock find that.
+- Of the variables that start with `GIT_`, only those are passed on that say how a user reaches a server or where the
+  user's configuration is, such as `GIT_SSH_COMMAND` and `GIT_CONFIG_GLOBAL`. `GIT_DIR` and the like are not.
 - A path that leaves the source repository, a symbolic link and a submodule are errors.
 - `git` runs without asking for a password when there is no terminal.
 - As in P1, nothing from the source is executed. It is text, and it ends up in files that a person reviews.
 
-What remains: such a branch can make a developer's `git` contact a server of its author's choice. Opening the branch
-in an editor or running its build is the larger risk, so this is accepted.
+What remains: such a branch can make a developer's `git` contact a server of its author's choice, which can also keep
+it waiting. Opening the branch in an editor or running its build is the larger risk, so this is accepted.
 
 ## 6. Commands
 
@@ -419,4 +420,4 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - 2026-12-28: after the GREEN round, from the owner's answer to question 1: backer takes the place of QBX as the pilot
   (§7, §8, §10, §12). Not reviewed again.
 - 2026-12-28: step 1 (STU-32) corrected §5: a partial clone does run a command from its configuration, unless every
-  protocol is forbidden.
+  protocol is forbidden, and only the digests show that a clone is genuine.

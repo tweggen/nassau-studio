@@ -52,9 +52,12 @@ var credentials = regexp.MustCompile(`://[^/@\s]*@`)
 // withoutCredentials removes what a user's own configuration may have put into a URL.
 func withoutCredentials(s string) string { return credentials.ReplaceAllString(s, "://***@") }
 
+// noLazyFetch forbids what run forbids too, but only newer versions of git know it. Only tests change it.
+var noLazyFetch = "1"
+
 // passedOn are the variables of git that say how a user reaches a server. All others that start
 // with GIT_ are left out: many, such as GIT_DIR in a hook, would make git use another repository.
-var passedOn = regexp.MustCompile(`^GIT_(SSH|SSH_COMMAND|SSH_VARIANT|ASKPASS|SSL_\w+|PROXY_\w+|HTTP_\w+|EXEC_PATH|` +
+var passedOn = regexp.MustCompile(`^GIT_(SSH|SSH_COMMAND|SSH_VARIANT|ASKPASS|SSL_\w+|PROXY_\w+|HTTP_\w+|EXEC_PATH|TERMINAL_PROMPT|` +
 	`CONFIG_(GLOBAL|SYSTEM|NOSYSTEM|COUNT|KEY_\d+|VALUE_\d+))$`)
 
 func environment(from, protocols []string, terminal bool) []string {
@@ -68,22 +71,11 @@ func environment(from, protocols []string, terminal bool) []string {
 	env = append(env,
 		"LC_ALL=C",
 		"GIT_ALLOW_PROTOCOL="+strings.Join(protocols, ":"), // also counts for a redirect; empty allows none
-		"GIT_NO_LAZY_FETCH=1",
+		"GIT_NO_LAZY_FETCH="+noLazyFetch,
 		"GIT_NO_REPLACE_OBJECTS=1", // or a clone could show other files under the id of a commit
 	)
 	if !terminal {
 		env = append(env, "GIT_TERMINAL_PROMPT=0")
 	}
 	return env
-}
-
-// isTerminal reports whether someone can answer a question. It takes other character devices for a
-// terminal, except the null device; git then finds out itself that it cannot ask.
-func isTerminal(f *os.File) bool {
-	info, err := f.Stat()
-	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(info, null)
 }
