@@ -1,0 +1,546 @@
+package gitsource
+
+import (
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"go.nassau-records.de/bahamas/internal/binding"
+	"go.nassau-records.de/bahamas/internal/compile"
+	"go.nassau-records.de/bahamas/internal/source"
+	"go.nassau-records.de/bahamas/internal/vocab"
+)
+
+// repo is a repository that a test writes to with the user's git.
+type repo struct {
+	t   *testing.T
+	dir string
+}
+
+// newRepo returns an empty repository, and keeps the configuration of the machine out of the test.
+func newRepo(t *testing.T) repo {
+	t.Helper()
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	write(t, config, "[user]\nname = Test\nemail = test@example.com\n[core]\nautocrlf = false\n[protocol \"file\"]\nallow = always\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	r := repo{t, t.TempDir()}
+	r.git("init", "--quiet", "--initial-branch=main")
+	return r
+}
+
+func (r repo) git(args ...string) string {
+	r.t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", r.dir}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		r.t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// commit writes a file, commits everything and returns the id of the commit.
+func (r repo) commit(name, text string) string {
+	r.t.Helper()
+	write(r.t, filepath.Join(r.dir, name), text)
+	r.git("add", "--all")
+	r.git("commit", "--quiet", "--allow-empty", "--message=test")
+	return r.git("rev-parse", "HEAD")
+}
+
+func (r repo) url() string {
+	return "file:///" + strings.TrimPrefix(filepath.ToSlash(r.dir), "/")
+}
+
+func (r repo) clone(options ...string) repo {
+	r.t.Helper()
+	to := repo{r.t, filepath.Join(r.t.TempDir(), "clone")}
+	r.git(append(append([]string{"clone", "--quiet"}, options...), r.url(), to.dir)...)
+	return to
+}
+
+func write(t *testing.T, name, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// allowFiles lets a test fetch from a repository on this machine.
+func allowFiles(t *testing.T) {
+	before := schemes
+	schemes = []string{"file"}
+	t.Cleanup(func() { schemes = before })
+}
+
+func cached(t *testing.T, r repo) *Repo {
+	t.Helper()
+	c, err := Cached(t.TempDir(), r.url())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func checkout(t *testing.T, r repo) *Repo {
+	t.Helper()
+	c, err := Checkout(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func latest(t *testing.T, r *Repo, ref string) string {
+	t.Helper()
+	id, err := r.Latest(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func readFile(t *testing.T, r *Repo, commit, name string) string {
+	t.Helper()
+	tree, err := r.Tree(commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile(tree, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func wantError(t *testing.T, err error, part string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), part) {
+		t.Errorf("got error %v, want one with %q", err, part)
+	}
+}
+
+func TestCompileFromCommit(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	if err := os.CopyFS(r.dir, os.DirFS("../../examples")); err != nil {
+		t.Fatal(err)
+	}
+	id := r.commit("README.md", "")
+	write(t, filepath.Join(r.dir, "process/process.md"), "not committed\n")
+
+	v := vocab.Builtin()
+	text := func(process, all fs.FS) string {
+		p, err := source.Load(process, "process", v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := binding.LoadFS(all, "bindings/files.toml", map[string]string{"github.repo": "a/b"}, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := compile.Compile(p, b.For("claude-md"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Text
+	}
+	examples := os.DirFS("../../examples")
+	want := text(os.DirFS("../../examples/process"), examples)
+	for name, from := range map[string]*Repo{"cache": cached(t, r), "checkout": checkout(t, r)} {
+		tree, err := from.Tree(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		process, err := fs.Sub(tree, "process")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text(process, tree) != want {
+			t.Errorf("%s: the commit does not compile to the same text as the files", name)
+		}
+	}
+}
+
+func TestLatest(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	first := r.commit("a.md", "1")
+	c := cached(t, r)
+	if got := latest(t, c, "main"); got != first {
+		t.Errorf("main is %s, want %s", got, first)
+	}
+
+	// The history is rewritten, and a branch takes the place of a directory of branches.
+	r.git("branch", "x/y")
+	latest(t, c, "x/y")
+	r.git("branch", "--delete", "x/y")
+	r.git("branch", "x")
+	r.git("commit", "--quiet", "--amend", "--message=again")
+	second := r.git("rev-parse", "HEAD")
+	if got := latest(t, c, "main"); got != second || got == first {
+		t.Errorf("main is %s, want %s", got, second)
+	}
+	if got := latest(t, c, "x"); got != first {
+		t.Errorf("x is %s, want %s", got, first)
+	}
+
+	// A tag comes before a branch, and an annotated one stands for its commit.
+	r.git("tag", "--annotate", "--message=tag", "x", "main")
+	if got := latest(t, c, "x"); got != second {
+		t.Errorf("the tag x is %s, want %s", got, second)
+	}
+
+	// ls-remote also finds names that only end like the one asked for.
+	r.git("update-ref", "refs/other/refs/heads/z", "HEAD")
+	for _, ref := range []string{"z", "HEAD", "refs/heads/main"} {
+		_, err := c.Latest(ref)
+		wantError(t, err, "has no tag and no branch")
+	}
+	r.git("tag", "file", r.git("rev-parse", "HEAD:a.md"))
+	_, err := c.Latest("file")
+	wantError(t, err, "is not a commit")
+}
+
+func TestTreeFetchesOnlyWhatIsMissing(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	old := r.commit("a.md", "old")
+	r.commit("a.md", "new")
+	c := cached(t, r)
+	if got := readFile(t, c, old, "a.md"); got != "old" {
+		t.Errorf("got %q", got)
+	}
+	_, err := c.Tree(strings.Repeat("1", 40))
+	wantError(t, err, "does not have the commit")
+
+	if err := os.Rename(r.dir, r.dir+"-gone"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, c, old, "a.md"); got != "old" {
+		t.Errorf("without the server: got %q", got)
+	}
+}
+
+// Protocol version 0 has no way to ask for a commit that no branch and no tag points to.
+func TestOldServer(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	old := r.commit("a.md", "old")
+	r.commit("a.md", "new")
+	r.git("config", "--global", "protocol.version", "0")
+	c := cached(t, r)
+	if err := c.fetch(old + ":refs/bahamas/test"); err == nil {
+		t.Fatal("this server is not an old one")
+	}
+	if got := readFile(t, c, old, "a.md"); got != "old" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestCheckoutIsNotFetched(t *testing.T) {
+	r := newRepo(t)
+	r.commit("a.md", "1")
+	clone := r.clone()
+	refs := clone.git("for-each-ref")
+	later := r.commit("a.md", "2")
+	_, err := checkout(t, clone).Tree(later)
+	wantError(t, err, "does not have the commit")
+	if got := clone.git("for-each-ref"); got != refs {
+		t.Errorf("the refs of the clone were\n%s\nand are\n%s", refs, got)
+	}
+
+	_, err = Checkout(t.TempDir())
+	wantError(t, err, "is not a Git repository")
+}
+
+// Settings that change the files of a checkout change nothing here.
+func TestSameBytes(t *testing.T) {
+	r := newRepo(t)
+	write(t, filepath.Join(r.dir, ".gitattributes"), "*.md text eol=crlf ident filter=other export-ignore\n")
+	id := r.commit("a.md", "one\ntwo $Id$\n")
+	clone := r.clone("--config=core.autocrlf=true", "--config=filter.other.smudge=sed s/one/three/")
+	if data, err := os.ReadFile(filepath.Join(clone.dir, "a.md")); err != nil || !strings.Contains(string(data), "three\r\n") {
+		t.Fatalf("the settings have no effect on the checkout: %q, %v", data, err)
+	}
+	write(t, filepath.Join(clone.dir, "a.md"), "not committed\n")
+	clone.git("add", "a.md")
+	if got := readFile(t, checkout(t, clone), id, "a.md"); got != "one\ntwo $Id$\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A clone can show other content under the id of a commit.
+func TestReplacedCommit(t *testing.T) {
+	r := newRepo(t)
+	good := r.commit("a.md", "good")
+	bad := r.commit("a.md", "bad")
+	r.git("replace", good, bad)
+	if got := r.git("show", good+":a.md"); got != "bad" {
+		t.Fatalf("git shows %q", got)
+	}
+	if got := readFile(t, checkout(t, r), good, "a.md"); got != "good" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// In a partial clone, git fetches a missing file when it is read, with a program that the
+// configuration names.
+func TestNoCommandOfTheCloneRuns(t *testing.T) {
+	r := newRepo(t)
+	r.git("config", "uploadpack.allowFilter", "true")
+	id := r.commit("a.md", "text")
+	clone := r.clone("--filter=blob:none", "--no-checkout")
+	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	for key, value := range map[string]string{
+		"remote.origin.uploadpack": "echo >'" + ran + "'; git-upload-pack",
+		"core.fsmonitor":           "echo >'" + ran + "'",
+		"core.pager":               "echo >'" + ran + "'; cat",
+		"diff.external":            "echo >'" + ran + "'",
+		"alias.cat-file":           "!echo >'" + ran + "'",
+	} {
+		clone.git("config", key, value)
+	}
+	tree, err := checkout(t, clone).Tree(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.ReadFile(tree, "a.md"); err == nil {
+		t.Error("a file was read that the clone does not have")
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("a command from the configuration of the clone ran")
+	}
+	clone.git("cat-file", "blob", r.git("rev-parse", "HEAD:a.md"))
+	if _, err := os.Stat(ran); err != nil {
+		t.Error("the command does not run without the limits either, so this test shows nothing")
+	}
+}
+
+func TestReadFile(t *testing.T) {
+	r := newRepo(t)
+	r.commit("dir/a.md", "text")
+	r.commit("ü b.md", "name")
+	blob := r.git("rev-parse", "HEAD:dir/a.md")
+	r.git("update-index", "--add", "--cacheinfo", "120000,"+blob+",link")
+	r.git("update-index", "--add", "--cacheinfo", "160000,"+r.git("rev-parse", "HEAD")+",sub")
+	r.git("commit", "--quiet", "--message=test")
+	c := checkout(t, r)
+	id := r.git("rev-parse", "HEAD")
+	if got := readFile(t, c, id, "ü b.md"); got != "name" {
+		t.Errorf("got %q", got)
+	}
+	tree, err := c.Tree(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"link":        "link is a symbolic link",
+		"link/a.md":   "link is a symbolic link",
+		"sub":         "sub is a submodule",
+		"sub/a.md":    "sub is a submodule",
+		"dir":         "is a directory",
+		".":           "is a directory",
+		"no.md":       "does not exist",
+		"DIR/a.md":    "does not exist",
+		"../a.md":     "inside the source repository",
+		"/dir/a.md":   "inside the source repository",
+		"dir/../a.md": "inside the source repository",
+		`dir\a.md`:    "inside the source repository",
+		"-a.md":       "starts with -",
+	} {
+		_, err := tree.ReadFile(name)
+		wantError(t, err, want)
+	}
+
+	// The same limits hold for the adapters of a binding.
+	for ref, want := range map[string]string{
+		"../../adapter": "outside of the source",
+		"../link":       "link is a symbolic link",
+		"../sub":        "sub is a submodule",
+	} {
+		text := "format = 0\nname = \"b\"\n[adapters]\na = \"" + ref + "\"\n"
+		id := r.commitIndexed("bindings/b.toml", text)
+		tree, err := c.Tree(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = binding.LoadFS(tree, "bindings/b.toml", nil, vocab.Builtin())
+		wantError(t, err, want)
+	}
+}
+
+// commitIndexed commits a file without looking at the others on disk.
+func (r repo) commitIndexed(name, text string) string {
+	r.t.Helper()
+	write(r.t, filepath.Join(r.dir, name), text)
+	r.git("add", name)
+	r.git("commit", "--quiet", "--message=test")
+	return r.git("rev-parse", "HEAD")
+}
+
+func TestCheckURL(t *testing.T) {
+	for _, s := range []string{"https://example.com/a.git", "https://example.com:8443/a", "ssh://git@example.com/a.git", "ssh://example.com/~me/a"} {
+		if err := CheckURL(s); err != nil {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+	const secret = "s3cret"
+	for s, want := range map[string]string{
+		"":                                    "has to start with https:// or ssh://",
+		"git@example.com:a/" + secret:         "has to start with",
+		"../" + secret:                        "has to start with",
+		"-u" + secret:                         "has to start with",
+		"http://example.com/" + secret:        "has to start with",
+		"git://example.com/" + secret:         "has to start with",
+		"file:///" + secret:                   "has to start with",
+		"ext::sh -c " + secret:                "has to start with",
+		"ext::https://" + secret:              "has to start with",
+		"HTTPS://" + secret:                   "has to start with",
+		"https://" + secret + "@example.com/": "contains a user name, a password or a token",
+		"https://a:" + secret + "@b/":         "contains a user name, a password or a token",
+		"ssh://a:" + secret + "@b/":           "contains a password",
+		"https://b/a?token=" + secret:         "cannot have a part",
+		"https://b/a?":                        "cannot have a part",
+		"https://b/a#" + secret:               "cannot have a part",
+		"https://b/a\n" + secret:              "is not a valid URL",
+		"https://b/%zz" + secret:              "is not a valid URL",
+		"ssh://-o" + secret + "/a":            "starts with -",
+		"ssh://-o" + secret + "@b/a":          "starts with -",
+		"ssh://%2Do" + secret + "@b/a":        "starts with -",
+	} {
+		err := CheckURL(s)
+		wantError(t, err, want)
+		if err != nil && strings.Contains(err.Error(), secret) {
+			t.Errorf("the error for %q repeats it: %v", s, err)
+		}
+		if _, err := Cached(t.TempDir(), s); err == nil {
+			t.Errorf("Cached accepts %q", s)
+		}
+	}
+}
+
+func TestCheckRefAndCommit(t *testing.T) {
+	for _, s := range []string{"main", "v1.0", "feature/x"} {
+		if err := CheckRef(s); err != nil {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+	c := &Repo{url: "https://example.invalid/"}
+	for _, s := range []string{"", "-x", "--upload-pack=x", "a..b", "main:x", "main^{tree}", "main~1", "a b", "*", "a\nb", "@{1}"} {
+		if CheckRef(s) == nil {
+			t.Errorf("the ref %q is accepted", s)
+		}
+		_, err := c.Latest(s)
+		wantError(t, err, "the ref")
+	}
+
+	r := newRepo(t)
+	id := r.commit("a.md", "text")
+	r.git("tag", "--annotate", "--message=tag", "v1")
+	here := checkout(t, r)
+	for _, s := range []string{"", "main", "HEAD", id[:12], id + "^{tree}", id + "\n", strings.ToUpper(id), "-" + id[1:], id + ":a.md"} {
+		_, err := here.Tree(s)
+		wantError(t, err, "has to be a complete commit id")
+	}
+	for name, want := range map[string]string{"HEAD^{tree}": "is a tree", "HEAD:a.md": "is a blob", "v1": "is a tag"} {
+		_, err := here.Tree(r.git("rev-parse", name))
+		wantError(t, err, want)
+	}
+}
+
+// The user's configuration can turn an allowed URL into another one.
+func TestOnlyTheAllowedProtocols(t *testing.T) {
+	r := newRepo(t)
+	r.commit("a.md", "text")
+	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	for _, other := range []string{r.url(), "ext::sh -c touch% " + ran + "% #", "http://127.0.0.1:1/"} {
+		r.git("config", "--global", "--replace-all", "url."+other+".insteadOf", "https://example.invalid/")
+		c, err := Cached(t.TempDir(), "https://example.invalid/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.Latest("main")
+		wantError(t, err, "not allowed")
+		_, err = c.Tree(strings.Repeat("1", 40))
+		wantError(t, err, "not allowed")
+		r.git("config", "--global", "--unset-all", "url."+other+".insteadOf")
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("a command from a URL ran")
+	}
+}
+
+func TestServer(t *testing.T) {
+	newRepo(t)
+	t.Setenv("GIT_SSL_NO_VERIFY", "1")
+	var reached atomic.Bool
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer plain.Close()
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.URL.Path, "/moved") {
+			http.Redirect(w, req, plain.URL+req.URL.String(), http.StatusFound)
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+
+	c, err := Cached(t.TempDir(), server.URL+"/moved")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.Latest("main"); err == nil || reached.Load() {
+		t.Errorf("a redirect to http was followed; error %v", err)
+	}
+	if c, err = Cached(t.TempDir(), server.URL+"/private"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Latest("main")
+	wantError(t, err, "terminal prompts disabled")
+}
+
+// bahamas may run in a hook, where git sets variables for the repository of the hook.
+func TestEnvironment(t *testing.T) {
+	r := newRepo(t)
+	id := r.commit("a.md", "text")
+	other := repo{t, t.TempDir()}
+	other.git("init", "--quiet")
+	c := checkout(t, r)
+	t.Setenv("GIT_DIR", filepath.Join(other.dir, ".git"))
+	t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(other.dir, ".git", "objects"))
+	if got := readFile(t, c, id, "a.md"); got != "text" {
+		t.Errorf("got %q", got)
+	}
+
+	from := []string{"PATH=x", "GIT_DIR=x", "GIT_CONFIG_PARAMETERS=x", "GIT_ALLOW_PROTOCOL=ext", "GIT_SSH_COMMAND=ssh", "GIT_CONFIG_KEY_0=x"}
+	got := strings.Join(environment(from, []string{"https", "ssh"}, true), " ")
+	want := "PATH=x GIT_SSH_COMMAND=ssh GIT_CONFIG_KEY_0=x LC_ALL=C GIT_ALLOW_PROTOCOL=https:ssh GIT_NO_LAZY_FETCH=1 GIT_NO_REPLACE_OBJECTS=1"
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if runtime.GOOS == "windows" && strings.Contains(strings.Join(environment([]string{"git_dir=x"}, nil, true), " "), "git_dir") {
+		t.Error("git_dir is passed on, and Windows does not distinguish it from GIT_DIR")
+	}
+}
+
+func TestErrors(t *testing.T) {
+	if got := withoutCredentials("fatal: https://user:token@example.com/a@b: no"); got != "fatal: https://***@example.com/a@b: no" {
+		t.Errorf("got %q", got)
+	}
+	t.Setenv("PATH", t.TempDir())
+	_, err := Checkout(".")
+	wantError(t, err, errNoGit.Error())
+	wantError(t, CheckRef("main"), errNoGit.Error())
+}

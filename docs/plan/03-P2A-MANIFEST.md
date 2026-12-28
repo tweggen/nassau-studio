@@ -1,6 +1,6 @@
 # P2a: manifest and lock
 
-**Status:** proposed, waiting for the owner's approval.
+**Status:** approved by the owner on 2026-12-28, with the recommended answers to all questions of §12. Being built.
 **Ticket:** STU-31. **Written against:** `70f86b6` of this repository.
 **Implements:** phase P2a of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design" below, in a smaller cut
 (§2). A bare § means a section of this plan. "P1" is [`02-P1-COMPILER.md`](02-P1-COMPILER.md).
@@ -141,8 +141,8 @@ library in Go would be the largest dependency by far.
    decide. `upgrade` has no `--source`: in a clone it would be unclear which branch is the newest.
 
 In both cases Bahamas reads the files of the locked commit with `git ls-tree` and `git cat-file` and never checks
-anything out. So settings for line ends, filters and `.gitattributes` change nothing, no command from `DIR`'s
-configuration runs, and every machine sees the same bytes.
+anything out. So settings for line ends, filters and `.gitattributes` change nothing, and every machine sees the same
+bytes.
 
 `ref` is looked up as a tag first and then as a branch. An annotated tag stands for its commit.
 
@@ -154,7 +154,12 @@ Therefore:
 - `commit` has to be a complete object id in lower-case hexadecimal digits, and nothing else that Git would resolve.
   For `ref`, both `refs/tags/<ref>` and `refs/heads/<ref>` have to pass `git check-ref-format`.
 - A URL, ref or path that starts with `-` is an error, and arguments are separated by `--` or `--end-of-options`.
-- Variables such as `GIT_DIR` from the environment are not passed on.
+- No command from `DIR`'s configuration runs. Reading alone does not ensure that: in a partial clone, `git cat-file`
+  fetches a missing file, with the program that the configuration names. So a command that only reads may use no
+  protocol at all, and a file that the clone lacks is an error.
+- Replacement objects (`git replace`) are ignored, or a clone could show other files under the id of a commit.
+- Of the variables that start with `GIT_`, only those that say how a user reaches a server are passed on, such as
+  `GIT_SSH_COMMAND`. `GIT_DIR` and the like are not.
 - A path that leaves the source repository, a symbolic link and a submodule are errors.
 - `git` runs without asking for a password when there is no terminal.
 - As in P1, nothing from the source is executed. It is text, and it ends up in files that a person reviews.
@@ -399,6 +404,7 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - Codeberg's terms were read in the Internet Archive's copy of 2026-12-24, because the site did not answer.
   OpenCommit's were read on its own site on 2026-12-28.
 - Whether OpenCommit runs CI jobs itself or needs a runner of one's own.
+- The oldest `git` that works. By its options it is 2.29, of 2020. The cache is only for repositories with SHA-1 ids.
 
 ## 15. Review log
 
@@ -412,3 +418,5 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
   repositories.
 - 2026-12-28: after the GREEN round, from the owner's answer to question 1: backer takes the place of QBX as the pilot
   (§7, §8, §10, §12). Not reviewed again.
+- 2026-12-28: step 1 (STU-32) corrected §5: a partial clone does run a command from its configuration, unless every
+  protocol is forbidden.

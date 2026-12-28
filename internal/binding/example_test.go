@@ -20,7 +20,7 @@ func compileExample(t *testing.T, binding string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := read("b.toml", examples+"bindings", []byte(binding), nil, v)
+	b, err := read("b.toml", []byte(binding), onDisk(examples+"bindings", v), nil, v)
 	if err != nil {
 		t.Fatal(err)
 	}
