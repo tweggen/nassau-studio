@@ -207,13 +207,19 @@ func (r *Repo) need(commit string) error {
 
 const needsCompleteClone = "it has to be a complete clone, neither shallow nor partial"
 
-// has reports whether the repository has the commit. Another object with this id is an error.
+// has reports whether the repository has the commit, in a cache with all of its files. Another object
+// with this id is an error.
 func (r *Repo) has(commit string) (bool, error) {
 	out, err := r.command.runWith(commit+"\n", "cat-file", "--batch-check=%(objecttype)")
 	if err != nil {
 		return false, err
 	}
 	switch kind := strings.TrimSpace(string(out)); {
+	case kind == "commit" && r.url != "":
+		// A fetch can store the objects one by one, the commit first. So a run at the same time, or one
+		// that was stopped, may have left it without its files. rev-list fails if one is missing.
+		_, err := r.command.run("rev-list", "--objects", "--no-walk", "--quiet", commit)
+		return err == nil, nil
 	case kind == "commit":
 		return true, nil
 	case strings.HasSuffix(kind, " missing"):

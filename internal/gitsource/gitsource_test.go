@@ -384,6 +384,35 @@ func TestParallelRuns(t *testing.T) {
 	}
 }
 
+// Objects arrive one by one. While another run fetches, or after one was stopped, the cache can have a
+// commit without its directory or without its files.
+func TestIncompleteCommit(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	id := r.commit("dir/a.md", "text")
+	for _, arrived := range [][]string{{id}, {id, id + "^{tree}"}, {id, id + "^{tree}", id + ":dir"}} {
+		c := cached(t, r)
+		for _, object := range arrived {
+			kind := r.git("cat-file", "-t", object)
+			content, err := exec.Command("git", "-C", r.dir, "cat-file", kind, object).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.command.runWith(string(content), "hash-object", "-w", "-t", kind, "--stdin"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tree, err := c.Tree(id)
+		if err != nil {
+			t.Errorf("with %d objects: %v", len(arrived), err)
+			continue
+		}
+		if data, err := tree.ReadFile("dir/a.md"); err != nil || string(data) != "text" {
+			t.Errorf("with %d objects: got %q, %v", len(arrived), data, err)
+		}
+	}
+}
+
 // Another run holds the locks of the refs: the commit arrives, but every fetch fails.
 func TestLockedRef(t *testing.T) {
 	r := newRepo(t)
