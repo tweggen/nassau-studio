@@ -33,8 +33,11 @@ type pending struct {
 // contain a link that someone else has made, so one that leads out of it, or to the files of git, such
 // as a hook, is an error.
 func resolve(root, path string) (string, error) {
-	root, err := filepath.EvalSymlinks(root)
+	root, err := filepath.Abs(root) // a link can be absolute
 	if err != nil {
+		return "", err
+	}
+	if root, err = filepath.EvalSymlinks(root); err != nil {
 		return "", err
 	}
 	there, missing := filepath.Join(root, filepath.FromSlash(path)), ""
@@ -47,7 +50,7 @@ func resolve(root, path string) (string, error) {
 		there, missing = filepath.Dir(there), filepath.Join(filepath.Base(there), missing)
 	}
 	if there, err = filepath.EvalSymlinks(there); err != nil {
-		return "", err
+		return "", fmt.Errorf("%s: a symbolic link on the way cannot be followed: %w", path, err)
 	}
 	name := filepath.Join(there, missing)
 	inside, err := filepath.Rel(root, name)

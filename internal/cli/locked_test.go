@@ -575,6 +575,15 @@ func TestLinksLeadNowhereElse(t *testing.T) {
 	edit(t, p.path("docs/process.md"), to(""))
 	link(filepath.Join("docs", "process.md"), lighthouse)
 	p.run(0, "sync", lighthouse+" is written")
+	t.Chdir(p.root)
+	link(p.path("docs/process.md"), lighthouse)
+	edit(t, p.path("docs/process.md"), to(""))
+	if code, _, stderr := run("sync"); code != 0 {
+		t.Errorf("an absolute link to a file inside: %s", stderr)
+	}
+	link("gone", lighthouse)
+	p.stops("sync", lighthouse+": a symbolic link on the way cannot be followed")
+	link(p.path("docs/process.md"), lighthouse)
 	if info, err := os.Lstat(p.path(lighthouse)); err != nil || info.Mode()&os.ModeSymlink == 0 || !strings.Contains(p.read("docs/process.md"), "Compiled by bahamas") {
 		t.Errorf("the link was not followed: %v", err)
 	}
@@ -598,6 +607,9 @@ func TestMessagesControlNoTerminal(t *testing.T) {
 			}
 		}
 		_, stdout, stderr := run("sync", "--out", p.root)
+		if _, _, unknown := run("adapter", "check", "a\u001bb"); strings.Contains(unknown, "\u001b") {
+			t.Errorf("a name from the command line is printed raw: %q", unknown)
+		}
 		if out := stdout + stderr; strings.ContainsAny(out, "\u001b\u202e") || !strings.Contains(out, c[2]) {
 			t.Errorf("%s: got %q", name, out)
 		}
