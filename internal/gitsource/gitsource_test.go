@@ -267,16 +267,21 @@ func TestCheckoutIsNotFetched(t *testing.T) {
 // Settings that change the files of a checkout change nothing here.
 func TestSameBytes(t *testing.T) {
 	r := newRepo(t)
-	write(t, filepath.Join(r.dir, ".gitattributes"), "*.md text eol=crlf ident filter=other export-ignore\n")
-	id := r.commit("a.md", "one\ntwo $Id$\n")
+	write(t, filepath.Join(r.dir, ".gitattributes"), "a.md text eol=crlf ident\nb.md -text filter=other\n")
+	r.commit("a.md", "one\ntwo $Id$\n")
+	id := r.commit("b.md", "one\n")
 	clone := r.clone("--config=core.autocrlf=true", "--config=filter.other.smudge=sed s/one/three/")
-	if data, err := os.ReadFile(filepath.Join(clone.dir, "a.md")); err != nil || !strings.Contains(string(data), "three\r\n") {
-		t.Fatalf("the settings have no effect on the checkout: %q, %v", data, err)
+	for name, change := range map[string]string{"a.md": "one\r\ntwo $Id: ", "b.md": "three\n"} {
+		if data, err := os.ReadFile(filepath.Join(clone.dir, name)); err != nil || !strings.HasPrefix(string(data), change) {
+			t.Fatalf("the settings have no effect on %s in the checkout: %q, %v", name, data, err)
+		}
+		write(t, filepath.Join(clone.dir, name), "not committed\n")
+		clone.git("add", name)
 	}
-	write(t, filepath.Join(clone.dir, "a.md"), "not committed\n")
-	clone.git("add", "a.md")
-	if got := readFile(t, checkout(t, clone), id, "a.md"); got != "one\ntwo $Id$\n" {
-		t.Errorf("got %q", got)
+	for name, want := range map[string]string{"a.md": "one\ntwo $Id$\n", "b.md": "one\n"} {
+		if got := readFile(t, checkout(t, clone), id, name); got != want {
+			t.Errorf("%s: got %q", name, got)
+		}
 	}
 }
 
