@@ -1,0 +1,126 @@
+# The locked commit has to be on `source.ref`
+
+**Status:** draft, waits for the owner's approval.
+**Ticket:** STU-43. **Written against:** `1e13b8c` of this repository.
+**Changes:** what `bahamas check` means, as described in [`03-P2A-MANIFEST.md`](03-P2A-MANIFEST.md) §5 and §6. A bare §
+means a section of this plan.
+
+---
+
+## 1. The problem
+
+`bahamas check` compiles the commit in the lock. It never asks whether that commit belongs to the branch that the
+manifest names. So this passes:
+
+1. In `.bahamas.toml`, set `ref` to a branch of the source that nobody has merged, and run `bahamas upgrade`.
+2. Set `ref` back to `main` by hand, in the manifest and in the lock.
+
+`bahamas check --source` then says that everything is current, and agents follow a text that nobody approved. The pull
+request shows a new commit in the lock and a new text, but no change in the manifest, which is the file that
+reviewers are told to read closely. The review of cyber's first manifest found this. It was reproduced with `v0.2.0` on
+2026-12-28.
+
+**Decided by the owner on 2026-12-28:** the test belongs in `bahamas check`, not in the workflow of each repository.
+
+## 2. What changes
+
+**The full `check` reports a locked commit that `source.ref` does not contain.** The commit has to be the one that `ref`
+points to, or one before it in its history.
+
+| Situation | `check` |
+|---|---|
+| `ref` contains the commit | goes on as today |
+| `ref` does not contain it | 1, names the commit and `ref`; goes on and reports what else it finds |
+| The source has no tag and no branch with this name | stops with 2 |
+| The clone is shallow, and the commit is not found in the history it has | stops with 2 and asks for a complete clone |
+
+- **The message says what to do:** merge the commit in the source, or run `bahamas upgrade`. It does not propose `sync`,
+  which would write the same text again.
+- **`check --digests-only` does not find it**, because it has no source. Its documentation says so.
+- **`upgrade` needs no test:** it takes the commit from `ref`.
+- **`sync` stays as it is.** It writes what the lock says, also without a network, and `check` judges the result.
+- **`check` with the arguments of P1 stays as it is.** It has no manifest and no lock.
+- **The formats stay at 0** and no key changes. `docs/reference/manifest.md` gets a new meaning for `source.ref`: the tag
+  or branch that `upgrade` follows and that has to contain the locked commit.
+
+**Trying a process before it is merged still works.** `ref` then names the branch, and a reviewer sees that in the
+manifest.
+
+**If the history of the source is rewritten,** every repository whose commit is gone from `ref` turns red until its next
+`upgrade`. That is wanted: the approved history no longer contains what they use.
+
+## 3. What `ref` means in a clone
+
+With `--source DIR` nothing is fetched, so the clone has to answer. The first of these that exists counts:
+
+1. `refs/tags/<ref>`, because `upgrade` also prefers a tag;
+2. `refs/remotes/origin/<ref>`, what the server had at the last fetch;
+3. `refs/heads/<ref>`, for a bare clone or a mirror, which has no `origin/`.
+
+- **`origin/main` comes before the local `main`,** because the local one can contain commits that nobody has pushed, or
+  can be far behind.
+- **Only the first one counts.** If any of them were enough, a local branch could stand in for the merge.
+- A clone whose remote has another name than `origin` falls back to its local branch. The reference says so.
+- The clone is trusted for this. Its files are checked against digests, but its history is not: whoever can write into
+  the clone can forge it. In CI the job makes the clone itself, and a pull request in the repository that is checked
+  cannot reach it.
+
+**A shallow clone gives wrong answers.** Tried with git 2.55: if the history between the two commits is missing, git says
+"not contained" although it is. Therefore the third and fourth row in §2 are errors and not findings. A shallow
+clone that does contain the answer, such as one whose newest commit is the locked one, still passes.
+
+## 4. What it means without `--source`
+
+Then the source is in Bahamas's cache, which holds commits and no current branches. Today `check` asks the server only
+if the locked commit is not in the cache. To know what `ref` contains, it has to ask every time.
+
+**Proposed:** `check` without `--source` asks the server for `ref`, as `upgrade` does, and stops with 2 if it cannot. The
+message names `--source` and `--digests-only`, as today.
+
+- It costs about 0.7 seconds, measured against GitHub, and `check` no longer works offline without `--source`.
+- In return, `check` means the same everywhere. If only the form with `--source` tested this, a developer would see
+  green and CI red for the same files.
+- A warning in place of the error was considered. A CI job without `--source` would then pass whenever the server does
+  not answer.
+
+## 5. What it still does not find
+
+- **An older commit of `ref`.** Somebody can set the lock back to an earlier approved version, with matching digests. The
+  text was approved once, and the version in its first line goes down in the diff.
+- **A lock whose commit is another one with the same files,** if `ref` contains it. The text is the same.
+- **Anything in a public repository before the merge.** Its CI has only `--digests-only`. The nightly job of the source
+  finds it by the next morning.
+
+## 6. Steps
+
+One ticket and one PR each, each after the one before it.
+
+| # | Step | Repository | Done when |
+|---|---|---|---|
+| 1 | The test in `check`, with the reference and `docs/getting-started.md` | studio | each row of §2 and each line of §3 has a test that fails without it, for the cache and for `--source`; a local branch with an unmerged commit does not count; the case in §1 is a test; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
+| 2 | Release `v0.3.0` | studio | the owner has pushed the tag |
+| 3 | The new version in CI | process | `tests/install.sh` has `v0.3.0`; the nightly job finds a repository with an unmerged commit, shown by a case in `tests/repositories-test.sh`; the job is green for the real list |
+| 4 | The new version in CI | cyber (CYB), backer (BAK), studio | the version and checksum in the workflow are new; CYB-544 is closed |
+
+- **Step 3 has to change the test there.** `repositories-test.sh` checks against its own checkout. In a pull request the
+  commit under test is not on `origin/main` there, so the new `check` would rightly report it. The test needs a clone in
+  which that commit is on `main`.
+- **For cyber the test takes effect with step 4,** in its pull requests. backer and `nassau-studio` only use
+  `--digests-only`, so there the new version changes nothing but keeps the versions together.
+- cyber and backer are changed by tickets of their own. I write the texts, the owner files them.
+- **P2a's gate does not wait for this.** Until step 4, whoever reviews an upgrade confirms that the commit is on `main`.
+
+## 7. Question for the owner
+
+**May `check` without `--source` need the network every time (§4)?** Recommended: yes. CI of cyber and the nightly job
+use `--source` and are not affected. A developer who is offline uses `--source` with a clone, or `--digests-only`.
+
+## 8. Not verified
+
+- The oldest git that gives these answers. The commands are older than 2.29, which the reference asks for; CI does not
+  test that version.
+- How a check behaves on a host other than GitHub.
+
+## 9. Review log
+
+- 2026-12-28: drafted.
