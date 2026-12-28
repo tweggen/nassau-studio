@@ -92,6 +92,7 @@ func CheckPath(name string) error {
 type Repo struct {
 	command command
 	url     string // where to fetch from; empty for a checkout
+	dir     string // of a cache
 }
 
 // Checkout returns the repository of a clone. Nothing is ever fetched for it.
@@ -114,7 +115,7 @@ func Cached(cache, url string) (*Repo, error) {
 		return nil, err
 	}
 	dir := filepath.Join(cache, fmt.Sprintf("%.16x", sha256.Sum256([]byte(url))))
-	r := &Repo{command: command{global: []string{"--git-dir=" + dir}}, url: url}
+	r := &Repo{command: command{global: []string{"--git-dir=" + dir}}, url: url, dir: dir}
 	if r.exists() {
 		return r, nil
 	}
@@ -202,6 +203,10 @@ func (r *Repo) need(commit string) error {
 	if err != nil {
 		return err
 	}
+	if kind, err := r.kind(commit); err == nil && kind == "commit" {
+		// git does not fetch again what a ref already points to.
+		return fmt.Errorf("the cache is damaged: files of the commit %s are missing; delete the directory %s and try again", commit, filepath.ToSlash(r.dir))
+	}
 	return fmt.Errorf("the source repository does not have the commit %s", commit)
 }
 
@@ -210,11 +215,10 @@ const needsCompleteClone = "it has to be a complete clone, neither shallow nor p
 // has reports whether the repository has the commit, in a cache with all of its files. Another object
 // with this id is an error.
 func (r *Repo) has(commit string) (bool, error) {
-	out, err := r.command.runWith(commit+"\n", "cat-file", "--batch-check=%(objecttype)")
-	if err != nil {
+	kind, err := r.kind(commit)
+	switch {
+	case err != nil:
 		return false, err
-	}
-	switch kind := strings.TrimSpace(string(out)); {
 	case kind == "commit" && r.url != "":
 		// A fetch can store the objects one by one, the commit first. So a run at the same time, or one
 		// that was stopped, may have left it without its files. rev-list fails if one is missing.
@@ -227,6 +231,12 @@ func (r *Repo) has(commit string) (bool, error) {
 	default:
 		return false, fmt.Errorf("%s is a %s and not a commit", commit, kind)
 	}
+}
+
+// kind returns the type of an object, or a text that ends with " missing".
+func (r *Repo) kind(id string) (string, error) {
+	out, err := r.command.runWith(id+"\n", "cat-file", "--batch-check=%(objecttype)")
+	return strings.TrimSpace(string(out)), err
 }
 
 // fetch fetches refspecs. The first argument can be an option.

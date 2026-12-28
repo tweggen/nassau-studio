@@ -413,6 +413,35 @@ func TestIncompleteCommit(t *testing.T) {
 	}
 }
 
+func TestDamagedCache(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	id := r.commit("a.md", "text")
+	c := cached(t, r)
+	if _, err := c.Tree(id); err != nil {
+		t.Fatal(err)
+	}
+	blob := r.git("rev-parse", id+":a.md")
+	object := filepath.Join(c.dir, "objects", blob[:2], blob[2:])
+	os.Chmod(object, 0o600) // or Windows does not delete it
+	if err := os.Remove(object); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.Tree(id)
+	wantError(t, err, "the cache is damaged")
+	wantError(t, err, filepath.ToSlash(c.dir))
+	if err := os.RemoveAll(c.dir); err != nil {
+		t.Fatal(err)
+	}
+	c, err = Cached(filepath.Dir(c.dir), r.url())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Tree(id); err != nil {
+		t.Errorf("after deleting it, as the message says: %v", err)
+	}
+}
+
 // Another run holds the locks of the refs: the commit arrives, but every fetch fails.
 func TestLockedRef(t *testing.T) {
 	r := newRepo(t)
