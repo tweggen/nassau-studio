@@ -1,18 +1,15 @@
 package project
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"go.nassau-records.de/bahamas/internal/gitsource"
 	"go.nassau-records.de/bahamas/internal/syntax"
+	"go.nassau-records.de/bahamas/internal/target"
 	"go.nassau-records.de/bahamas/internal/tomlfile"
 )
 
@@ -68,12 +65,11 @@ var isDigest = regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString
 // ReadLock reads the lock in the directory root and returns it with its text. It returns nil if
 // there is none.
 func ReadLock(root string) (*Lock, string, error) {
-	data, err := os.ReadFile(filepath.Join(root, LockName))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, "", nil
-	} else if err != nil {
+	text, found, err := target.Read(root, LockName)
+	if err != nil || !found {
 		return nil, "", err
 	}
+	data := []byte(text)
 	if err := tomlfile.CheckFormat(LockName, data, Format); err != nil {
 		return nil, "", err
 	}
@@ -81,7 +77,7 @@ func ReadLock(root string) (*Lock, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w\nIf a merge left conflict marks in %s, or if it was edited, delete it and run bahamas upgrade", err, LockName)
 	}
-	return l, string(data), nil
+	return l, text, nil
 }
 
 func parseLock(data []byte) (*Lock, error) {

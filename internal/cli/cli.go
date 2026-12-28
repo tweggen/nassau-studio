@@ -36,14 +36,15 @@ Commands:
   version             print the version of this binary
   help                print this text
 
-Without --process, sync compiles the commit in .bahamas.lock.
+Without --process, sync and check use the commit in .bahamas.lock.
 
-Arguments of upgrade, and of sync without --process:
+Arguments of upgrade, and of sync and check without --process:
   --out DIR           the root of the repository; the current directory by default
-  --source DIR        only sync: read the commit from this clone of the source and use no network
+  --source DIR        not upgrade: read the commit from this clone of the source and use no network
+  --digests-only      only check: compare with the digests in the lock, without the source
   --major             only upgrade: accept a new major version of the process
 
-Arguments of check, and of sync without a manifest:
+Arguments of sync and check without a manifest:
   --process DIR       the process source
   --binding FILE      the binding
   --target NAME       agents-md, claude-md or cursor-rules; can be repeated

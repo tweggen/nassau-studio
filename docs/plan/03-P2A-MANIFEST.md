@@ -163,6 +163,9 @@ Therefore:
   user's configuration is, such as `GIT_SSH_COMMAND` and `GIT_CONFIG_GLOBAL`. `GIT_DIR` and the like are not.
 - A path that leaves the source repository, a symbolic link and a submodule are errors.
 - `git` runs without asking for a password when there is no terminal.
+- An output, the manifest, the lock or `CLAUDE.md` that leads out of the repository or into `.git` through a symbolic
+  link is neither written nor read. A `sync` could otherwise overwrite any file of the developer, and a `check` show it
+  in the log of a CI job.
 - As in P1, nothing from the source is executed. It is text, and it ends up in files that a person reviews.
 
 What remains: such a branch can make a developer's `git` contact a server of its author's choice, which can also keep

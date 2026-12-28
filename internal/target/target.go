@@ -2,6 +2,7 @@
 package target
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -128,18 +129,10 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 		return File{Path: agentsFile, Want: part, Part: own}, nil
 	}
 	lines := strings.SplitAfter(text, "\n")
-	begin, end, pairs := -1, -1, 0
-	for i, line := range lines {
-		switch {
-		case isBegin(line):
-			begin, pairs = i, pairs+1
-		case isEnd(line):
-			end, pairs = i, pairs+1
-		}
-	}
-	if pairs != 2 || begin < 0 || end < begin {
+	begin, end, markers := findPart(lines)
+	if begin < 0 {
 		what := "has no markers for the process"
-		if pairs > 0 {
+		if markers > 0 {
 			what = "does not have exactly one pair of markers for the process, each on its own line"
 		}
 		return File{Path: agentsFile, Part: own, Blocked: true, Todo: fmt.Sprintf(
@@ -157,6 +150,24 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 		part = mark + part
 	}
 	return File{Path: agentsFile, Part: own, Want: strings.Join(lines[:begin], "") + part + strings.Join(lines[end+1:], "")}, nil
+}
+
+// findPart returns the lines with the two markers, or -1 if there is not exactly one pair, and how many
+// markers there are.
+func findPart(lines []string) (begin, end, markers int) {
+	begin, end = -1, -1
+	for i, line := range lines {
+		switch {
+		case isBegin(line):
+			begin, markers = i, markers+1
+		case isEnd(line):
+			end, markers = i, markers+1
+		}
+	}
+	if markers != 2 || begin < 0 || end < begin {
+		return -1, -1, markers
+	}
+	return begin, end, markers
 }
 
 func isBegin(line string) bool {
@@ -191,7 +202,9 @@ func Leftovers(p Process, names, earlier []string, read func(string) (string, bo
 	var files []File
 	for _, path := range slices.Sorted(maps.Keys(places)) {
 		text, _, err := read(path)
-		if err != nil {
+		if errors.As(err, new(notOurs)) {
+			continue // Bahamas has not written there, and no chosen target needs it
+		} else if err != nil {
 			return nil, err
 		}
 		for _, line := range strings.Split(text, "\n") {
@@ -217,6 +230,20 @@ func (f File) Owned() string {
 		return f.Part
 	}
 	return f.Want
+}
+
+// OwnedIn returns what Bahamas owns of the content on disk, in the same form as Owned.
+func (f File) OwnedIn(disk string) string {
+	disk = normalize(disk)
+	if f.Part == "" {
+		return disk
+	}
+	lines := strings.SplitAfter(disk, "\n")
+	begin, end, _ := findPart(lines)
+	if begin < 0 {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(strings.Join(lines[begin:end+1], ""), mark), "\n")
 }
 
 // normalize makes all line ends LF. A checkout on Windows can have CRLF, which is no difference.

@@ -3,12 +3,8 @@
 package project
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -55,6 +51,21 @@ func (s Settings) Overrides() map[string]string {
 	return all
 }
 
+// Changed names the settings besides the source that differ.
+func (s Settings) Changed(from Settings) []string {
+	var names []string
+	if !slices.Equal(s.Targets, from.Targets) {
+		names = append(names, "targets")
+	}
+	if !slices.Equal(s.Tags, from.Tags) {
+		names = append(names, "tags")
+	}
+	if !maps.Equal(s.Overrides(), from.Overrides()) {
+		names = append(names, "params")
+	}
+	return names
+}
+
 type manifestFile struct {
 	Format  int                          `toml:"format"`
 	Targets []string                     `toml:"targets"`
@@ -65,12 +76,11 @@ type manifestFile struct {
 
 // ReadManifest reads the manifest in the directory root. It returns nil if there is none.
 func ReadManifest(root string) (*Settings, error) {
-	data, err := os.ReadFile(filepath.Join(root, ManifestName))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
+	text, found, err := target.Read(root, ManifestName)
+	if err != nil || !found {
 		return nil, err
 	}
+	data := []byte(text)
 	if err := tomlfile.CheckFormat(ManifestName, data, Format); err != nil {
 		return nil, err
 	}
