@@ -92,7 +92,7 @@ uses only what the cache has.
 
 | | With `--offline` |
 |---|---|
-| `check` | compiles the locked commit from the cache and compares, as `v0.2.0` does. It does not test whether `ref` contains the commit, and says so at the end of its report. The exit code is that of what it did compare |
+| `check` | compiles the locked commit from the cache and compares, as `v0.2.0` does. It does not test whether `ref` contains the commit, and says so at the end of its report. The exit code is that of what it did compare. If it proposes `sync`, then with `--offline` |
 | `sync` | writes the files as always; without `--offline` it asks the server only if the cache lacks the commit |
 | The commit is not in the cache | both stop with 2 and say to run the command once without `--offline` |
 | `upgrade` | does not have it, because it always needs the server |
@@ -112,6 +112,7 @@ uses only what the cache has.
 - **A tag in the source with the name of the branch.** `upgrade` and `check` prefer a tag, so a tag `main` on an unmerged
   commit wins over the branch. Whoever can push to the source can do that. Bahamas trusts what the source calls `main`.
 - **A lock whose commit is another one with the same files,** if `ref` contains it. The text is the same.
+- **With `--offline`, an unmerged commit** (§4).
 - **Anything in a public repository before the merge.** Its CI has only `--digests-only`. The nightly job of the source
   finds it by the next morning.
 
@@ -121,7 +122,7 @@ One ticket and one PR each, each after the one before it.
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | The test in `check`, with the reference | studio | each row of §2 has a test that fails without it, in each form in which it can occur; so has each rule of §3, for `--source`; without `--source`, `check` stops with 2 if the server does not answer; each row and each rule about `--offline` in §4 has a test, and one shows that no server is contacted; a local branch with an unmerged commit does not count; the case in §1 is a test; a manifest with the `ref` `HEAD` is refused; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
+| 1 | The test in `check` and `--offline`, with the reference and `bahamas help` | studio | each row of §2 has a test that fails without it, in each form in which it can occur; so has each rule of §3, for `--source`; without `--source`, `check` stops with 2 if the server does not answer; each row and each rule about `--offline` in §4 has a test, and one shows that no server is contacted; a local branch with an unmerged commit does not count; the case in §1 is a test; a manifest with the `ref` `HEAD` is refused; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
 | 2 | Release `v0.3.0` | studio | `docs/getting-started.md` names `v0.3.0`, in the last PR before the tag; the owner has pushed the tag |
 | 3 | The new version in CI | process | `tests/install.sh` has `v0.3.0`; the nightly job finds a repository with an unmerged commit, shown by a case in `tests/repositories-test.sh`; the job is green for the real list |
 | 4 | The new version in CI | cyber (CYB), backer (BAK) | the version and checksum in the workflow are new; CYB-544 is closed |
@@ -154,4 +155,5 @@ the nightly job use `--source` and are not affected.
   optional points are applied too.
 - 2026-12-28: Fable round 2: NOT GREEN, 1 required change, applied: where `HEAD` is refused, and its test.
 - 2026-12-28: Fable round 3: GREEN.
-- 2026-12-28: `--offline` added at the owner's request (§2, §4, §6, §7).
+- 2026-12-28: `--offline` added at the owner's request (§2, §4, §5, §6, §7). Fable: GREEN; three
+  optional points applied.
