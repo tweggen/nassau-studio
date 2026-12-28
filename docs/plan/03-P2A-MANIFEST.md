@@ -135,6 +135,7 @@ library in Go would be the largest dependency by far.
 
 1. **In a cache**, a bare repository under the user's cache directory, one per URL. `upgrade` always asks the server
    for the commit of `ref`. `sync` and `check` use the locked one. A commit is fetched only if it is not there yet.
+   [Plan 04](04-LOCKED-COMMIT.md) changes that for `check`, which then also asks the server, and adds `--offline`.
 2. **From a checkout, with `sync --source DIR` or `check --source DIR`.** `DIR` is a clone that has the locked commit.
    Nothing is fetched. This is for CI, where the checkout action has the credentials, and for working offline.
    Uncommitted changes in `DIR` do not count, and it does not matter where `DIR` was cloned from, because the digests
@@ -207,6 +208,9 @@ values.
 | A file or part from a target that is no longer chosen is still there | 1, names it | 1, names it | 1, names it | 1, names it |
 | `[outputs]` does not name exactly the outputs of the chosen targets | writes it | writes it | 1 | 1 |
 | Another line of the lock is not what would be written, except `bahamas` | writes it | writes it | 1 | not found |
+
+[Plan 04](04-LOCKED-COMMIT.md) adds to this table: `check` also tests whether `ref` contains the locked commit, and `sync`
+and `check` have `--offline`.
 
 - **`upgrade` alone changes `commit` and the digests of the source.** It always takes the newest commit of `ref`, also
   if none of the files it reads has changed; then only that line of the lock is new. It never needs the older commit,
@@ -426,3 +430,5 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - 2026-12-28: step 1 (STU-32) corrected §5: a partial clone does run a command from its configuration, unless every
   protocol is forbidden, and only the digests show that a clone is genuine. Its review: NOT GREEN with 3 required
   changes, then GREEN.
+- 2026-12-28: [`04-LOCKED-COMMIT.md`](04-LOCKED-COMMIT.md) (STU-43) replaces parts of §5 and §6: `check` also tests whether
+  `ref` contains the locked commit, and `sync` and `check` have `--offline`.

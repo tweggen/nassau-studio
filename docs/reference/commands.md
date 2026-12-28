@@ -2,8 +2,8 @@
 
 ```
 bahamas upgrade [--major] [--out DIR]
-bahamas sync    [--source DIR] [--out DIR]
-bahamas check   [--source DIR | --digests-only] [--out DIR]
+bahamas sync    [--source DIR | --offline] [--out DIR]
+bahamas check   [--source DIR | --offline | --digests-only] [--out DIR]
 
 bahamas sync  --process DIR --binding FILE --target NAME [--target NAME …]
               [--tags A,B] [--param ADAPTER.NAME=VALUE …] [--out DIR] [--outputs-only]
@@ -16,7 +16,7 @@ write the files. `check` compares them with the result, writes nothing, and is m
 - **With a [manifest](manifest.md)**, a repository says itself where its process comes from. `upgrade` takes the newest
   commit and writes it into the lock; `sync` and `check` compile the commit in the lock.
 - **Without one**, or to try something else, the arguments name everything. A manifest is then ignored. Any argument
-  other than `--out`, `--source`, `--digests-only` and `--major` chooses this form.
+  other than `--out`, `--source`, `--offline`, `--digests-only` and `--major` chooses this form.
 
 `bahamas adapter check` is described with the [adapters](adapters.md#checking-an-adapter). `bahamas version` prints the version, and
 `bahamas help` a summary.
@@ -27,6 +27,7 @@ write the files. `check` compares them with the result, writes nothing, and is m
 |---|---|
 | `--out` | the root of the repository, with `.bahamas.toml`; the current directory by default |
 | `--source` | `sync` and `check`: a clone of the source that has the commit in the lock. Nothing is fetched. What is not committed there does not count |
+| `--offline` | `sync` and `check`: use only what an earlier run has fetched, and contact no server |
 | `--digests-only` | `check` only: compare the files with the digests in the lock, without the source |
 | `--major` | `upgrade` only: accept a new major version of the process |
 
@@ -44,9 +45,22 @@ write the files. `check` compares them with the result, writes nothing, and is m
 - **`check`** does the same as `sync` and compares the result with the files and the lock instead of writing them. It
   also exits with 1 if `[source]`, `targets`, `tags` or `params` in the manifest are not those in the lock. If
   `[source]` differs, it compares nothing else.
+- **`check` also asks whether `ref` contains the commit in the lock,** that is, whether it is the newest commit of `ref`
+  or one before it. If it does not, `check` says so, compares the rest and exits with 1. Somebody has then compiled a
+  commit that is not merged, or the history of the source was rewritten. Merge the commit in the source, or run
+  `upgrade`.
+  - **Without `--source`,** the server is asked every time. If it does not answer, `check` stops.
+  - **With `--source`,** the clone answers, as it was at its last fetch: the tag, or else the branch of the remote
+    `origin`, or else the local branch. The local one only counts if there is no other, because it can have commits that
+    nobody else has. So in a clone whose remote has another name, keep the local branch up to date.
+  - **A clone without its complete history** can lack the answer. `check` then stops.
+  - The clone is trusted for this. Use one that nobody else can write to.
+- **`--offline`** is for working without a network. If the commit in the lock was never fetched, the command stops; run
+  it once without `--offline`. `check --offline` cannot test whether `ref` contains the commit, and says so in its report.
+  So do not use it in CI. Bahamas never does this by itself.
 - **`check --digests-only`** needs neither the source nor `git` nor a network. It is for a repository whose CI cannot
-  read the source. It believes the lock: it does not find another commit there, nor an output that was changed together
-  with its digest. Run the full `check` somewhere else as well.
+  read the source. It believes the lock: it does not find another commit there, merged or not, nor an
+  output that was changed together with its digest. Run the full `check` somewhere else as well.
 - **If an output has another content,** `check` names its own version of Bahamas and the one that wrote the lock. Another version can
   compile the same source differently.
 - **`--digests-only` gives no warnings,** neither about overlapping targets nor about the size of `AGENTS.md`.

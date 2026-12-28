@@ -27,6 +27,7 @@ type job struct {
 	params                map[string]string
 	outputsOnly           bool
 	digestsOnly           bool // check: compare with the lock alone, without the source
+	offline               bool // read the locked commit from the cache and contact no server
 }
 
 // output is a file of a target and what is on disk in its place.
@@ -45,6 +46,7 @@ func parseJob(command string, args []string) (job, error) {
 	set.StringVar(&j.out, "out", ".", "")
 	set.StringVar(&j.checkout, "source", "", "")
 	set.BoolVar(&j.digestsOnly, "digests-only", false, "")
+	set.BoolVar(&j.offline, "offline", false, "")
 	set.BoolVar(&j.outputsOnly, "outputs-only", false, "")
 	set.Func("target", "", func(s string) error {
 		if !slices.Contains(target.Names, s) {
@@ -85,7 +87,7 @@ func parseJob(command string, args []string) (job, error) {
 	named := "" // an argument that belongs to the form without a manifest
 	noSource := false
 	set.Visit(func(f *flag.Flag) {
-		if !slices.Contains([]string{"out", "source", "digests-only"}, f.Name) {
+		if !slices.Contains([]string{"out", "source", "digests-only", "offline"}, f.Name) {
 			named = f.Name
 		}
 		noSource = noSource || f.Name == "source" && j.checkout == ""
@@ -97,10 +99,12 @@ func parseJob(command string, args []string) (job, error) {
 		return job{}, errors.New("--digests-only belongs to check")
 	case j.digestsOnly && j.checkout != "":
 		return job{}, errors.New("--digests-only reads no source, so it cannot be used with --source")
+	case j.offline && (j.checkout != "" || j.digestsOnly):
+		return job{}, errors.New("--offline cannot be used with --source or --digests-only, which contact no server either")
 	case named == "":
 		return j, nil
-	case j.checkout != "" || j.digestsOnly:
-		return job{}, fmt.Errorf("--source and --digests-only are for a repository with a manifest and cannot be used with --%s", named)
+	case j.checkout != "" || j.digestsOnly || j.offline:
+		return job{}, fmt.Errorf("--source, --offline and --digests-only are for a repository with a manifest and cannot be used with --%s", named)
 	case j.process == "":
 		return job{}, errors.New("--process DIR is missing")
 	case j.binding == "":
@@ -205,7 +209,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	return runJob("sync", args, stdout, stderr, "stopped, and nothing was written", func(j job) (result, error) {
 		compile := j.compile
 		if j.process == "" {
-			compile = func() ([]output, []string, error) { return fromLock(j.out, j.checkout) }
+			compile = func() ([]output, []string, error) { return fromLock(j) }
 		}
 		outputs, warnings, err := compile()
 		if err != nil {
@@ -217,15 +221,15 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 }
 
 // fromLock compiles the commit in the lock for sync.
-func fromLock(root, checkout string) ([]output, []string, error) {
-	r, err := openLocked(root)
+func fromLock(j job) ([]output, []string, error) {
+	r, err := openLocked(j.out)
 	if err != nil {
 		return nil, nil, err
 	}
 	if r.otherSource() {
 		return nil, nil, errors.New(otherSource)
 	}
-	tree, err := r.lockedTree(checkout)
+	tree, _, err := r.lockedTree(j)
 	if err != nil {
 		return nil, nil, err
 	}

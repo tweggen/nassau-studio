@@ -47,24 +47,41 @@ func (j job) checkLocked() (result, error) {
 			return result{}, err
 		}
 	} else {
-		tree, err := r.lockedTree(j.checkout)
+		ref := r.settings.Source.Ref
+		tree, from, err := r.lockedTree(j)
+		contained := true
+		if err == nil && !j.offline {
+			contained, err = from.Contains(ref, r.lock.Commit)
+		}
 		if err != nil {
-			hint := "To read the commit from a clone of the source, use --source DIR. "
-			if j.checkout != "" {
-				hint = ""
+			hint := ""
+			if j.checkout == "" {
+				hint = "To read the commit from a clone of the source, use --source DIR. "
+				if !j.offline {
+					hint += "To use only what an earlier run has fetched, use --offline. "
+				}
 			}
 			return result{}, fmt.Errorf("%w\n%sWithout the source, --digests-only compares with the lock alone", err, hint)
+		}
+		if !contained {
+			f.notContained(r.lock.Commit, ref, j.checkout)
 		}
 		var outputs []output
 		if outputs, warnings, err = r.compileLocked(tree); err != nil {
 			return result{}, err
 		}
 		f.compare(outputs)
+		if j.offline {
+			fmt.Fprintf(&f.text, "With --offline it was not tested whether %q of the source contains the commit in %s.\n", ref, project.LockName)
+		}
 	}
 
 	var again []string
 	if j.checkout != "" {
 		again = append(again, "--source", j.checkout)
+	}
+	if j.offline {
+		again = append(again, "--offline")
 	}
 	if j.out != "." {
 		again = append(again, "--out", j.out)
@@ -87,6 +104,17 @@ type findings struct {
 func (f *findings) differs(format string, args ...any) {
 	fmt.Fprintf(&f.text, format, args...)
 	f.found, f.stale = true, true
+}
+
+// notContained says that the locked commit is not in the history of ref. sync cannot change that.
+func (f *findings) notContained(commit, ref, checkout string) {
+	fetch := ""
+	if checkout != "" {
+		fetch = " If it is there already, fetch in the clone that --source names."
+	}
+	fmt.Fprintf(&f.text, "%q of the source does not contain the commit %s, which is in %s. Merge the commit into %q of the source, or run bahamas upgrade.%s\n\n",
+		ref, commit, project.LockName, ref, fetch)
+	f.found = true
 }
 
 func (f *findings) current(path string) { fmt.Fprintf(&f.text, "%s is current.\n", path) }

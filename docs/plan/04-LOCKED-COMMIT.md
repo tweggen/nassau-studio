@@ -1,6 +1,6 @@
 # The locked commit has to be on `source.ref`
 
-**Status:** draft, waits for the owner's approval.
+**Status:** approved by the owner on 2026-12-28, with yes to the question in §7. Being built.
 **Ticket:** STU-43. **Written against:** `1e13b8c` of this repository.
 **Changes:** what `bahamas check` means, as described in [`03-P2A-MANIFEST.md`](03-P2A-MANIFEST.md) §5 and §6. A bare §
 means a section of this plan.

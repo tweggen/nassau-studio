@@ -10,7 +10,7 @@ Download the binary for your system from the [releases](https://github.com/twegg
 an Intel or AMD processor:
 
 ```bash
-VERSION=v0.2.0
+VERSION=v0.3.0
 curl -fsSLO "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/bahamas_${VERSION}_linux_amd64"
 curl -fsSL "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/SHA256SUMS" | sha256sum --check --ignore-missing
 mkdir -p ~/.local/bin
@@ -136,12 +136,12 @@ process and the binding.
 ## 5. Check in CI
 
 Run the same `check` in CI. It fails when somebody edits a compiled file by hand, or changes the process without compiling
-it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.2.0_linux_amd64` from `SHA256SUMS`,
+it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.3.0_linux_amd64` from `SHA256SUMS`,
 so that nobody can exchange the binary unnoticed:
 
 ```yaml
 - run: |
-    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.2.0/bahamas_v0.2.0_linux_amd64"
+    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.3.0/bahamas_v0.3.0_linux_amd64"
     echo "<CHECKSUM>  bahamas" | sha256sum --check --strict
     chmod +x bahamas
     ./bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md
@@ -204,6 +204,8 @@ From now on:
 
 - **The process has changed:** run `bahamas upgrade` in each repository and open a pull request with the result. Until then
   a repository keeps its version. A new major version needs `bahamas upgrade --major`.
+- **`check` asks the server** whether the branch or tag in the manifest contains the commit in the lock, so it finds a
+  process that nobody has merged. Without a network, use `bahamas check --offline`, which leaves this out.
 - **You have changed `targets`, `tags` or `params`,** or somebody has edited a compiled file: run `bahamas sync`. It stays
   at the commit in the lock.
 

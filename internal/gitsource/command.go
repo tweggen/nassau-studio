@@ -18,34 +18,48 @@ type command struct{ global []string }
 // run runs a git command that has no reason to reach another machine, and lets it reach none. That
 // matters in a partial clone: git would fetch a missing file there, with the program that the
 // configuration of the clone names.
-func (c command) run(args ...string) ([]byte, error) { return c.start(nil, "", args) }
+func (c command) run(args ...string) ([]byte, error) { return c.runWith("", args...) }
 
 // runWith is run with a standard input.
 func (c command) runWith(input string, args ...string) ([]byte, error) {
-	return c.start(nil, input, args)
+	out, _, err := c.start(nil, input, args)
+	return out, err
 }
 
 // online runs a git command that may use the allowed protocols.
-func (c command) online(args ...string) ([]byte, error) { return c.start(schemes, "", args) }
+func (c command) online(args ...string) ([]byte, error) {
+	out, _, err := c.start(schemes, "", args)
+	return out, err
+}
 
-func (c command) start(protocols []string, input string, args []string) ([]byte, error) {
+// start also returns what git says beside its output, such as a warning.
+func (c command) start(protocols []string, input string, args []string) (out []byte, says string, err error) {
 	cmd := exec.Command("git", append(c.global[:len(c.global):len(c.global)], args...)...)
 	cmd.Env = environment(os.Environ(), protocols, isTerminal(os.Stdin))
 	cmd.Stdin = strings.NewReader(input)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	err = cmd.Run()
+	says = strings.TrimSpace(withoutCredentials(stderr.String()))
 	if errors.Is(err, exec.ErrNotFound) {
-		return nil, errNoGit
+		return nil, "", errNoGit
 	} else if err != nil {
-		message := strings.TrimSpace(withoutCredentials(stderr.String()))
+		message := says
 		if message == "" {
 			message = err.Error()
 		}
-		return nil, fmt.Errorf("git %s: %s", args[0], message)
+		return nil, "", &failed{fmt.Sprintf("git %s: %s", args[0], message), cmd.ProcessState.ExitCode()}
 	}
-	return stdout.Bytes(), nil
+	return stdout.Bytes(), says, nil
 }
+
+// failed is the error of a git that ran and did not end with 0.
+type failed struct {
+	message string
+	code    int
+}
+
+func (f *failed) Error() string { return f.message }
 
 var credentials = regexp.MustCompile(`://[^/@\s]*@`)
 

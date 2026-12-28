@@ -138,7 +138,9 @@ func (r *reader) settings(f manifestFile) Settings {
 	} else if err := gitsource.CheckURL(src.Git); err != nil {
 		r.bad([]string{"source", "git"}, "%s", err) // without the URL, which may contain a password
 	}
-	r.text(src.Ref, "source", "ref") // git checks the rest when it is looked up
+	if r.text(src.Ref, "source", "ref") && strings.EqualFold(src.Ref, "HEAD") { // git checks the rest when it is looked up
+		r.bad([]string{"source", "ref"}, "cannot be HEAD, which means something else in every clone; name a branch or a tag")
+	}
 	path := func(s, name string) {
 		if r.text(s, "source", name) {
 			if err := gitsource.CheckPath(s); err != nil {

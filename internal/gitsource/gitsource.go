@@ -93,6 +93,7 @@ type Repo struct {
 	command command
 	url     string // where to fetch from; empty for a checkout
 	dir     string // of a cache
+	offline bool   // a cache for which Tree fetches nothing
 }
 
 // Checkout returns the repository of a clone. Nothing is ever fetched for it.
@@ -138,6 +139,13 @@ func Cached(cache, url string) (*Repo, error) {
 	return r, nil
 }
 
+// Offline returns the same cache, but its Tree fetches nothing.
+func (r *Repo) Offline() *Repo {
+	o := *r
+	o.offline = true
+	return &o
+}
+
 func (r *Repo) exists() bool {
 	_, err := r.command.run("rev-parse", "--git-dir")
 	return err == nil
@@ -167,8 +175,64 @@ func (r *Repo) Latest(ref string) (string, error) {
 	return "", fmt.Errorf("the source repository has no tag and no branch %q", ref)
 }
 
+// Contains reports whether the history of a tag or branch has a commit that the repository has. For a
+// cache, the server says where the tag or branch is now.
+func (r *Repo) Contains(ref, commit string) (bool, error) {
+	if err := CheckCommit(commit); err != nil {
+		return false, fmt.Errorf("the commit %w", err)
+	}
+	find := r.Latest
+	if r.url == "" {
+		find = r.local
+	}
+	tip, err := find(ref)
+	if err != nil {
+		return false, err
+	}
+	_, err = r.command.run("merge-base", "--is-ancestor", commit, tip)
+	var no *failed
+	if !errors.As(err, &no) || no.code != 1 {
+		return err == nil, err
+	}
+	// Where the history ends early, git gives the same answer.
+	shallow, err := r.command.run("rev-parse", "--is-shallow-repository")
+	if err == nil && strings.TrimSpace(string(shallow)) != "false" {
+		err = fmt.Errorf("the history that the checkout has of %q does not say whether the commit %s is in it; %s", ref, commit, needsCompleteClone)
+	}
+	return false, err
+}
+
+// local returns the id of a tag or branch in a checkout. What the server had at the last fetch comes
+// before a local branch, which can have commits that nobody else has.
+func (r *Repo) local(ref string) (string, error) {
+	if err := CheckRef(ref); err != nil {
+		return "", fmt.Errorf("the ref %q %w", ref, err)
+	}
+	tag, branch := fullNames(ref)
+	names := []string{tag, "refs/remotes/origin/" + ref, branch}
+	out, says, err := r.command.start(nil, "", append([]string{"for-each-ref", "--format=%(objectname) %(refname)"}, names...))
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(says, "broken ref") {
+		// git leaves such a ref out and goes on. Then a later name would count in its place.
+		return "", fmt.Errorf("the checkout is damaged: git for-each-ref: %s", says)
+	}
+	ids := map[string]string{}
+	for line := range strings.Lines(string(out)) {
+		id, name, _ := strings.Cut(strings.TrimSpace(line), " ")
+		ids[name] = id // for-each-ref also returns the names below the ones asked for
+	}
+	for _, name := range names {
+		if id, ok := ids[name]; ok {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("the checkout has no tag %q and no branch of this name, neither from origin nor its own; fetch it there", ref)
+}
+
 // Tree returns the files of a commit. A commit that is missing is fetched first, unless the
-// repository is a checkout.
+// repository is a checkout or offline.
 func (r *Repo) Tree(commit string) (*Tree, error) {
 	if err := CheckCommit(commit); err != nil {
 		return nil, fmt.Errorf("the commit %w", err)
@@ -187,6 +251,9 @@ func (r *Repo) need(commit string) error {
 	}
 	if r.url == "" {
 		return fmt.Errorf("the checkout does not have the commit %s; %s", commit, needsCompleteClone)
+	}
+	if r.offline {
+		return fmt.Errorf("the cache does not have the commit %s; run the command once without --offline", commit)
 	}
 	for _, refspecs := range [][]string{
 		{commit + ":refs/bahamas/commits/" + commit}, // the ref keeps it from being removed as unused
