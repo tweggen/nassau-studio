@@ -133,8 +133,8 @@ thinktank = "…"
 Bahamas runs the installed `git`. It has the user's credentials, and everyone who has a repository has it. A Git
 library in Go would be the largest dependency by far.
 
-1. **In a cache**, a bare repository under the user's cache directory, one per URL. `upgrade` always fetches the
-   `ref`. `sync` and `check` fetch the locked commit, and only if it is not there yet.
+1. **In a cache**, a bare repository under the user's cache directory, one per URL. `upgrade` always asks the server
+   for the commit of `ref`. `sync` and `check` use the locked one. A commit is fetched only if it is not there yet.
 2. **From a checkout, with `sync --source DIR` or `check --source DIR`.** `DIR` is a clone that has the locked commit.
    Nothing is fetched. This is for CI, where the checkout action has the credentials, and for working offline.
    Uncommitted changes in `DIR` do not count, and it does not matter where `DIR` was cloned from, because the digests
@@ -420,4 +420,5 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - 2026-12-28: after the GREEN round, from the owner's answer to question 1: backer takes the place of QBX as the pilot
   (§7, §8, §10, §12). Not reviewed again.
 - 2026-12-28: step 1 (STU-32) corrected §5: a partial clone does run a command from its configuration, unless every
-  protocol is forbidden, and only the digests show that a clone is genuine.
+  protocol is forbidden, and only the digests show that a clone is genuine. Its review: NOT GREEN with 3 required
+  changes, then GREEN.

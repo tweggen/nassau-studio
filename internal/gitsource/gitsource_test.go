@@ -222,6 +222,9 @@ func TestTreeFetchesOnlyWhatIsMissing(t *testing.T) {
 	if got := readFile(t, c, old, "a.md"); got != "old" {
 		t.Errorf("got %q", got)
 	}
+	if _, err := c.command.run("rev-parse", "--verify", "refs/bahamas/commits/"+old); err != nil {
+		t.Errorf("no ref keeps the commit from being removed: %v", err)
+	}
 	_, err := c.Tree(strings.Repeat("1", 40))
 	wantError(t, err, "does not have the commit")
 
@@ -309,6 +312,8 @@ func TestNoCommandOfTheCloneRuns(t *testing.T) {
 	blob := r.git("rev-parse", "HEAD:a.md")
 	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
 	touch := "echo >'" + ran + "'"
+	before := noLazyFetch
+	t.Cleanup(func() { noLazyFetch = before })
 	for name, config := range map[string][]string{
 		"file": {"remote.origin.uploadpack", touch + "; git-upload-pack"},
 		"ssh":  {"remote.origin.url", "ssh://example.invalid/a", "core.sshCommand", touch + "; false", "ssh.variant", "ssh"},
@@ -379,7 +384,7 @@ func TestParallelRuns(t *testing.T) {
 	}
 }
 
-// Another run holds the lock of a ref: the commit arrives, but the fetch fails.
+// Another run holds the locks of the refs: the commit arrives, but every fetch fails.
 func TestLockedRef(t *testing.T) {
 	r := newRepo(t)
 	allowFiles(t)
@@ -389,7 +394,9 @@ func TestLockedRef(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(strings.TrimSpace(string(dir)), "refs/bahamas/commits", id+".lock"), "")
+	for _, ref := range []string{"commits/" + id, "all/heads/main"} {
+		write(t, filepath.Join(strings.TrimSpace(string(dir)), "refs/bahamas", ref+".lock"), "")
+	}
 	if got := readFile(t, c, id, "a.md"); got != "text" {
 		t.Errorf("got %q", got)
 	}
@@ -601,9 +608,9 @@ func TestEnvironment(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 
-	from := []string{"PATH=x", "GIT_DIR=x", "GIT_CONFIG_PARAMETERS=x", "GIT_ALLOW_PROTOCOL=ext", "GIT_SSH_COMMAND=ssh", "GIT_CONFIG_KEY_0=x"}
+	from := []string{"PATH=x", "GIT_DIR=x", "GIT_CONFIG_PARAMETERS=x", "GIT_ALLOW_PROTOCOL=ext", "GIT_SSH_COMMAND=ssh", "GIT_CONFIG_KEY_0=x", "GIT_TERMINAL_PROMPT=0"}
 	got := strings.Join(environment(from, []string{"https", "ssh"}, true), " ")
-	want := "PATH=x GIT_SSH_COMMAND=ssh GIT_CONFIG_KEY_0=x LC_ALL=C GIT_ALLOW_PROTOCOL=https:ssh GIT_NO_LAZY_FETCH=1 GIT_NO_REPLACE_OBJECTS=1"
+	want := "PATH=x GIT_SSH_COMMAND=ssh GIT_CONFIG_KEY_0=x GIT_TERMINAL_PROMPT=0 LC_ALL=C GIT_ALLOW_PROTOCOL=https:ssh GIT_NO_LAZY_FETCH=1 GIT_NO_REPLACE_OBJECTS=1"
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
