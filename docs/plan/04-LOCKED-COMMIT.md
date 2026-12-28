@@ -16,8 +16,8 @@ manifest names. So this passes:
 2. Set `ref` back to `main` by hand, in the manifest and in the lock.
 
 `bahamas check --source` then says that everything is current, and agents follow a text that nobody approved. The pull
-request shows a new commit in the lock and a new text, but no change in the manifest, which is the file that
-reviewers are told to read closely. The review of cyber's first manifest found this. It was reproduced with `v0.2.0` on
+request shows a new commit in the lock and a new text, but no change in the manifest, although that is the file whose
+changes a reviewer has to check by the process. The review of cyber's first manifest found this. It was reproduced with `v0.2.0` on
 2026-12-28.
 
 **Decided by the owner on 2026-12-28:** the test belongs in `bahamas check`, not in the workflow of each repository.
@@ -31,11 +31,11 @@ points to, or one before it in its history.
 |---|---|
 | `ref` contains the commit | goes on as today |
 | `ref` does not contain it | 1, names the commit and `ref`; goes on and reports what else it finds |
-| The source has no tag and no branch with this name | stops with 2 |
+| The source has no tag and no branch with this name, or with `--source` the clone has none | stops with 2 |
 | The clone is shallow, and the commit is not found in the history it has | stops with 2 and asks for a complete clone |
 
-- **The message says what to do:** merge the commit in the source, or run `bahamas upgrade`. It does not propose `sync`,
-  which would write the same text again.
+- **The message says what to do:** merge the commit in the source, or run `bahamas upgrade`; with `--source` also: fetch
+  in the clone, which may be out of date. It does not propose `sync`, which would write the same text again.
 - **`check --digests-only` does not find it**, because it has no source. Its documentation says so.
 - **`upgrade` needs no test:** it takes the commit from `ref`.
 - **`sync` stays as it is.** It writes what the lock says, also without a network, and `check` judges the result.
@@ -60,6 +60,8 @@ With `--source DIR` nothing is fetched, so the clone has to answer. The first of
 - **`origin/main` comes before the local `main`,** because the local one can contain commits that nobody has pushed, or
   can be far behind.
 - **Only the first one counts.** If any of them were enough, a local branch could stand in for the merge.
+- **`HEAD` is refused as a name,** or a clone would accept it through `refs/remotes/origin/HEAD`. `upgrade` does not find
+  it today either.
 - A clone whose remote has another name than `origin` falls back to its local branch. The reference says so.
 - The clone is trusted for this. Its files are checked against digests, but its history is not: whoever can write into
   the clone can forge it. In CI the job makes the clone itself, and a pull request in the repository that is checked
@@ -77,7 +79,8 @@ if the locked commit is not in the cache. To know what `ref` contains, it has to
 **Proposed:** `check` without `--source` asks the server for `ref`, as `upgrade` does, and stops with 2 if it cannot. The
 message names `--source` and `--digests-only`, as today.
 
-- It costs about 0.7 seconds, measured against GitHub, and `check` no longer works offline without `--source`.
+- It costs about 0.7 seconds, measured against GitHub, and a fetch when `ref` has moved. `check` without `--source` then
+  no longer works offline, and for a private source it needs your credentials every time.
 - In return, `check` means the same everywhere. If only the form with `--source` tested this, a developer would see
   green and CI red for the same files.
 - A warning in place of the error was considered. A CI job without `--source` would then pass whenever the server does
@@ -86,7 +89,9 @@ message names `--source` and `--digests-only`, as today.
 ## 5. What it still does not find
 
 - **An older commit of `ref`.** Somebody can set the lock back to an earlier approved version, with matching digests. The
-  text was approved once, and the version in its first line goes down in the diff.
+  text was approved once.
+- **A tag in the source with the name of the branch.** `upgrade` and `check` prefer a tag, so a tag `main` on an unmerged
+  commit wins over the branch. Whoever can push to the source can do that. Bahamas trusts what the source calls `main`.
 - **A lock whose commit is another one with the same files,** if `ref` contains it. The text is the same.
 - **Anything in a public repository before the merge.** Its CI has only `--digests-only`. The nightly job of the source
   finds it by the next morning.
@@ -97,23 +102,24 @@ One ticket and one PR each, each after the one before it.
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | The test in `check`, with the reference and `docs/getting-started.md` | studio | each row of §2 and each line of §3 has a test that fails without it, for the cache and for `--source`; a local branch with an unmerged commit does not count; the case in §1 is a test; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
-| 2 | Release `v0.3.0` | studio | the owner has pushed the tag |
+| 1 | The test in `check`, with the reference | studio | each row of §2 has a test that fails without it, in each form in which it can occur; so has each rule of §3, for `--source`; without `--source`, `check` stops with 2 if the server does not answer; a local branch with an unmerged commit does not count; the case in §1 is a test; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
+| 2 | Release `v0.3.0` | studio | `docs/getting-started.md` names `v0.3.0`, in the last PR before the tag; the owner has pushed the tag |
 | 3 | The new version in CI | process | `tests/install.sh` has `v0.3.0`; the nightly job finds a repository with an unmerged commit, shown by a case in `tests/repositories-test.sh`; the job is green for the real list |
-| 4 | The new version in CI | cyber (CYB), backer (BAK), studio | the version and checksum in the workflow are new; CYB-544 is closed |
+| 4 | The new version in CI | cyber (CYB), backer (BAK) | the version and checksum in the workflow are new; CYB-544 is closed |
 
 - **Step 3 has to change the test there.** `repositories-test.sh` checks against its own checkout. In a pull request the
   commit under test is not on `origin/main` there, so the new `check` would rightly report it. The test needs a clone in
-  which that commit is on `main`.
-- **For cyber the test takes effect with step 4,** in its pull requests. backer and `nassau-studio` only use
-  `--digests-only`, so there the new version changes nothing but keeps the versions together.
-- cyber and backer are changed by tickets of their own. I write the texts, the owner files them.
+  which that commit is on `main` and on the other branch that one case uses, and `repositories.sh` a way to name that clone.
+- **For cyber the test takes effect with step 4,** in its pull requests. backer only uses
+  `--digests-only`, so there the new version finds nothing more and only keeps the versions together. `nassau-studio`
+  builds Bahamas from its own code in CI and has no version to raise.
+- cyber and backer are changed by tickets of their own. The coordinator writes the texts, the owner files them.
 - **P2a's gate does not wait for this.** Until step 4, whoever reviews an upgrade confirms that the commit is on `main`.
 
 ## 7. Question for the owner
 
 **May `check` without `--source` need the network every time (§4)?** Recommended: yes. CI of cyber and the nightly job
-use `--source` and are not affected. A developer who is offline uses `--source` with a clone, or `--digests-only`.
+use `--source` and are not affected. For a developer it costs what §4 lists. One who is offline uses `--source` with a clone, or `--digests-only`.
 
 ## 8. Not verified
 
@@ -124,3 +130,6 @@ use `--source` and are not affected. A developer who is offline uses `--source` 
 ## 9. Review log
 
 - 2026-12-28: drafted.
+- 2026-12-28: Fable round 1: NOT GREEN, 3 required changes, all applied: `nassau-studio` has no version to raise in step 4,
+  a tag with the name of a branch is named in §5, and the gate of step 1 says which test belongs to which form. The
+  optional points are applied too.
