@@ -363,6 +363,8 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
    use of AI generated code", and private repositories cost 10 euros a month for ten. Codeberg's terms forbid projects
    that "mostly consist of code written by 'generative AI'-tools".
    - The adapter would be one for Forgejo, the software of both hosts, so it does not depend on this choice.
+   - To settle before a move: a subscription is only for legal entities, which by the price page includes sole
+     proprietors, and a public repository is free only with an open-source licence, which QBX does not have.
    - Not known yet: how much CI OpenCommit offers. Its pages on runners and limits are still empty.
    - What speaks against waiting: until then nothing tests whether the capabilities for code host and CI fit anything
      but GitHub.
@@ -399,3 +401,5 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
   names what speaks against it, and the design agrees with the plan again.
 - 2026-12-28: Fable round 2: NOT GREEN, 2 required changes: when a finding ends a command, and how `ref` is checked.
   Both applied, with the four optional points. OpenCommit took the place of Codeberg (owner).
+- 2026-12-28: Fable round 3: GREEN. One optional point applied: what OpenCommit requires for private and for free
+  repositories.
