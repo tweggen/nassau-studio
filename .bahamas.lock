@@ -9,16 +9,16 @@ git = "https://github.com/tweggen/nassau-process"
 ref = "main"
 process = "process"
 binding = "bindings/bare.toml"
-commit = "68ca022721de7e958d44a6b1e3dc8ebafe260550"
+commit = "d89a6c9359a7f9ef97de5f4445514dfd615f0b69"
 
 [params.github]
 repo = "tweggen/nassau-studio"
 
 [process]
 name = "nassau"
-version = "1.0.0"
+version = "1.1.0"
 output = "NASSAU-PROCESS.md"
-sha256 = "0f45b1edef09acb8fd0b1d62dc495e0da7d54ef4fb92ca2f6ecb15ebf091bbfc"
+sha256 = "659c4cefd0dedfd97652e22121d1afd792f2cac081e0962fde9d8dc736d51b66"
 
 [binding]
 name = "bare"
@@ -30,5 +30,5 @@ github = "builtin"
 notes = "builtin"
 
 [outputs]
-"AGENTS.md" = "16586020afdb3ce7d5edbeb755e04ec73a5c0110a9cfacd1b1c56564c39dba58"
-"NASSAU-PROCESS.md" = "a08eded95a3265fcd25113919f6a9a3339d6cd04249baf5d1524bb3c20db669e"
+"AGENTS.md" = "a8c9c56db0c7c4e9ca29be47d8a9f1acb3d5d94ef6f5ee7d0c85cc55a707a58f"
+"NASSAU-PROCESS.md" = "cf878e63c01f3ae8ee7636a47927e9d69ef63d7809eaeb203e7364ce001f096b"
