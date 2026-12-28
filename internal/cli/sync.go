@@ -81,11 +81,16 @@ func parseJob(command string, args []string) (job, error) {
 		return job{}, fmt.Errorf("unexpected argument %q", set.Arg(0))
 	}
 	named := "" // an argument that belongs to the form without a manifest
+	noSource := false
 	set.Visit(func(f *flag.Flag) {
 		if f.Name != "out" && f.Name != "source" {
 			named = f.Name
 		}
+		noSource = noSource || f.Name == "source" && j.checkout == ""
 	})
+	if noSource {
+		return job{}, errors.New("--source needs a directory")
+	}
 	if named == "" && command == "sync" { // check reads no lock yet
 		return j, nil
 	}
@@ -192,7 +197,7 @@ func runJob(name string, args []string, stdout, stderr io.Writer, do func(job, [
 
 func warn(stderr io.Writer, warnings []string) {
 	for _, w := range warnings {
-		fmt.Fprintf(stderr, "bahamas: warning: %s\n", w)
+		fmt.Fprintf(stderr, "bahamas: warning: %s\n", visible(w))
 	}
 }
 

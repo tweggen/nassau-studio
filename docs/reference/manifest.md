@@ -29,7 +29,7 @@ repo = "example/project"
 | `targets` | `agents-md`, `claude-md` or `cursor-rules`; at least one |
 | `tags` | the tags that apply; each has to be in the `tags` of the process; optional |
 | `source.git` | the Git repository with the process, by `https://` or `ssh://` |
-| `source.ref` | the tag or branch that `upgrade` follows; if there are both, the tag |
+| `source.ref` | the name of the tag or branch that `upgrade` follows, without `refs/heads/`; if there are both, the tag. A commit is not possible, because the lock has it |
 | `source.process` | the directory of the [process source](process-source.md) in that repository; `.` if it is the root |
 | `source.binding` | the [binding](bindings.md) in that repository |
 | `params.ADAPTER.NAME` | a parameter of an adapter, by the name the binding gives the adapter; wins over the binding; optional |
@@ -39,6 +39,7 @@ repo = "example/project"
 - **The URL cannot contain a password or a token,** because the file is checked in. `git` gets them from its credential
   helper, or from your key with `ssh://`. The short form `git@example.com:team/process.git` is written as
   `ssh://git@example.com/team/process.git`.
+- Paths are written with `/` and cannot contain `..` or start with `-`.
 - The process, the binding and its adapters have to be in the same repository, or built in. A symbolic link or a
   submodule on the way to one of their files is an error.
 

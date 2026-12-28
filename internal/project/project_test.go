@@ -160,6 +160,9 @@ func TestLockDefects(t *testing.T) {
 		{`"NASSAU.md" = "` + digest, `"/etc/x" = "` + digest, `outputs."/etc/x" is not a path in this repository`},
 		{`"NASSAU.md" = "` + digest, `"NASSAU.md" = "x`, `outputs."NASSAU.md" is not a SHA-256 digest`},
 		{"[binding]", "[binding]\nmore = 1", "unknown key binding.more"},
+		{`name = "house"`, `name = ""`, "binding.name is missing"},
+		{"name = \"house\"\nsha256 = \"" + digest, "name = \"house\"\nsha256 = \"x", "binding.sha256 is not a SHA-256 digest"},
+		{"[adapters]\n", "[adapters]\n\"\\u001b\" = \"x\"\n", `adapters."\x1b" is not a SHA-256 digest`},
 	} {
 		_, err := parseLock([]byte(replaced(t, text, [2]string{c[0], c[1]})))
 		if err == nil || !strings.Contains(err.Error(), c[2]) {

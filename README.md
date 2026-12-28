@@ -28,8 +28,9 @@ files by hand. Replacing a tool should mean editing only the binding.
 
 ## Start here
 
-Bahamas is one static binary. `bahamas sync` writes the compiled files, `bahamas check` verifies them in CI,
-and `bahamas adapter check` checks an adapter. It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`.
+Bahamas is one static binary. `bahamas sync` writes the compiled files, `bahamas upgrade` does so
+from the newest version of the process, `bahamas check` verifies them in CI, and `bahamas adapter check` checks an
+adapter. It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`.
 
 - [Getting started](docs/getting-started.md): from nothing to compiled files, in ten minutes
 - [Writing an adapter](docs/writing-an-adapter.md): teach it a tool, also for vendors
@@ -39,7 +40,7 @@ and `bahamas adapter check` checks an adapter. It writes for `CLAUDE.md`, `AGENT
 
 ## What is planned
 
-Later phases add versioned rollout, multi-repository workspaces and automation after a merge.
+Later phases add a guided start for existing repositories, multi-repository workspaces and automation after a merge.
 
 Bahamas ships no process of its own, and it is not a tracker, a knowledge store or a chat client.
 

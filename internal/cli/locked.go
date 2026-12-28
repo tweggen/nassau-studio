@@ -37,7 +37,9 @@ type repository struct {
 	lockText string
 }
 
-func openRepository(root string) (*repository, error) {
+// openRepository reads the manifest and the lock in root. instead is what a command can do without a
+// manifest.
+func openRepository(root, instead string) (*repository, error) {
 	if err := checkRoot(root); err != nil {
 		return nil, err
 	}
@@ -47,8 +49,7 @@ func openRepository(root string) (*repository, error) {
 		return nil, err
 	}
 	if r.settings == nil {
-		return nil, fmt.Errorf("%s does not exist; create it, or name a process and a binding with --process, --binding and --target",
-			filepath.ToSlash(filepath.Join(root, project.ManifestName)))
+		return nil, fmt.Errorf("%s does not exist; create it%s", filepath.ToSlash(filepath.Join(root, project.ManifestName)), instead)
 	}
 	r.lock, r.lockText, err = project.ReadLock(root)
 	return r, err
@@ -75,7 +76,13 @@ func (r *repository) load(from *gitsource.Repo, commit string) (*loaded, error) 
 	if err != nil {
 		return nil, err
 	}
-	in := func(err error) error { return fmt.Errorf("in commit %s of the source:\n%w", commit, err) }
+	in := func(err error) error {
+		with := ""
+		if len(r.settings.Params) > 0 {
+			with = ", with [params] of " + project.ManifestName
+		}
+		return fmt.Errorf("in commit %s of the source%s:\n%w", commit, with, err)
+	}
 	src := r.settings.Source
 	dir, err := fs.Sub(tree, src.Process)
 	if err != nil {
@@ -147,7 +154,7 @@ func (r *repository) read(path string) (string, bool, error) { return target.Rea
 // fromLock compiles the commit in the lock. checkout is a clone of the source to read from instead
 // of the cache, or empty.
 func fromLock(root, checkout string) ([]output, []string, error) {
-	r, err := openRepository(root)
+	r, err := openRepository(root, ", or name a process and a binding with --process, --binding and --target")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -209,7 +216,7 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	}
 
 	stopped := func(err error) int { return fail(stderr, "upgrade stopped, and nothing was written:\n"+err.Error()) }
-	r, err := openRepository(*root)
+	r, err := openRepository(*root, "")
 	if err != nil {
 		return stopped(err)
 	}

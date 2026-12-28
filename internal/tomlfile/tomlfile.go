@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -184,7 +185,7 @@ func Key(parts ...string) string {
 		if bareKey.MatchString(p) {
 			quoted[i] = p
 		} else {
-			quoted[i] = `"` + p + `"`
+			quoted[i] = strconv.Quote(p)
 		}
 	}
 	return strings.Join(quoted, ".")

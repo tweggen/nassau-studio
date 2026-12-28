@@ -181,7 +181,12 @@ func Leftovers(p Process, names, earlier []string, read func(string) (string, bo
 		places[p.path(name)] = true
 	}
 	for _, name := range names {
-		delete(places, p.path(name))
+		for path := range places {
+			// Where upper and lower case are the same, this is the file that is needed.
+			if strings.EqualFold(path, p.path(name)) {
+				delete(places, path)
+			}
+		}
 	}
 	var files []File
 	for _, path := range slices.Sorted(maps.Keys(places)) {
@@ -206,12 +211,12 @@ func Leftovers(p Process, names, earlier []string, read func(string) (string, bo
 	return files, nil
 }
 
-// Owned returns what Bahamas owns of the file, in the form that a digest is taken of.
+// Owned returns what Bahamas owns of the file, in the form that a digest is taken of: with LF.
 func (f File) Owned() string {
 	if f.Part != "" {
-		return normalize(f.Part)
+		return f.Part
 	}
-	return normalize(f.Want)
+	return f.Want
 }
 
 // normalize makes all line ends LF. A checkout on Windows can have CRLF, which is no difference.

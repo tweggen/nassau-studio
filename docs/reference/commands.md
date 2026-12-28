@@ -30,14 +30,15 @@ write the files. `check` compares them with the result, writes nothing, and is m
 
 - **`upgrade`** looks up `ref`, compiles that commit, and writes the files and the lock. It prints the old and the new
   version and commit. It is the only command that changes the commit in the lock.
+  The first `upgrade` creates the lock; without one, `sync` stops.
 - **A new major version** needs `--major`. Without it, `upgrade` writes nothing and exits with 1. An older version is
   accepted and named. If the name of the process changes too, the versions are not compared.
 - **`sync`** compiles the commit in the lock again, for example after an output was edited or after `targets`, `tags` or
   `params` changed in the manifest. If `[source]` changed, it stops and asks for `upgrade`.
 - **`sync` stops if the files of the commit do not have the digests in the lock.** Then the lock was edited, or
   `--source` is not the source that the lock was made from.
-- **What is left over** from a target that is no longer chosen, or from an earlier name of the process or its output, is
-  reported and never deleted. The exit code is then 1.
+- **What is left over** from a target that is no longer chosen is reported and never deleted. The exit code is then 1. A
+  file under an earlier name of the process or its output is only reported by the run that changes the name in the lock.
 - **The source is read with the installed `git`,** 2.29 or newer, with your credentials. Copies are kept in the
   directory for caches of your system, under `bahamas/git`. They can be deleted at any time.
 
@@ -101,5 +102,6 @@ Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-r
   ends with CRLF, the part between the markers is written that way too.
 - All files are prepared before the first one is replaced. If replacing fails, the earlier ones are
   put back. The lock is one of these files, and the last one.
-- Where a file is a symbolic link, the file it leads to is written and the link stays.
+- Where a file is a symbolic link, the file it leads to is written and the link stays. If that is outside of the
+  directory given by `--out`, or in `.git`, nothing is written: someone else's branch could otherwise choose any file of yours.
 - The `sync` command that `check` prints is quoted for a POSIX shell.

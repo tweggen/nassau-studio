@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.nassau-records.de/bahamas/internal/adapter"
 	"go.nassau-records.de/bahamas/internal/diag"
@@ -89,14 +90,28 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+// visible replaces the characters that can control a terminal or turn around a line. Messages show
+// parts of files that may come from someone else.
+func visible(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)) {
+			fmt.Fprintf(&b, "\\u%04x", r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func fail(stderr io.Writer, message string) int {
-	fmt.Fprintf(stderr, "bahamas: %s\n", message)
+	fmt.Fprintf(stderr, "bahamas: %s\n", visible(message))
 	return exitError
 }
 
 // write reports a failed write, for example to a full disk, instead of exiting with 0.
 func write(stdout, stderr io.Writer, text string) int {
-	if _, err := io.WriteString(stdout, text); err != nil {
+	if _, err := io.WriteString(stdout, visible(text)); err != nil {
 		return fail(stderr, err.Error())
 	}
 	return exitOK

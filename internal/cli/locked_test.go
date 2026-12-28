@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -158,7 +160,7 @@ func TestUpgradeAndSync(t *testing.T) {
 	p := newProject(t)
 	first := p.git("rev-parse", "HEAD")
 	p.stops("sync", "there is no .bahamas.lock yet; run bahamas upgrade")
-	p.run(0, "upgrade", "The first version here is lighthouse ", "(commit "+first[:12]+")", lighthouse+" is written", ".bahamas.lock is written")
+	p.run(0, "upgrade", "The first version here is lighthouse ", "(commit "+first[:12]+")", lighthouse+" is written.\n.bahamas.lock is written.\n")
 	lock := p.read(".bahamas.lock")
 	for _, s := range []string{`commit = "` + first + `"`, `files = "`, `github = "builtin"`, `"` + lighthouse + `" = "`} {
 		if !strings.Contains(lock, s) {
@@ -354,6 +356,7 @@ func TestEditedLock(t *testing.T) {
 		"process": {line("output = ") + "\n" + line("sha256 = "), line("output = ") + "\nsha256 = " + zeros, ": process."},
 		"adapter": {line("files = "), "files = " + zeros, ": adapters."},
 		"builtin": {`github = "builtin"`, "github = " + zeros, ": adapters."},
+		"binding": {"name = \"files\"\n" + line("sha256 = \""+digestOf(t, filepath.Join(p.source, "bindings/files.toml"))), "name = \"files\"\nsha256 = " + zeros, ": binding."},
 		"missing": {line("commit = "), `commit = "` + strings.Repeat("1", 40) + `"`, "does not have the commit"},
 	} {
 		if !strings.Contains(good, c[0]) {
@@ -409,7 +412,12 @@ func TestUnreadableFiles(t *testing.T) {
 	if err := os.Remove(p.path(".bahamas.toml")); err != nil {
 		t.Fatal(err)
 	}
-	p.stops("upgrade", ".bahamas.toml does not exist")
+	if out := p.run(2, "upgrade", ".bahamas.toml does not exist; create it"); strings.Contains(out, "--process") {
+		t.Errorf("upgrade has no argument --process:\n%s", out)
+	}
+	p.run(2, "upgrade --nope", "nope")
+	p.run(2, "upgrade --major x", `unexpected argument "x"`)
+	p.run(2, "sync --source=", "--source needs a directory")
 }
 
 func TestSourceDoesNotCompile(t *testing.T) {
@@ -470,16 +478,37 @@ func TestLeftToDoByHand(t *testing.T) {
 		t.Error("the digest depends on the text around the markers")
 	}
 
+	// Markers that a person has put there are not left over.
+	p.manifest(`targets = ["claude-md"]`, "")
+	p.run(1, "sync", "remove the part of AGENTS.md")
+	edit(t, p.path("AGENTS.md"), to("<!-- bahamas:process-begin -->\n<!-- bahamas:process-end -->\n"))
+	p.run(0, "sync")
+
 	// The process gets another name for its output.
 	p.change("process/process.toml", `output = "`+lighthouse+`"`, `output = "HARBOUR.md"`)
 	p.commit()
 	edit(t, p.path("CLAUDE.md"), to("@HARBOUR.md\n"))
 	p.run(1, "upgrade", "HARBOUR.md is written", "To do by hand: delete "+lighthouse)
+
+	// Only upper and lower case change. On some systems that is the same file.
+	p.change("process/process.toml", `output = "HARBOUR.md"`, `output = "Harbour.md"`)
+	p.commit()
+	edit(t, p.path("CLAUDE.md"), to("@Harbour.md\n"))
+	if out := p.run(0, "upgrade"); strings.Contains(out, "delete") {
+		t.Errorf("the file that is needed is to be deleted:\n%s", out)
+	}
 }
 
 func TestFailedWriteKeepsTheLock(t *testing.T) {
 	p := newProject(t)
 	p.run(0, "upgrade")
+	p.manifest(`targets = ["claude-md", "cursor-rules"]`, "")
+	edit(t, p.path(".cursor"), to("a file in the way"))
+	p.stops("sync", ".cursor")
+	p.stops("upgrade", ".cursor")
+	if err := os.Remove(p.path(".cursor")); err != nil {
+		t.Fatal(err)
+	}
 	p.manifest(`targets = ["agents-md", "claude-md"]`, "")
 	if err := os.Symlink("nowhere", p.path("AGENTS.md")); err != nil {
 		t.Skip("no symbolic links here:", err)
@@ -487,6 +516,101 @@ func TestFailedWriteKeepsTheLock(t *testing.T) {
 	p.replace(p.path(lighthouse), "Every change", "No change")
 	p.stops("sync", "nowhere")
 	p.stops("upgrade", "nowhere")
+}
+
+// Someone else's branch can contain links and choose the text. It must not reach other files.
+func TestLinksLeadNowhereElse(t *testing.T) {
+	p := newProject(t)
+	p.run(0, "upgrade")
+	outside := t.TempDir()
+	profile := filepath.Join(outside, "profile")
+	edit(t, profile, to("mine\n"))
+	link := func(to, name string) {
+		t.Helper()
+		os.Remove(p.path(name))
+		if err := os.Symlink(to, p.path(name)); err != nil {
+			t.Skip("no symbolic links here:", err)
+		}
+	}
+	untouched := func() {
+		t.Helper()
+		if data, _ := os.ReadFile(profile); string(data) != "mine\n" {
+			t.Errorf("the file outside is now\n%s", data)
+		}
+		if entries, _ := os.ReadDir(outside); len(entries) != 1 {
+			t.Errorf("the directory outside has %v", entries)
+		}
+	}
+	link(profile, lighthouse)
+	p.stops("sync", lighthouse+" leads out of the directory through a symbolic link")
+	p.stops("upgrade", "remove the link")
+	untouched()
+
+	if err := os.Remove(p.path(lighthouse)); err != nil {
+		t.Fatal(err)
+	}
+	p.manifest(`targets = ["cursor-rules"]`, "")
+	link(outside, ".cursor")
+	p.stops("sync", ".cursor/rules/lighthouse.mdc leads out")
+	untouched()
+
+	// A hook of git is inside, and git would run it.
+	hook := p.path(".git/hooks/post-checkout")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	edit(t, hook, to("mine\n"))
+	p.manifest(`targets = ["claude-md"]`, "")
+	link(filepath.Join(".git", "hooks", "post-checkout"), lighthouse)
+	p.stops("sync", lighthouse+" leads to the files of git")
+
+	// A link inside of the repository stays, and the file it leads to is written.
+	if err := os.Remove(p.path(".cursor")); err != nil {
+		t.Fatal(err)
+	}
+	p.manifest(`targets = ["claude-md"]`, "")
+	if err := os.Mkdir(p.path("docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	edit(t, p.path("docs/process.md"), to(""))
+	link(filepath.Join("docs", "process.md"), lighthouse)
+	p.run(0, "sync", lighthouse+" is written")
+	if info, err := os.Lstat(p.path(lighthouse)); err != nil || info.Mode()&os.ModeSymlink == 0 || !strings.Contains(p.read("docs/process.md"), "Compiled by bahamas") {
+		t.Errorf("the link was not followed: %v", err)
+	}
+}
+
+func TestMessagesControlNoTerminal(t *testing.T) {
+	p := newProject(t)
+	p.run(0, "upgrade")
+	manifest, lock := p.read(".bahamas.toml"), p.read(".bahamas.lock")
+	zeros := `"` + strings.Repeat("0", 64) + `"`
+	for name, c := range map[string][3]string{
+		"key":     {manifest + "\"x\\u001b[2J\" = 1\n", lock, `x\x1b[2J`},
+		"adapter": {manifest + "[params.\"a\\u001b\"]\n", lock, `a\x1b`},
+		"output":  {manifest, lock + "\"a\\u001b\\u202eb\" = " + zeros + "\n", `delete a\u001b\u202eb`},
+	} {
+		edit(t, p.path(".bahamas.toml"), to(c[0]))
+		edit(t, p.path(".bahamas.lock"), to(c[1]))
+		if name == "output" {
+			if err := os.WriteFile(p.path("a\u001b\u202eb"), []byte("<!-- Compiled by bahamas: x -->\n"), 0o644); err != nil {
+				continue // Windows has no such names
+			}
+		}
+		_, stdout, stderr := run("sync", "--out", p.root)
+		if out := stdout + stderr; strings.ContainsAny(out, "\u001b\u202e") || !strings.Contains(out, c[2]) {
+			t.Errorf("%s: got %q", name, out)
+		}
+	}
+}
+
+func digestOf(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
 // The form without a manifest works as before, also where there is one.
