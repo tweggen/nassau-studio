@@ -173,7 +173,22 @@ Nassau's process and bindings are its first content, kept in a separate, private
 ### Why compile instead of loading source plus binding
 
 The agent should see the shortest **concrete** text:
-- Abstract wording is likely longer than concrete wording. P1 measures this on Nassau's source.
+- This section used to assume that abstract wording is longer than concrete wording. P1 measured it: the source alone
+  has fewer words than either compiled text, and in bytes it lies between the two. But an agent would need the
+  binding and the adapters as well. Together they are longer than the compiled text, by 47 % (house) and 37 % (bare)
+  in words, and by 73 % and 56 % in bytes:
+
+  | Nassau's process, 2026-12-27, for `claude-md` | Words | Bytes |
+  |---|---|---|
+  | written by hand, before P1 | 1651 | 9913 |
+  | source alone, with its `process.toml` | 1609 | 10621 |
+  | source with the house binding and its adapters | 2643 | 18826 |
+  | compiled with the house binding | 1801 | 10893 |
+  | source with the bare binding and its adapters | 2291 | 15777 |
+  | compiled with the bare binding | 1677 | 10115 |
+
+  With the house binding, the compiled text is about 10 % longer than the one written by hand: every `gh` call
+  names its repository now, and one rule was added. Tokens were not measured.
 - Every rule would need a mapping from capability to tool, which the model can get wrong.
 - A shared text carries sections that do not apply.
 

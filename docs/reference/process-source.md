@@ -1,7 +1,7 @@
 # The process source
 
 **Format 0.** It may change until version 1 is declared. The capabilities, their arguments and the
-note keys are in [`vocabulary.toml`](../../internal/vocab/vocabulary.toml). What replaces a placeholder
+note keys are in the [vocabulary](vocabulary.md). What replaces a placeholder
 comes from [adapters](adapters.md), which a [binding](bindings.md) chooses.
 [`examples/process`](../../examples/process) uses everything on this page.
 

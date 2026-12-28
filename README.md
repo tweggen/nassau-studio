@@ -3,7 +3,8 @@
 Write your engineering process once. Give every repository a concrete version that its coding
 agents can act on.
 
-> **Status: early development.** The compiler is being built. There is nothing to install yet.
+> **Status: early development.** There are [pre-releases](https://github.com/tweggen/nassau-studio/releases) for
+> evaluation. They are not signed yet, and the formats may still change.
 
 ## The problem
 
@@ -25,11 +26,18 @@ Bahamas keeps four concerns apart:
 A compiler combines them into files you check in, and a CI check fails when someone edits those
 files by hand. Replacing a tool should mean editing only the binding.
 
+## Start here
+
+Bahamas is one static binary. `bahamas sync` writes the compiled files, `bahamas check` verifies them in CI,
+and `bahamas adapter check` checks an adapter. It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`.
+
+- [Getting started](docs/getting-started.md): from nothing to compiled files, in ten minutes
+- [Writing an adapter](docs/writing-an-adapter.md): teach it a tool, also for vendors
+- Reference: [process source](docs/reference/process-source.md), [vocabulary](docs/reference/vocabulary.md),
+  [bindings](docs/reference/bindings.md), [adapters](docs/reference/adapters.md), [commands](docs/reference/commands.md)
+
 ## What is planned
 
-The first phase delivers one static binary with two commands: `bahamas sync` writes the compiled
-files and `bahamas check` verifies them in CI. It targets `CLAUDE.md`, `AGENTS.md` and
-`.cursor/rules/*.mdc`, and publishes the adapter format so that tool vendors can write their own.
 Later phases add versioned rollout, multi-repository workspaces and automation after a merge.
 
 Bahamas ships no process of its own, and it is not a tracker, a knowledge store or a chat client.
