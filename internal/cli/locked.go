@@ -167,20 +167,24 @@ const otherSource = "[source] in " + project.ManifestName + " is not the one in 
 
 func (r *repository) otherSource() bool { return r.lock.Source != r.settings.Source }
 
-// lockedTree returns the files of the commit in the lock. checkout is a clone of the source to read
-// from instead of the cache, or empty.
-func (r *repository) lockedTree(checkout string) (*gitsource.Tree, error) {
+// lockedTree returns the files of the commit in the lock, and the repository that has them: the clone
+// that j names, or the cache.
+func (r *repository) lockedTree(j job) (*gitsource.Tree, *gitsource.Repo, error) {
 	var from *gitsource.Repo
 	var err error
-	if checkout != "" {
-		from, err = gitsource.Checkout(checkout)
+	if j.checkout != "" {
+		from, err = gitsource.Checkout(j.checkout)
 	} else {
 		from, err = r.openCache()
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return from.Tree(r.lock.Commit)
+	if j.offline {
+		from = from.Offline()
+	}
+	tree, err := from.Tree(r.lock.Commit)
+	return tree, from, err
 }
 
 // compileLocked compiles the files of the commit in the lock.

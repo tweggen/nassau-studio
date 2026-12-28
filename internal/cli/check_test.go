@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -205,7 +206,7 @@ func TestCheckNeedsTheSourceOnlyInFull(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(os.Getenv("HOME"), "bahamas")); err != nil {
 		t.Fatal(err)
 	}
-	p.check(full, 2, "use --source DIR", "--digests-only")
+	p.check(full, 2, "use --source DIR", "use --offline", "--digests-only")
 	p.check(short, 0)
 	if out := p.check(full+" --source "+t.TempDir(), 2, "--digests-only"); strings.Contains(out, "use --source") {
 		t.Errorf("--source is there already:\n%s", out)
@@ -293,4 +294,106 @@ func TestCheckReadsNothingElse(t *testing.T) {
 	for _, command := range []string{full, short} {
 		p.run(2, command, lighthouse+" is not a regular file")
 	}
+}
+
+// Somebody compiles a commit that is not merged, and then names the branch main again by hand.
+func TestCommitThatIsNotMerged(t *testing.T) {
+	p := newProject(t)
+	p.git("checkout", "--quiet", "-b", "other")
+	p.change("process/process.md", "Every change", "No change")
+	commit := p.commit()
+	p.replace(p.path(".bahamas.toml"), `ref = "main"`, `ref = "other"`)
+	p.run(0, "upgrade")
+	p.checks(0)
+	for _, name := range []string{".bahamas.toml", ".bahamas.lock"} {
+		p.replace(p.path(name), `ref = "other"`, `ref = "main"`)
+	}
+	clone := filepath.Join(t.TempDir(), "clone")
+	p.git("clone", "--quiet", p.source, clone)
+
+	const fetch, sync = "fetch in the clone", "bahamas sync"
+	message := []string{`"main" of the source does not contain the commit ` + commit, "run bahamas upgrade", lighthouse + " is current"}
+	if out := p.check(full, 1, message...); strings.Contains(out, fetch) || strings.Contains(out, sync) {
+		t.Errorf("neither a clone nor sync helps:\n%s", out)
+	}
+	if out := p.check(full+" --source "+clone, 1, append(message, fetch)...); strings.Contains(out, sync) {
+		t.Errorf("sync does not help:\n%s", out)
+	}
+	p.check(short, 0)
+	p.run(0, "sync")
+	if out := p.check(full+" --offline", 0, "With --offline it was not tested whether \"main\""); strings.Contains(out, commit) {
+		t.Errorf("this was not tested:\n%s", out)
+	}
+
+	// The rest is compared too.
+	text := p.read(lighthouse)
+	edit(t, p.path(lighthouse), to("edited"))
+	p.check(full, 1, "does not contain the commit "+commit, "is not what the source compiles to", sync)
+	edit(t, p.path(lighthouse), to(text))
+
+	p.git("checkout", "--quiet", "main")
+	p.git("merge", "--quiet", "--no-ff", "--message=test", "other")
+	p.checks(0)
+	if out := p.check(full, 0); strings.Contains(out, "--offline") {
+		t.Errorf("it was tested:\n%s", out)
+	}
+	p.check(full+" --source "+clone, 1, fetch)
+	p.git("-C", clone, "fetch", "--quiet")
+	p.check(full+" --source "+clone, 0)
+
+	// It cannot be found out.
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	p.git("clone", "--quiet", "--depth=1", "file:///"+strings.TrimPrefix(filepath.ToSlash(p.source), "/"), shallow)
+	p.git("-C", shallow, "fetch", "--quiet", "--depth=1", "origin", commit)
+	p.check(full+" --source "+shallow, 2, "has to be a complete clone")
+	p.git("branch", "--move", "main", "gone")
+	p.check(full, 2, `no tag and no branch "main"`)
+	p.git("-C", clone, "fetch", "--quiet", "--prune")
+	p.git("-C", clone, "checkout", "--quiet", "--detach")
+	for _, branch := range strings.Fields(p.git("-C", clone, "branch", "--format=%(refname:short)", "--list", "main", "other")) {
+		p.git("-C", clone, "branch", "--delete", "--force", branch)
+	}
+	p.check(full+" --source "+clone, 2, `no tag "main"`)
+}
+
+func TestOffline(t *testing.T) {
+	p := newProject(t)
+	requests := 0
+	handler := p.server.Config.Handler
+	p.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		handler.ServeHTTP(w, r)
+	})
+	p.run(0, "upgrade")
+	if requests == 0 {
+		t.Fatal("the requests are not counted")
+	}
+	requests = 0
+	state := p.state()
+	p.check(full+" --offline", 0, lighthouse+" is current", ".bahamas.lock is current")
+	p.replace(p.path(lighthouse), "Every change", "No change")
+	p.check(full+" --offline", 1, "bahamas sync --offline --out ")
+	p.run(0, "sync --offline", lighthouse+" is written")
+	if p.state() != state {
+		t.Error("sync --offline writes something else")
+	}
+
+	// The commit is not there.
+	if err := os.RemoveAll(filepath.Join(os.Getenv("HOME"), "bahamas")); err != nil {
+		t.Fatal(err)
+	}
+	p.stops("sync --offline", "run the command once without --offline")
+	if out := p.check(full+" --offline", 2, "run the command once without --offline", "--digests-only"); strings.Contains(out, "use --offline") {
+		t.Errorf("--offline is there already:\n%s", out)
+	}
+	if requests != 0 {
+		t.Errorf("the server was asked %d times", requests)
+	}
+
+	// Once without it. Later the server does not answer.
+	p.run(0, "sync")
+	p.server.Close()
+	p.check(full, 2, "git ls-remote", "use --offline", "use --source DIR", "--digests-only")
+	p.check(full+" --offline", 0)
+	p.run(0, "sync")
 }

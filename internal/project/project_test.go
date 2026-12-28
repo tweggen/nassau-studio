@@ -87,6 +87,8 @@ func TestManifestDefects(t *testing.T) {
 		{"https://", "http://", ":6: source.git has to start with https:// or ssh://"},
 		{"ref = \"main\"\n", "", ":5: source.ref is missing"},
 		{`"main"`, `"a\nb"`, ":7: source.ref contains a line break"},
+		{`"main"`, `"HEAD"`, ":7: source.ref cannot be HEAD"},
+		{`"main"`, `"head"`, ":7: source.ref cannot be HEAD"},
 		{"process = \"process\"\n", "", ":5: source.process is missing"},
 		{`"process"`, `"../process"`, ":8: source.process has to be a path inside"},
 		{"binding = \"bindings/house.toml\"\n", "", ":5: source.binding is missing"},

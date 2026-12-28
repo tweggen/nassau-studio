@@ -268,6 +268,133 @@ func TestCheckoutIsNotFetched(t *testing.T) {
 	wantError(t, err, "is not a Git repository")
 }
 
+func contains(t *testing.T, r *Repo, ref, commit string, want bool) {
+	t.Helper()
+	if got, err := r.Contains(ref, commit); err != nil || got != want {
+		t.Errorf("%s contains %.8s: got %t (%v), want %t", ref, commit, got, err, want)
+	}
+}
+
+func TestContains(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	first := r.commit("a.md", "1")
+	r.git("tag", "--annotate", "--message=tag", "v1")
+	r.git("branch", "release/1")
+	r.git("checkout", "--quiet", "-b", "other")
+	unmerged := r.commit("b.md", "other")
+	r.git("checkout", "--quiet", "--orphan", "unrelated")
+	unrelated := r.commit("c.md", "unrelated")
+	r.git("checkout", "--quiet", "main")
+	last := r.commit("a.md", "2")
+
+	repos := map[string]*Repo{"cache": cached(t, r)}
+	for name, option := range map[string]string{"clone": "--quiet", "bare": "--bare", "mirror": "--mirror", "partial": "--filter=blob:none"} {
+		repos[name] = checkout(t, r.clone(option))
+	}
+	for name, c := range repos {
+		t.Log(name)
+		for _, id := range []string{first, unmerged, unrelated, last} {
+			if _, err := c.Tree(id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		contains(t, c, "main", first, true)
+		contains(t, c, "main", last, true)
+		contains(t, c, "main", unmerged, false)
+		contains(t, c, "main", unrelated, false)
+		contains(t, c, "other", unmerged, true)
+		contains(t, c, "v1", first, true)
+		contains(t, c, "v1", last, false)
+		contains(t, c, "release/1", first, true)
+		for _, ref := range []string{"gone", "release", "refs/heads/main"} { // release is only a part of a name
+			_, err := c.Contains(ref, first)
+			wantError(t, err, "no tag")
+		}
+		_, err := c.Contains("main^{tree}", first)
+		wantError(t, err, "the ref")
+		_, err = c.Contains("main", strings.Repeat("1", 40)) // no answer is not a no
+		wantError(t, err, "git merge-base")
+	}
+
+	// The server is asked where the branch is now, also if its history was rewritten.
+	c := repos["cache"]
+	later := r.commit("a.md", "3")
+	if _, err := c.Tree(later); err != nil {
+		t.Fatal(err)
+	}
+	contains(t, c, "main", later, true)
+	r.git("reset", "--quiet", "--hard", last)
+	contains(t, c, "main", later, false)
+}
+
+// What counts as a branch of the source in a clone.
+func TestContainsInAClone(t *testing.T) {
+	r := newRepo(t)
+	first := r.commit("a.md", "1")
+	r.git("branch", "other")
+	last := r.commit("a.md", "2")
+	r.git("checkout", "--quiet", "other")
+	unmerged := r.commit("b.md", "other")
+
+	// The local branch has a merge that nobody has pushed, or is behind.
+	clone := r.clone("--branch=main")
+	clone.git("merge", "--quiet", "--message=test", "origin/other")
+	contains(t, checkout(t, clone), "main", unmerged, false)
+	clone.git("reset", "--quiet", "--hard", first)
+	contains(t, checkout(t, clone), "main", last, true)
+
+	// Without origin, the local branch is all there is.
+	clone = r.clone("--branch=main", "--origin=upstream")
+	contains(t, checkout(t, clone), "main", last, true)
+	contains(t, checkout(t, clone), "main", unmerged, false)
+
+	_, err := checkout(t, r.clone("--branch=other", "--single-branch")).Contains("main", first)
+	wantError(t, err, "fetch it there")
+
+	// The full name of a tag is not the name of a branch.
+	r.git("branch", "refs/tags/main", unmerged)
+	contains(t, checkout(t, r.clone("--mirror")), "main", unmerged, false)
+	r.git("branch", "--delete", "--force", "refs/tags/main")
+
+	// A tag comes before a branch, as in Latest.
+	r.git("tag", "main", unmerged)
+	contains(t, checkout(t, r.clone()), "main", unmerged, true)
+	contains(t, checkout(t, r.clone()), "main", last, false)
+}
+
+// Where the history is missing, git says that a commit is not in it.
+func TestContainsInAShallowClone(t *testing.T) {
+	r := newRepo(t)
+	first := r.commit("a.md", "1")
+	r.commit("a.md", "2")
+	last := r.commit("a.md", "3")
+	clone := r.clone("--depth=1")
+	clone.git("fetch", "--quiet", "--depth=1", "origin", first)
+	c := checkout(t, clone)
+	contains(t, c, "main", last, true)
+	_, err := c.Contains("main", first)
+	wantError(t, err, "has to be a complete clone")
+}
+
+func TestOffline(t *testing.T) {
+	r := newRepo(t)
+	allowFiles(t)
+	old := r.commit("a.md", "old")
+	online := cached(t, r)
+	c := online.Offline()
+	_, err := c.Tree(old)
+	wantError(t, err, "run the command once without --offline")
+	if got := readFile(t, online, old, "a.md"); got != "old" {
+		t.Errorf("got %q", got)
+	}
+	if got := readFile(t, c, old, "a.md"); got != "old" {
+		t.Errorf("offline: got %q", got)
+	}
+	_, err = c.Tree(r.commit("a.md", "new"))
+	wantError(t, err, "run the command once without --offline")
+}
+
 // Settings that change the files of a checkout change nothing here.
 func TestSameBytes(t *testing.T) {
 	r := newRepo(t)
@@ -330,6 +457,7 @@ func TestNoCommandOfTheCloneRuns(t *testing.T) {
 			}
 			_, err = tree.ReadFile("a.md")
 			wantError(t, err, "has to be a complete clone")
+			contains(t, checkout(t, clone), "main", id, true)
 			if _, err := os.Stat(ran); err == nil {
 				t.Errorf("%s, GIT_NO_LAZY_FETCH=%s: a command from the configuration of the clone ran", name, noLazyFetch)
 				os.Remove(ran)

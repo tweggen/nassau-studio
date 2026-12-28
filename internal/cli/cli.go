@@ -41,6 +41,8 @@ Without --process, sync and check use the commit in .bahamas.lock.
 Arguments of upgrade, and of sync and check without --process:
   --out DIR           the root of the repository; the current directory by default
   --source DIR        not upgrade: read the commit from this clone of the source and use no network
+  --offline           not upgrade: use only what an earlier run has fetched; check then does not test
+                      whether the branch or tag of the manifest contains the commit
   --digests-only      only check: compare with the digests in the lock, without the source
   --major             only upgrade: accept a new major version of the process
 

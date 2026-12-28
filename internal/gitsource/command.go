@@ -42,10 +42,18 @@ func (c command) start(protocols []string, input string, args []string) ([]byte,
 		if message == "" {
 			message = err.Error()
 		}
-		return nil, fmt.Errorf("git %s: %s", args[0], message)
+		return nil, &failed{fmt.Sprintf("git %s: %s", args[0], message), cmd.ProcessState.ExitCode()}
 	}
 	return stdout.Bytes(), nil
 }
+
+// failed is the error of a git that ran and did not end with 0.
+type failed struct {
+	message string
+	code    int
+}
+
+func (f *failed) Error() string { return f.message }
 
 var credentials = regexp.MustCompile(`://[^/@\s]*@`)
 
