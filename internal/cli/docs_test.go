@@ -78,13 +78,13 @@ func TestGuides(t *testing.T) {
 	}
 	start, adapter := read("getting-started.md"), read("writing-an-adapter.md")
 	t.Chdir(t.TempDir())
-	start, shared, ok := strings.Cut(start, "\n## 7. ")
+	start, shared, ok := strings.Cut(start, "\n## 6. ")
 	if !ok {
-		t.Fatal("the guide has no step 7")
+		t.Fatal("the guide has no step 6")
 	}
 	guide(t, start, 4, 2)
 
-	// In step 7 the process gets a repository of its own. git finds it on the server of this test.
+	// In step 6 the process gets a repository of its own. git finds it on the server of this test.
 	shares := newSource(t, ".")
 	config := os.Getenv("GIT_CONFIG_GLOBAL")
 	edit(t, config, func(s string) string {
@@ -92,6 +92,24 @@ func TestGuides(t *testing.T) {
 	})
 	guide(t, shared, 1, 2)
 	guide(t, adapter, 3, 3)
+
+	// Step 7 says how the new adapter gets into the repository of the process.
+	if code, _, _ := run("check"); code != 1 {
+		t.Errorf("check with the old lock: exit code %d", code)
+	}
+	if err := os.CopyFS(filepath.Join(shares.source, "adapters"), os.DirFS("adapters")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("bindings/beacon.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit(t, filepath.Join(shares.source, "bindings", "beacon.toml"), to(string(data)))
+	shares.commit()
+	shares.replace(".bahamas.toml", "github.toml", "beacon.toml")
+	if code, stdout, stderr := run("upgrade"); code != 0 || !strings.Contains(stdout, "HARBOUR-PROCESS.md is current") {
+		t.Errorf("upgrade to the new binding: %d\n%s%s", code, stdout, stderr)
+	}
 
 	out, err := os.ReadFile("HARBOUR-PROCESS.md")
 	if err != nil {

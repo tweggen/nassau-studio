@@ -1,7 +1,7 @@
 # Getting started
 
 You write a small process, say which tools you use, and compile both into the files that coding agents read. It takes
-about ten minutes. Every file and command of steps 2 to 4, and of step 7 up to its `check`, is run by a test, exactly as
+about ten minutes. Every file and command of steps 2 to 4, and of step 6 up to its `check`, is run by a test, exactly as
 printed here. Only the ids of commits differ.
 
 ## 1. Install
@@ -147,17 +147,12 @@ so that nobody can exchange the binary unnoticed:
     ./bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md
 ```
 
-## 6. Replace a tool
-
-Suppose you give up GitHub Issues for a tool of your own that has no adapter yet. [Writing an adapter](writing-an-adapter.md)
-goes on from here with exactly these files. Only the binding changes, not the process. In the
-`check` of your CI, name the new binding too.
-
-## 7. Use the process in several repositories
+## 6. Use the process in several repositories
 
 So far the process is in the repository that uses it. For more than one, give it a repository of its own, here
 `https://github.com/example/process`, with the directories `process` and `bindings` as they are. Each repository that uses
-it then has a manifest, which says where the process comes from.
+it then has a manifest, which says where the process comes from. Bahamas reads it with your installed `git` (2.29 or
+newer) and your credentials.
 
 `.bahamas.toml`:
 
@@ -189,7 +184,8 @@ HARBOUR-PROCESS.md is current.
 ```
 
 The exit code is 0. The two files are current because step 4 has compiled the same text. The new file `.bahamas.lock` says
-exactly which commit was compiled.
+exactly which commit was compiled. In a repository that has none of these files yet, the first `upgrade` writes them and
+asks for the line in `CLAUDE.md`, as `sync` did in step 4.
 
 ```bash
 bahamas check
@@ -201,7 +197,8 @@ HARBOUR-PROCESS.md is current.
 .bahamas.lock is current.
 ```
 
-The exit code is 0. Commit the manifest, the lock and the compiled files, and delete `process` and `bindings` here.
+The exit code is 0. Commit the manifest, the lock and the compiled files. The directories `process` and `bindings` are not
+needed here any more, but keep them until you have done step 7.
 
 From now on:
 
@@ -210,7 +207,7 @@ From now on:
 - **You have changed `targets`, `tags` or `params`,** or somebody has edited a compiled file: run `bahamas sync`. It stays
   at the commit in the lock.
 
-**In CI,** use one of these in place of the `check` in step 5:
+**In CI,** keep the download from step 5 and replace its last line, the `check`, by one of these:
 
 - **CI can read the repository of the process.** Check it out beside the files, with its history, because the lock can
   name an older commit. If it is private, the checkout also needs a key or a token that can read it.
@@ -221,6 +218,7 @@ From now on:
       repository: example/process
       path: process-source
       fetch-depth: 0
+      persist-credentials: false
   - run: ./bahamas check --source process-source
   ```
 
@@ -229,6 +227,19 @@ From now on:
   both.
 
 [The manifest and the lock](reference/manifest.md) describes both files.
+
+## 7. Replace a tool
+
+Suppose you give up GitHub Issues for a tool of your own that has no adapter yet. [Writing an adapter](writing-an-adapter.md)
+goes on from here, with the directories `process` and `bindings` that you still have. Only the binding changes, not the
+process.
+
+Afterwards,
+
+- **without a manifest,** name the new binding in the `check` of your CI too;
+- **with a manifest,** add the new directory `adapters` and the new binding to the repository of the process. Then name
+  that binding in `.bahamas.toml` and run `bahamas upgrade`. Until then `bahamas check` reports a difference, because the
+  lock still belongs to the old binding.
 
 ## Which targets?
 
