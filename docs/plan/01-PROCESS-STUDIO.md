@@ -394,10 +394,10 @@ but both use GitHub as code host and CI, so P1 never tests whether those capabil
 abstract. The owner means to leave GitHub eventually, for [OpenCommit](https://opencommit.eu), a
 Forgejo host run by a Dutch non-profit foundation (owner, 2026-12-28). Codeberg was named before, but
 its terms of use exclude projects written mostly by AI tools and most private repositories; those of
-OpenCommit allow both, private repositories for a fee. Proposed, not yet decided: the house binding
-with an adapter for Forgejo in place of GitHub is the third binding, once the move is planned. It is
-then §2's acceptance test: if the move takes more than an edit to the binding, the design is wrong
-somewhere. It belongs to no phase.
+OpenCommit allow both, private repositories for a fee. A server of our own is not planned. Decided on
+the same day: the house binding with an adapter for Forgejo in place of GitHub is the third binding,
+and it is built once the move is planned. It is then §2's acceptance test: if the move takes more than
+an edit to the binding, the design is wrong somewhere. It belongs to no phase.
 
 ## 8. Evolving the process
 

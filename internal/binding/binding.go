@@ -69,11 +69,43 @@ func Load(name string, overrides map[string]string, v *vocab.Vocabulary) (*Bindi
 	} else if err != nil {
 		return nil, err
 	}
-	return read(shown, filepath.Dir(name), data, overrides, v)
+	return read(shown, data, onDisk(filepath.Dir(name), v), overrides, v)
 }
 
-// read reads a binding whose adapters are relative to the directory base.
-func read(shown, base string, data []byte, overrides map[string]string, v *vocab.Vocabulary) (*Binding, error) {
+// LoadFS is Load for a binding in fsys. Its adapters have to be in fsys too, or built in.
+func LoadFS(fsys fs.FS, name string, overrides map[string]string, v *vocab.Vocabulary) (*Binding, error) {
+	data, err := fs.ReadFile(fsys, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s does not exist", name)
+	} else if err != nil {
+		return nil, err
+	}
+	return read(name, data, inside(fsys, path.Dir(name), v), overrides, v)
+}
+
+// opener reads the adapter that a binding names.
+type opener func(ref string) (*adapter.Adapter, error)
+
+func onDisk(base string, v *vocab.Vocabulary) opener {
+	return func(ref string) (*adapter.Adapter, error) { return adapter.Open(base, ref, v) }
+}
+
+func inside(fsys fs.FS, base string, v *vocab.Vocabulary) opener {
+	return func(ref string) (*adapter.Adapter, error) {
+		if strings.HasPrefix(ref, adapter.BuiltinPrefix) {
+			return adapter.Open("", ref, v)
+		}
+		dir := path.Join(base, ref)
+		sub, err := fs.Sub(fsys, dir)
+		if err != nil {
+			return nil, fmt.Errorf("%s is outside of the source", dir)
+		}
+		return adapter.Load(sub, dir, v)
+	}
+}
+
+// read reads a binding and, with open, its adapters.
+func read(shown string, data []byte, open opener, overrides map[string]string, v *vocab.Vocabulary) (*Binding, error) {
 	if err := tomlfile.CheckFormat(shown, data, Format); err != nil {
 		return nil, err
 	}
@@ -86,7 +118,7 @@ func read(shown, base string, data []byte, overrides map[string]string, v *vocab
 	if err := r.override(overrides); err != nil {
 		return nil, err
 	}
-	r.open(base)
+	r.open(open)
 	b := &Binding{Name: f.Name, rows: r.rows(), targets: f.Targets}
 	r.targets()
 	if !syntax.IsWord(f.Name) {
@@ -149,7 +181,7 @@ func checkValue(s string) error {
 }
 
 // open reads the adapters and gives them their parameters.
-func (r *reader) open(base string) {
+func (r *reader) open(open opener) {
 	for _, alias := range slices.Sorted(maps.Keys(r.file.Adapters)) {
 		key := []string{"adapters", alias}
 		ref := r.file.Adapters[alias]
@@ -160,7 +192,7 @@ func (r *reader) open(base string) {
 			r.bad(key, "must be builtin:NAME or a directory relative to this file, written with /")
 			continue
 		}
-		a, err := adapter.Open(base, ref, r.vocabulary)
+		a, err := open(ref)
 		var defects diag.Problems
 		if errors.As(err, &defects) {
 			for _, d := range defects {
