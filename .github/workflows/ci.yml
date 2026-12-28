@@ -61,6 +61,9 @@ jobs:
           go build -trimpath -o "$RUNNER_TEMP/bahamas.exe" .
           "$RUNNER_TEMP/bahamas.exe" version | tee "$RUNNER_TEMP/version"
           grep -q "^bahamas v" "$RUNNER_TEMP/version" # stamped with a version, not "devel"
+      - name: The compiled process of this repository was not edited
+        # The source is private. nassau-process runs the full check every night.
+        run: '"$RUNNER_TEMP/bahamas.exe" check --digests-only'
       - name: The example's output is current
         run: |
           for binding in bare files; do

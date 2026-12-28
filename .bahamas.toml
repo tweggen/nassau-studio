@@ -1,0 +1,12 @@
+# Where the process of this repository comes from: docs/reference/manifest.md
+format = 0
+targets = ["agents-md", "claude-md"]
+
+[source]
+git = "https://github.com/tweggen/nassau-process"
+ref = "main"
+process = "process"
+binding = "bindings/bare.toml"
+
+[params.github]
+repo = "tweggen/nassau-studio"
