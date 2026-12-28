@@ -80,15 +80,23 @@ Written by Bahamas, checked in, never edited by hand:
 # Written by bahamas. Do not edit; run bahamas upgrade.
 format = 0
 bahamas = "v0.2.0"
+targets = ["claude-md"]
+tags = []
 
 [source]
 git = "https://github.com/tweggen/nassau-process.git"
 ref = "main"
+process = "process"
+binding = "bindings/house.toml"
 commit = "a0ff248a3535f14b8a3d6d96fc6b0468498bca1b"
+
+[params.github]
+repo = "tweggen/cyber"
 
 [process]
 name = "nassau"
 version = "1.0.0"
+output = "NASSAU-PROCESS.md"
 sha256 = "…"
 
 [binding]
@@ -97,21 +105,25 @@ sha256 = "…"
 
 [adapters]
 crew = "…"
-thinktank = "…"
+git = "builtin"
 github = "builtin"
+thinktank = "…"
 
 [outputs]
 "NASSAU-PROCESS.md" = "…"
 ```
 
+- **The lock repeats the manifest's values.** So a manifest that was changed without `upgrade` or `sync` is found
+  without the source, also in public CI. Comments and the order of keys do not count.
 - **What the digests cover:** the bytes of exactly the files that were read. For `process` these are `process.toml`
   and the files it lists; for an adapter, its `adapter.toml`. Several files are hashed as a sorted list of their paths
   and hashes.
 - **An output's digest** is taken after CRLF has become LF, as `check` compares today. For `AGENTS.md` it covers the
   part between the markers, with the markers.
 - **Built-in adapters** have no digest. They belong to the version of Bahamas.
-- **The version of Bahamas** is information, not a condition. A newer version that gives the same output passes. If
-  the output differs, the message names both versions, because that is then the likely reason.
+- **The version of Bahamas** is information, not a condition. It is what `bahamas version` prints. `sync` and
+  `upgrade` write it only when something else in the lock changes, so developers with different versions do not
+  rewrite it in turn. If an output differs, `check` names both versions, because that is then a likely reason.
 - **The commit and the digests both count.** The commit says where to look. The digest is SHA-256 and does not depend
   on Git's SHA-1.
 
@@ -120,19 +132,28 @@ github = "builtin"
 Bahamas runs the installed `git`. It has the user's credentials, and everyone who has a repository has it. A Git
 library in Go would be the largest dependency by far.
 
-1. **In a cache.** `upgrade` fetches into a bare repository under the user's cache directory, one per URL. `sync` and
-   `check` fetch only if the commit is not there yet. `check --digests-only` never uses the network.
-2. **From a checkout, with `--source DIR`.** `DIR` is a clone that has the commit. Nothing is fetched. This is for CI,
-   where the checkout action has the credentials, and for working offline. Uncommitted changes in `DIR` do not count.
+1. **In a cache**, a bare repository under the user's cache directory, one per URL. `upgrade` always fetches the
+   `ref`. `sync` and `check` fetch the locked commit, and only if it is not there yet.
+2. **From a checkout, with `sync --source DIR` or `check --source DIR`.** `DIR` is a clone that has the locked commit.
+   Nothing is fetched. This is for CI, where the checkout action has the credentials, and for working offline.
+   Uncommitted changes in `DIR` do not count, and it does not matter where `DIR` was cloned from, because the digests
+   decide. `upgrade` has no `--source`: in a clone it would be unclear which branch is the newest.
 
-In both cases Bahamas reads the files of the locked commit from Git's objects and never checks anything out. So
-settings for line ends, filters and `.gitattributes` change nothing, and every machine sees the same bytes.
+In both cases Bahamas reads the files of the locked commit with `git ls-tree` and `git cat-file` and never checks
+anything out. So settings for line ends, filters and `.gitattributes` change nothing, no command from `DIR`'s
+configuration runs, and every machine sees the same bytes.
 
-**A manifest can come from someone else's pull request**, and a developer may run `bahamas` on that branch. Therefore:
+`ref` is looked up as a tag first and then as a branch. An annotated tag stands for its commit.
+
+**A manifest and a lock can come from someone else's pull request**, and a developer may run `bahamas` on that branch.
+Therefore:
 
 - Only the protocols `https` and `ssh` are allowed, also for redirects (`GIT_ALLOW_PROTOCOL`). Git's `ext::` would run
   a command from the URL.
+- `commit` has to be a complete object id in lower-case hexadecimal digits, and nothing else that Git would resolve.
+  `ref` has to pass `git check-ref-format`.
 - A URL, ref or path that starts with `-` is an error, and arguments are separated by `--` or `--end-of-options`.
+- Variables such as `GIT_DIR` from the environment are not passed on.
 - A path that leaves the source repository, a symbolic link and a submodule are errors.
 - `git` runs without asking for a password when there is no terminal.
 - As in P1, nothing from the source is executed. It is text, and it ends up in files that a person reviews.
@@ -143,35 +164,49 @@ in an editor or running its build is the larger risk, so this is accepted.
 ## 6. Commands
 
 ```
-bahamas upgrade [--major]        [--source DIR] [--out DIR]
-bahamas sync                     [--source DIR] [--out DIR]
-bahamas check [--digests-only]   [--source DIR] [--out DIR]
+bahamas upgrade [--major]                       [--out DIR]
+bahamas sync    [--source DIR]                  [--out DIR]
+bahamas check   [--source DIR | --digests-only] [--out DIR]
 ```
 
 `--out` is the root of the repository, by default the current directory, as in P1. Nothing searches upwards for a
 manifest.
 
-| Situation | What happens |
-|---|---|
-| no lock yet | `sync` and `check` exit with 2 and name `bahamas upgrade` |
-| the manifest's `git` or `ref` differs from the lock | the same, because the lock belongs to another source |
-| other keys of the manifest differ | `sync` compiles with the new values and writes the outputs' digests; `check` finds the difference in the outputs and exits with 1 |
-| the files of the commit do not have the digests in the lock | exit code 2: the source is not the one that was reviewed |
-| an output was edited by hand | `check` exits with 1 and shows the difference, with and without `--digests-only`; without the source it can only name the file |
-| a target was removed from the manifest | `sync` names the file or the part that is left over and exits with 1; it deletes nothing |
-| `upgrade` finds a new major version of the process | exit code 1, nothing written; `--major` accepts it |
-| `upgrade` finds a newer commit in which none of the files it reads has changed | exit code 0, no file changes; the lock keeps the older commit |
+**Which form is meant.** An argument of P1 other than `--out` (`--process`, `--binding`, `--target`, `--tags`,
+`--param`, `--outputs-only`) selects the form of P1, which needs the same arguments as today and ignores a manifest.
+Together with `--source` or `--digests-only` it is an error. Without any of them, `.bahamas.toml` is needed; if it is
+missing, the message names both forms.
 
+**What each command does**, in this order. "Stops" means exit code 2 and nothing written.
+
+| Situation | `upgrade` | `sync` | `check` | `check --digests-only` |
+|---|---|---|---|---|
+| The manifest or the lock cannot be read or has an unknown `format` | stops | stops | stops | stops |
+| No lock | writes the first one | stops, names `upgrade` | stops, names `upgrade` | stops, names `upgrade` |
+| `git`, `ref`, `process` or `binding` differ between manifest and lock | takes the manifest's | stops, names `upgrade` | 1, names `upgrade` | 1, names `upgrade` |
+| `targets`, `tags` or `params` differ | takes the manifest's | takes the manifest's | 1, names `sync` | 1, names `sync` |
+| The source cannot be read, or does not have the commit | stops | stops | stops, names `--source` and `--digests-only` | not needed |
+| The files of the commit do not have the digests in the lock | – | stops | stops | not found |
+| The source does not compile | stops | stops | stops | not found |
+| An output is missing or was edited | writes it | writes it | 1, shows the difference | 1, names the file |
+| The import or the markers are missing | 1, as in P1 | 1, as in P1 | 1 | 1 |
+| A file or part from a target that is no longer chosen is still there | 1, names it | 1, names it | 1, names it | 1, names it |
+| Another line of the lock is not what would be written, except `bahamas` | writes it | writes it | 1 | not found |
+
+- **`upgrade` alone changes `commit` and the digests of the source.** If the new commit has the same files for this
+  repository, the lock keeps the older commit, unless one of the four source keys changed.
+- **A new major version of the process** needs `upgrade --major`. Without it, `upgrade` exits with 1 and writes
+  nothing. An older version is accepted and named.
 - `upgrade` prints the old and the new version and commit, and which outputs change. The change itself is in the diff
   of the PR.
-- **The lock is part of what `sync` writes.** It is replaced last, after the outputs, in the same way that puts
-  everything back after an error.
-- **`check` also compares the lock** with what it would write, except for the version of Bahamas. An edited lock is a
-  difference.
-- The import in `CLAUDE.md` and the markers are checked in every form, also with `--digests-only`.
+- **Files that are left over** are recognised by the line that Bahamas writes into every output. Nothing is deleted,
+  because only a person knows whether something else refers to it.
+- **The lock is written with the outputs:** last, and put back like them after an error. If a merge left conflict
+  marks in it, delete it and run `upgrade`; the message says so.
 
-**What `--digests-only` does not find:** a change to a file together with its digest. The full check does. That is why
-it has to be asked for, and why §7 has a second check.
+**What `--digests-only` does not find:** a lock that was edited, that is another commit, another digest of the source,
+or an output that was changed together with its digest. The full check finds all of these. That is why the short form
+has to be asked for, and why §7 has a second check.
 
 ## 7. CI
 
@@ -187,8 +222,9 @@ it has to be asked for, and why §7 has a second check.
   check. A difference turns it red in `nassau-process`. The design also wanted a run after each push to a public
   repository. That would need a token there that can start workflows in the private one, which is too much for what it
   brings: the difference is found by the next morning either way.
-- This is detection after the merge, as the design accepts for a public repository (§9 there). The outputs contain no
-  hooks, and the owner merges every PR.
+- This is detection after the merge. The owner accepted that for the bare text in `nassau-studio`. For QBX it is new,
+  and part of question 1. In both, the outputs contain no hooks, and the owner merges every PR. An edited lock is
+  visible in the diff.
 - **The version and checksum of the `bahamas` binary stay in the workflow.** A program cannot vouch for its own
   download.
 
@@ -269,8 +305,8 @@ One ticket and one PR each, reviewed until GREEN, each after the one before it u
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | Reading a source from Git: cache, `--source`, the limits of §5 | studio | process, binding and adapters load from a commit; every limit of §5 has a test that fails without it; a clone with CRLF settings, a filter or uncommitted changes gives the same bytes; the tests pass on three systems |
-| 2 | Manifest, lock, `upgrade` and `sync` | studio | every key has a test for an accepted and a rejected value; each row of §6 for these commands has a test; an error leaves the lock and the outputs as they were; two runs give the same lock |
+| 1 | Reading a source from Git: cache, `--source`, the limits of §5 | studio | process, binding and adapters load from a commit; every limit of §5 has a test that fails without it; a clone with CRLF settings, a filter or uncommitted changes gives the same bytes; no command from the clone's configuration runs; the fetch is tested against a local repository through a setting that only tests have; the tests pass on three systems |
+| 2 | Manifest, lock, `upgrade` and `sync` | studio | every key has a test for an accepted and a rejected value; each row of §6 for these commands has a test; an error leaves the lock and the outputs as they were; two runs, also with two versions of Bahamas, give the same lock |
 | 3 | `check` and `--digests-only` | studio | each row of §6 for `check` has a test; a hand edit of an output and of the lock are found, and a change to both by the full check only; `--digests-only` works without `git` and without a network |
 | 4 | Documentation and release `v0.2.0` | studio | "Getting started" goes on to a manifest and its test runs that too; the reference describes both files; the owner has pushed the tag |
 | 5 | Bindings without placeholder values; the nightly check | process | both outputs are unchanged; a manifest without `github.repo` fails; the job runs for a list of repositories and turns red for one with a changed file and digest, shown on a branch |
@@ -278,8 +314,9 @@ One ticket and one PR each, reviewed until GREEN, each after the one before it u
 | 7 | QBX on the house compile | QBX | the same two checks; the ticket is the owner's to file, after question 1 |
 | 8 | cyber: manifest and lock instead of pins in the workflow | cyber (CYB) | the full check is green, and a hand edit turns it red; `ci.yml` names no commit of `nassau-process` |
 
-Steps 6, 7 and 8 do not depend on each other. **P2a's gate** is steps 6 to 8. In addition, one change to the process
-has to have gone through `upgrade` into all three repositories, which is also what the design wants before P3.
+Steps 6, 7 and 8 do not depend on each other. **P2a's gate** is steps 6 to 8. In addition, one new version of the
+process, at least a minor one, has to have gone through `upgrade` into all three repositories. The design wants the
+same before P3.
 
 **Size.** Eight tickets; P1 had nine steps. The largest is step 2. If one review cannot cover it, `upgrade` becomes a
 step of its own.
@@ -291,19 +328,28 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - §7: P2a is cut down as in §2, P2c is new, `explain` and profiles are in P2b. The Codeberg paragraph gives way to
   what question 3 says.
 - §6.1: `explain` belongs to P2b.
-- §9: how a maintainer adds the house process (§8), and the nightly check without a run after each push (§7).
-- §4: the manifest has no profile and no level in P2a.
+- §9: how a maintainer adds the house process (§8), the nightly check without a run after each push (§7), and that QBX
+  is public.
+- §4: the manifest has no profile and no level in P2a, and parameters stand under the name of their adapter.
+- §7 and §11: P2b's gate names "a repository" instead of QBX, which has a manifest by then, and the stop gate before
+  P3 counts a new version that came through `upgrade`.
 - §12: a line in the review log.
 
 ## 12. Questions for the owner
 
 1. **May QBX, a public repository, check in the house compile?** Recommended: yes. You have already accepted that the
-   bare text is public. The house text adds the names of Crew's and thinktank's tools, most of which QBX's `CLAUDE.md`
-   names today, and which models implement and review. It contains no address, no customer and no secret. If you say
-   no, another repository becomes the pilot, a private one.
+   bare text is public.
+   - What becomes public in addition: the names of Crew's and thinktank's tools, most of which QBX's `CLAUDE.md` names
+     today; which models implement and review; the tracker key CYB with one ticket number; and the name of one stage
+     of that workflow. There is no address, no customer and no secret in it.
+   - What speaks against it: pull requests there are checked with `--digests-only`, so an edited lock is found the
+     next morning and not before the merge. And what is published once stays public.
+   - If you say no, a private repository becomes the pilot. The design names QBX in P2a's gate and in the stop gate
+     before P3, so both would have to name the other one.
 2. **Is the division of the wiring in §9 right?** thinktank owns the content, Bahamas brings it into the repositories
-   that use it, the installer looks after the machine, and cyber keeps its own files. Recommended: yes. It decides
-   what P2c's plan is about, and nothing is built for it before that plan is approved.
+   that use it, the installer looks after the machine, and cyber keeps its own files. Recommended: yes. The price is
+   that no `check` watches cyber's own hooks, as today. The answer decides what P2c's plan is about, and nothing is
+   built for it before that plan is approved.
 3. **Third binding: not Codeberg, but Forgejo on a server of your own, once you want to move.** Recommended: yes, and
    not in P2a. Codeberg's terms of use forbid projects that "mostly consist of code written by 'generative AI'-tools",
    with Claude named as an example, and allow private repositories only for a few purposes. So neither these
@@ -335,3 +381,6 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 ## 15. Review log
 
 - 2026-12-28: drafted.
+- 2026-12-28: Fable round 1: NOT GREEN, 8 required changes. All applied: the lock repeats the manifest's values, §6
+  has a table for each command and situation, `upgrade` has no `--source`, `commit` and `ref` are limited, question 1
+  names what speaks against it, and the design agrees with the plan again.

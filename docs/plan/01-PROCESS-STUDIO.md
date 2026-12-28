@@ -124,8 +124,8 @@ Nassau's process and bindings are its first content, kept in a separate, private
   text for the call in question. The binding may then declare
   a **waiver** for that section — a reason, an owner and an expiry — which `explain` and the
   catalog show. A waiver is the only way a rule is loosened, and it is visible, not silent.
-- **Binding parameters.** Per repository, in the manifest, e.g. `[binding.params]
-  tracker_project = "CYB"`, `knowledge_scope = "Cyber2"`, `live_revision_url = …`. The compiler
+- **Binding parameters.** Per repository, in the manifest, under the name of the adapter, e.g.
+  `[params.github]` with `repo = "tweggen/cyber"`. The compiler
   refuses a manifest missing a parameter its adapters declare required.
 - **Profile.** Per kind of repository: `service`, `frontend`, `library`, `infra`, `docs`. It
   sets which tagged sections apply, plus defaults such as which suites to run.
@@ -359,8 +359,8 @@ process is the bare compile, for outside contributors and their agents (§9).
 | Phase | Delivers | Gate (done when) |
 |---|---|---|
 | **P0** Bootstrap | this repository on a code host, a tracker project, a knowledge scope; owner answers to §10 | Q1, Q2, Q4–Q8 answered; Q3 provisionally — **met 2026-12-27**: `tweggen/nassau-studio` and `tweggen/nassau-process` on GitHub, YouTrack project STU and its own thinktank, every question answered (§10) |
-| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `bahamas sync`, `bahamas check` and `bahamas adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2a; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
-| **P2a** Manifest and lock | `.bahamas.toml`, `.bahamas.lock`, binding parameters per repository, `bahamas check` against the lock and `bahamas check --digests-only`, `upgrade` ([P2a plan](03-P2A-MANIFEST.md)) | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber's pins moved into its lock (a CYB ticket); one change to the process has reached all three through `upgrade` |
+| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `bahamas sync`, `bahamas check` and `bahamas adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2c; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
+| **P2a** Manifest and lock | `.bahamas.toml`, `.bahamas.lock`, binding parameters per repository, `bahamas check` against the lock and `bahamas check --digests-only`, `upgrade` ([P2a plan](03-P2A-MANIFEST.md)) | QBX at L1 by a hand-written manifest, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber's pins moved into its lock (a CYB ticket); one new version of the process, at least a minor one, has reached all three through `upgrade` |
 | **P2b** Init and overlays | `bahamas init` with the instruction-file split (case a), overlays with the additive check, waivers, profiles, `explain` | a repository adopted at L1 by `bahamas init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
 | **P2c** Wiring | hooks, skills and MCP configuration for L2 and L3, from adapter packages that are versioned and pinned by digest in the lock; signer verification once the mechanism is decided (§6.4), digest pinning alone until then. It depends on P2a, not on P2b, and gets its own plan | one repository that uses Crew and thinktank is at L2 and L3, with its wiring emitted by `sync` and verified by `check`. cyber cannot be that repository, because its hooks are the source of what thinktank publishes ([P2a plan](03-P2A-MANIFEST.md), §9) |
 | **P3** After-merge automation | merge and deploy handlers (§6.2) through the binding | in cyber, a merge moves the ticket to Done and reports the changed paths, with no agent involved; the live revision is recorded on deploy |
@@ -378,7 +378,7 @@ the wiring became P2c.
 
 **Stop gates.** P3 starts only after ten tickets each in cyber and QBX have gone
 claim-to-merge on compiled output and at least one minor process bump has shipped through
-`sync`. If after P2 no second binding and no second profile are in use, P3 does not start, and
+`upgrade`. If after P2 no second binding and no second profile are in use, P3 does not start, and
 the plan goes back to the owner. (This gate was written when Bahamas could stop at P2 and leave
 `nassau-process` with a single compiled file. Q5 and Q7 make Bahamas a product, so the gate now
 pauses the plan instead of ending it.)
@@ -431,9 +431,10 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
   2026-12-27. The source stays private, so CI here cannot recompile it, least of all for a pull
   request from a fork. Public CI therefore runs `bahamas check --digests-only`, which catches a hand
   edit without the source. CI in `nassau-process`, which has the source, recompiles the same files
-  every night, and catches an edit that changed both a file and
-  its digest. That is detection after the merge, not prevention. It is acceptable here because the
-  bare compile carries no hooks and the owner merges every PR.
+  every night, and catches an edit that changed both a file and its digest. That is detection after
+  the merge, not prevention. It is acceptable here because the bare compile carries no hooks and the
+  owner merges every PR. QBX is public too. Whether it may check in the house compile under the same
+  check is question 1 of the [P2a plan](03-P2A-MANIFEST.md).
 - **`tweggen/nassau-process`** (GitHub, **private**): Nassau's content. It holds the process
   source, profiles, overlays, the Nassau bindings and, until the contract is stable, the Crew and
   thinktank adapters. The first binding is Crew+thinktank, the house binding: GitHub for
@@ -510,7 +511,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 
 - **Overengineering.** Q5 and Q7 raise this risk: a product with a real fleet prospect invites
   building P6 before P1 has proved itself. Mitigated by phase gates and the stop gates in §7:
-  P3 waits for ten tickets per pilot repository and one minor bump through `sync`, and the plan
+  P3 waits for ten tickets per pilot repository and one minor bump through `upgrade`, and the plan
   returns to the owner after P2 if no second binding and no second profile are in use. The
   signals in §8 rank, they do not decide, below about thirty tickets per arm.
 - **Capability vocabulary too abstract or too narrow.** Only one real binding exists today.
