@@ -391,12 +391,13 @@ tickets on the bare binding with no house tooling, was not chosen.
 
 **A third binding: the code host.** The two P1 bindings differ in tracker, knowledge and hooks,
 but both use GitHub as code host and CI, so P1 never tests whether those capabilities are really
-abstract. The owner means to leave GitHub eventually (2026-12-27). Codeberg was the proposed
-destination, but its terms of use exclude projects written mostly by AI tools and most private
-repositories (read 2026-12-28). Proposed, not yet decided: the third binding is the house binding
-with Forgejo, the software Codeberg runs, on a server of Nassau's own, once that move is planned. It
-is then §2's acceptance test: if the move takes more than an edit to the binding, the design is
-wrong somewhere. It belongs to no phase.
+abstract. The owner means to leave GitHub eventually, for [OpenCommit](https://opencommit.eu), a
+Forgejo host run by a Dutch non-profit foundation (owner, 2026-12-28). Codeberg was named before, but
+its terms of use exclude projects written mostly by AI tools and most private repositories; those of
+OpenCommit allow both, private repositories for a fee. Proposed, not yet decided: the house binding
+with an adapter for Forgejo in place of GitHub is the third binding, once the move is planned. It is
+then §2's acceptance test: if the move takes more than an edit to the binding, the design is wrong
+somewhere. It belongs to no phase.
 
 ## 8. Evolving the process
 
@@ -558,4 +559,5 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-27: small changes from the P1 plan (STU-4) applied to §4 and reviewed together with that
   plan, whose §12 lists them.
 - 2026-12-28: changes from the P2a plan (STU-31), reviewed together with it: P2a is manifest and lock, the wiring is
-  P2c, profiles and `explain` are in P2b (§4, §6.1, §7, §9), and Codeberg is no longer the proposed code host (§7).
+  P2c, profiles and `explain` are in P2b (§4, §6.1, §7, §9), and OpenCommit takes the place of Codeberg as the code
+  host to move to (§7).

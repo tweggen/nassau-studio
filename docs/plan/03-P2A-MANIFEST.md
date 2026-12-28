@@ -350,11 +350,14 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
    that use it, the installer looks after the machine, and cyber keeps its own files. Recommended: yes. The price is
    that no `check` watches cyber's own hooks, as today. The answer decides what P2c's plan is about, and nothing is
    built for it before that plan is approved.
-3. **Third binding: not Codeberg, but Forgejo on a server of your own, once you want to move.** Recommended: yes, and
-   not in P2a. Codeberg's terms of use forbid projects that "mostly consist of code written by 'generative AI'-tools",
-   with Claude named as an example, and allow private repositories only for a few purposes. So neither these
-   repositories nor `nassau-process` could go there. Codeberg itself points to Forgejo, the software it runs. An
-   adapter for it can be written when the move is planned; the format is the same as for GitHub.
+3. **Does the third binding wait until you plan the move to OpenCommit?** Recommended: yes, so it is not in P2a. You
+   named OpenCommit in place of Codeberg on 2026-12-28, and its rules fit: it does "not prohibit projects from making
+   use of AI generated code", and private repositories cost 10 euros a month for ten. Codeberg's terms forbid projects
+   that "mostly consist of code written by 'generative AI'-tools".
+   - The adapter would be one for Forgejo, the software of both hosts, so it does not depend on this choice.
+   - Not known yet: how much CI OpenCommit offers. Its pages on runners and limits are still empty.
+   - What speaks against waiting: until then nothing tests whether the capabilities for code host and CI fit anything
+     but GitHub.
 4. **Is pinning by digest enough until the first release outside Nassau?** Recommended: yes, as you decided for P1.
    P2a brings no hooks into any repository, so a tampered source would show up as changed text in a PR. **P2c changes
    that**, because hooks are programs. Signing (STU-8) should be decided with its plan.
@@ -377,6 +380,8 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - Which version of `git` is the oldest that works. Step 1 finds out and documents it.
 - Everything in §9 about harnesses is documentation, not tried.
 - Codeberg's terms were read in the Internet Archive's copy of 2026-12-24, because the site did not answer.
+  OpenCommit's were read on its own site on 2026-12-28.
+- Whether OpenCommit runs CI jobs itself or needs a runner of one's own.
 
 ## 15. Review log
 
