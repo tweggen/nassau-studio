@@ -114,7 +114,8 @@ thinktank = "…"
 ```
 
 - **The lock repeats the manifest's values.** So a manifest that was changed without `upgrade` or `sync` is found
-  without the source, also in public CI. Comments and the order of keys do not count.
+  without the source, also in public CI. Comments and the order of keys do not count. `targets` and `tags` are
+  compared as sets, and no `tags` is the same as an empty list.
 - **What the digests cover:** the bytes of exactly the files that were read. For `process` these are `process.toml`
   and the files it lists; for an adapter, its `adapter.toml`. Several files are hashed as a sorted list of their paths
   and hashes.
@@ -151,7 +152,7 @@ Therefore:
 - Only the protocols `https` and `ssh` are allowed, also for redirects (`GIT_ALLOW_PROTOCOL`). Git's `ext::` would run
   a command from the URL.
 - `commit` has to be a complete object id in lower-case hexadecimal digits, and nothing else that Git would resolve.
-  `ref` has to pass `git check-ref-format`.
+  For `ref`, both `refs/tags/<ref>` and `refs/heads/<ref>` have to pass `git check-ref-format`.
 - A URL, ref or path that starts with `-` is an error, and arguments are separated by `--` or `--end-of-options`.
 - Variables such as `GIT_DIR` from the environment are not passed on.
 - A path that leaves the source repository, a symbolic link and a submodule are errors.
@@ -177,7 +178,11 @@ manifest.
 Together with `--source` or `--digests-only` it is an error. Without any of them, `.bahamas.toml` is needed; if it is
 missing, the message names both forms.
 
-**What each command does**, in this order. "Stops" means exit code 2 and nothing written.
+**What each command does**, in this order. "Stops" means that the command ends with exit code 2 and has written
+nothing. "1" does not end it: the command goes on, reports what else it finds, and exits with 1 at the end, or with 2
+if a later row stops it. There is one exception. When `check` finds the difference in the third row, in either form,
+it ends there with 1, because the lock belongs to another source. After the fourth row it goes on with the manifest's
+values.
 
 | Situation | `upgrade` | `sync` | `check` | `check --digests-only` |
 |---|---|---|---|---|
@@ -191,18 +196,21 @@ missing, the message names both forms.
 | An output is missing or was edited | writes it | writes it | 1, shows the difference | 1, names the file |
 | The import or the markers are missing | 1, as in P1 | 1, as in P1 | 1 | 1 |
 | A file or part from a target that is no longer chosen is still there | 1, names it | 1, names it | 1, names it | 1, names it |
+| `[outputs]` does not name exactly the outputs of the chosen targets | writes it | writes it | 1 | 1 |
 | Another line of the lock is not what would be written, except `bahamas` | writes it | writes it | 1 | not found |
 
-- **`upgrade` alone changes `commit` and the digests of the source.** If the new commit has the same files for this
-  repository, the lock keeps the older commit, unless one of the four source keys changed.
+- **`upgrade` alone changes `commit` and the digests of the source.** If the files of the new commit have the digests
+  that are in the lock already, the lock keeps the older commit, unless one of the four source keys changed. `upgrade`
+  does not need the older commit for that, so it also works after the history of the source was rewritten.
 - **A new major version of the process** needs `upgrade --major`. Without it, `upgrade` exits with 1 and writes
   nothing. An older version is accepted and named.
 - `upgrade` prints the old and the new version and commit, and which outputs change. The change itself is in the diff
   of the PR.
 - **Files that are left over** are recognised by the line that Bahamas writes into every output. Nothing is deleted,
   because only a person knows whether something else refers to it.
-- **The lock is written with the outputs:** last, and put back like them after an error. If a merge left conflict
-  marks in it, delete it and run `upgrade`; the message says so.
+- **The lock is written with the outputs:** last, and put back like them after an error. If `AGENTS.md` has no
+  markers, it is left alone, as in P1, and the lock gets the digest of the part that belongs there. If a merge left
+  conflict marks in it, delete it and run `upgrade`; the message says so.
 
 **What `--digests-only` does not find:** a lock that was edited, that is another commit, another digest of the source,
 or an output that was changed together with its digest. The full check finds all of these. That is why the short form
@@ -389,3 +397,5 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
 - 2026-12-28: Fable round 1: NOT GREEN, 8 required changes. All applied: the lock repeats the manifest's values, §6
   has a table for each command and situation, `upgrade` has no `--source`, `commit` and `ref` are limited, question 1
   names what speaks against it, and the design agrees with the plan again.
+- 2026-12-28: Fable round 2: NOT GREEN, 2 required changes: when a finding ends a command, and how `ref` is checked.
+  Both applied, with the four optional points. OpenCommit took the place of Codeberg (owner).
