@@ -38,7 +38,8 @@ points to, or one before it in its history.
   in the clone, which may be out of date. It does not propose `sync`, which would write the same text again.
 - **`check --digests-only` does not find it**, because it has no source. Its documentation says so.
 - **`upgrade` needs no test:** it takes the commit from `ref`.
-- **`sync` stays as it is.** It writes what the lock says, also without a network, and `check` judges the result.
+- **`sync` does not test it.** It writes what the lock says, and `check` judges the result.
+- **`check` and `sync` get `--offline`** (§4).
 - **`check` with the arguments of P1 stays as it is.** It has no manifest and no lock.
 - **The formats stay at 0** and no key changes. `docs/reference/manifest.md` says two new
   things about `source.ref`: it has to contain the locked commit, and it cannot be `HEAD`.
@@ -76,15 +77,33 @@ clone that does contain the answer, such as one whose newest commit is the locke
 Then the source is in Bahamas's cache, which holds commits and no current branches. Today `check` asks the server only
 if the locked commit is not in the cache. To know what `ref` contains, it has to ask every time.
 
-**Proposed:** `check` without `--source` asks the server for `ref`, as `upgrade` does, and stops with 2 if it cannot. The
-message names `--source` and `--digests-only`, as today.
+**`check` without `--source` asks the server for `ref`,** as `upgrade` does, and stops with 2 if it cannot. The message
+names `--offline`, `--source` and `--digests-only`.
 
-- It costs about 0.7 seconds, measured against GitHub, and a fetch when `ref` has moved. `check` without `--source` then
-  no longer works offline, and for a private source it needs your credentials every time.
+- It costs about 0.7 seconds, measured against GitHub, and a fetch when `ref` has moved. For a private source it needs
+  your credentials every time.
 - In return, `check` means the same everywhere. If only the form with `--source` tested this, a developer would see
   green and CI red for the same files.
 - A warning in place of the error was considered. A CI job without `--source` would then pass whenever the server does
   not answer.
+
+**`--offline` is for working without a network,** as the owner asked on 2026-12-28. Bahamas then contacts no server and
+uses only what the cache has.
+
+| | With `--offline` |
+|---|---|
+| `check` | compiles the locked commit from the cache and compares, as `v0.2.0` does. It does not test whether `ref` contains the commit, and says so at the end of its report. The exit code is that of what it did compare |
+| `sync` | writes the files as always; without `--offline` it asks the server only if the cache lacks the commit |
+| The commit is not in the cache | both stop with 2 and say to run the command once without `--offline` |
+| `upgrade` | does not have it, because it always needs the server |
+
+- **It has to be asked for.** Bahamas never falls back to it by itself, or a green `check` would no longer say what was
+  tested.
+- **It excludes `--source` and `--digests-only`.** Neither of them contacts a server, and `--source` does test `ref`. With
+  the arguments of P1 it is an error, as those two are.
+- **It is not for CI.** The reference says so.
+- Testing against what the cache last saw of `ref` was considered. "Not contained" could then also mean "merged since",
+  so the answer would often be none, for more code.
 
 ## 5. What it still does not find
 
@@ -102,7 +121,7 @@ One ticket and one PR each, each after the one before it.
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | The test in `check`, with the reference | studio | each row of §2 has a test that fails without it, in each form in which it can occur; so has each rule of §3, for `--source`; without `--source`, `check` stops with 2 if the server does not answer; a local branch with an unmerged commit does not count; the case in §1 is a test; a manifest with the `ref` `HEAD` is refused; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
+| 1 | The test in `check`, with the reference | studio | each row of §2 has a test that fails without it, in each form in which it can occur; so has each rule of §3, for `--source`; without `--source`, `check` stops with 2 if the server does not answer; each row and each rule about `--offline` in §4 has a test, and one shows that no server is contacted; a local branch with an unmerged commit does not count; the case in §1 is a test; a manifest with the `ref` `HEAD` is refused; nothing from the clone's configuration runs; plan 03 names this plan where it is replaced |
 | 2 | Release `v0.3.0` | studio | `docs/getting-started.md` names `v0.3.0`, in the last PR before the tag; the owner has pushed the tag |
 | 3 | The new version in CI | process | `tests/install.sh` has `v0.3.0`; the nightly job finds a repository with an unmerged commit, shown by a case in `tests/repositories-test.sh`; the job is green for the real list |
 | 4 | The new version in CI | cyber (CYB), backer (BAK) | the version and checksum in the workflow are new; CYB-544 is closed |
@@ -118,9 +137,8 @@ One ticket and one PR each, each after the one before it.
 
 ## 7. Question for the owner
 
-**May `check` without `--source` need the network every time (§4)?** Recommended: yes. CI of cyber and the nightly job
-use `--source` and are not affected. For a developer it costs what §4 lists. One who is offline uses `--source` with a
-clone, or `--digests-only`.
+**May `check` without `--source` need the network, unless `--offline` is given (§4)?** Recommended: yes. CI of cyber and
+the nightly job use `--source` and are not affected.
 
 ## 8. Not verified
 
@@ -136,3 +154,4 @@ clone, or `--digests-only`.
   optional points are applied too.
 - 2026-12-28: Fable round 2: NOT GREEN, 1 required change, applied: where `HEAD` is refused, and its test.
 - 2026-12-28: Fable round 3: GREEN.
+- 2026-12-28: `--offline` added at the owner's request (§2, §4, §6, §7).
