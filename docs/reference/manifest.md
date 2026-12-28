@@ -50,6 +50,7 @@ Do not edit it. If a merge left conflict marks in it, delete it and run `bahamas
 
 | Key | Meaning |
 |---|---|
+| `format` | `0` |
 | `bahamas` | the version that wrote the lock. Information only: another version alone changes nothing |
 | `targets`, `tags`, `source`, `params` | the values of the manifest |
 | `source.commit` | the commit that was compiled |

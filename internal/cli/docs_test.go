@@ -12,6 +12,7 @@ import (
 var (
 	fence    = regexp.MustCompile("(?ms)^```(\\w+)\n(.*?)^```$")
 	fileName = regexp.MustCompile("(?m)^`([^`]+)`:\n\n\\z")
+	commitID = regexp.MustCompile(`commit [0-9a-f]{12}\b`)
 	exitCode = regexp.MustCompile("(?s)^.*?exit code is ([0-9])")
 )
 
@@ -48,7 +49,7 @@ func guide(t *testing.T, text string, files, commands int) {
 			if pending == "" {
 				t.Fatalf("no command prints this:\n%s", body)
 			}
-			if printed != body {
+			if hide := func(s string) string { return commitID.ReplaceAllString(s, "commit") }; hide(printed) != hide(body) {
 				t.Errorf("the guide prints\n%s\nand the command\n%s", body, printed)
 			}
 			end := len(text)
@@ -77,7 +78,19 @@ func TestGuides(t *testing.T) {
 	}
 	start, adapter := read("getting-started.md"), read("writing-an-adapter.md")
 	t.Chdir(t.TempDir())
+	start, shared, ok := strings.Cut(start, "\n## 7. ")
+	if !ok {
+		t.Fatal("the guide has no step 7")
+	}
 	guide(t, start, 4, 2)
+
+	// In step 7 the process gets a repository of its own. git finds it on the server of this test.
+	shares := newSource(t, ".")
+	config := os.Getenv("GIT_CONFIG_GLOBAL")
+	edit(t, config, func(s string) string {
+		return s + "[url \"" + shares.server.URL + "/source\"]\n	insteadOf = https://github.com/example/process\n"
+	})
+	guide(t, shared, 1, 2)
 	guide(t, adapter, 3, 3)
 
 	out, err := os.ReadFile("HARBOUR-PROCESS.md")
