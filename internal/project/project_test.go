@@ -3,9 +3,12 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"go.nassau-records.de/bahamas/internal/sshsig"
 )
 
 const manifest = `format = 0
@@ -22,7 +25,7 @@ binding = "bindings/house.toml"
 repo = "example/\"quoted\" ü"
 `
 
-func readManifest(t *testing.T, text string) (*Settings, error) {
+func readManifest(t *testing.T, text string) (*Manifest, error) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(text), 0o644); err != nil {
@@ -56,6 +59,52 @@ func TestReadManifest(t *testing.T) {
 	}
 	if s, err := ReadManifest(t.TempDir()); s != nil || err != nil {
 		t.Errorf("without a file: %v, %v", s, err)
+	}
+}
+
+const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"
+
+// wired is the manifest with wiring and two signers.
+var wired = strings.Replace(manifest, "\n[source]", "wiring = [\"claude-code\"]\n\n[signers]\nnotes = \""+key+" a comment\"\nother = \""+key+"\"\n\n[source]", 1)
+
+func TestManifestWithWiring(t *testing.T) {
+	m, err := readManifest(t, wired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.Wiring, []string{"claude-code"}) || len(m.Signers) != 2 || m.Signers["notes"] != m.Signers["other"] || m.Signers["notes"] == (sshsig.Key{}) {
+		t.Errorf("got %v and %v", m.Wiring, m.Signers)
+	}
+	// An empty list is the same as none.
+	if m, err := readManifest(t, strings.Replace(manifest, "\n[source]", "wiring = []\n\n[source]", 1)); err != nil || len(m.Wiring) != 0 {
+		t.Errorf("an empty list: %v, %v", m, err)
+	}
+
+	const secret = "c2VjcmV0"
+	const private = "-----BEGIN OPENSSH PRIVATE KEY-----\n" + secret + "\n-----END OPENSSH PRIVATE KEY-----\n"
+	for _, c := range [][3]string{
+		{`["claude-code"]`, `["cursor"]`, `:4: wiring contains "cursor", which is not a harness that packages are for; there are claude-code`},
+		{`["claude-code"]`, `["claude-code", "claude-code"]`, ":4: wiring lists claude-code twice"},
+		{`["claude-code"]`, `"claude-code"`, ":4: wiring has the wrong type"},
+		{`["claude-code"]`, `[]`, ":6: signers is there without wiring"},
+		{"wiring = [\"claude-code\"]\n", "", ":5: signers is there without wiring"},
+		{"notes = ", "Notes = ", ":7: signers.Notes must be named like an adapter"},
+		{key + " a comment", "", ":7: signers.notes cannot be used: this is not a public key"},
+		{key + " a comment", secret, ":7: signers.notes cannot be used: this is not a public key"},
+		{key + " a comment", "ssh-rsa AAAA" + secret, "the key has the type ssh-rsa"},
+		{"\"" + key + " a comment\"", `"""` + private + `"""`, "this is a private key"},
+		{"\"" + key + " a comment\"", private, "this is a private key"}, // not valid TOML either
+		{"\"" + key + " a comment\"", "3", "signers.notes has the wrong type"},
+	} {
+		_, err := readManifest(t, replaced(t, wired, [2]string{c[0], c[1]}))
+		if err == nil || !strings.Contains(err.Error(), c[2]) {
+			t.Errorf("%q: got error %v, want one with %q", c[1], err, c[2])
+		} else if strings.Contains(err.Error(), secret) {
+			t.Errorf("the error repeats the key: %v", err)
+		}
+	}
+	if _, err := readManifest(t, strings.Replace(manifest, "[source]", "[signers]\n[source]", 1)); err == nil {
+		t.Error("an empty table signers is accepted without wiring")
 	}
 }
 
@@ -116,7 +165,7 @@ func exampleLock(t *testing.T) Lock {
 	}
 	digest := Digest([]byte("x"))
 	return Lock{
-		Bahamas: "v0.2.0", Settings: *s, Commit: strings.Repeat("a", 40),
+		Bahamas: "v0.2.0", Settings: s.Settings, Commit: strings.Repeat("a", 40),
 		Process:  Process{"nassau", "1.0.0", "NASSAU.md", digest},
 		Binding:  Binding{"house", digest},
 		Adapters: map[string]string{"notes": digest, "git": Builtin},
@@ -124,10 +173,64 @@ func exampleLock(t *testing.T) Lock {
 	}
 }
 
+func wiredLock(t *testing.T) Lock {
+	t.Helper()
+	m, err := readManifest(t, wired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := exampleLock(t)
+	l.Settings = m.Settings
+	l.Packages = map[string]string{"notes": Digest([]byte("x")), "a": Digest([]byte("y"))}
+	return l
+}
+
+// The file was written by the code before there was wiring. Without wiring, the lock may not change, or
+// every repository would have to write a new one.
+func TestLockWithoutWiring(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("testdata", "without-wiring.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := exampleLock(t)
+	for range 2 {
+		if l.String() != string(want) {
+			t.Errorf("got\n%s\nwant\n%s", l, want)
+		}
+		l.Wiring, l.Packages = []string{}, map[string]string{}
+	}
+}
+
+func TestLockWithWiring(t *testing.T) {
+	text := wiredLock(t).String()
+	x, y := Digest([]byte("x")), Digest([]byte("y"))
+	for _, s := range []string{"\ntags = [\"a\", \"b\"]\nwiring = [\"claude-code\"]\n\n[source]\n", "\n\n[packages]\na = \"" + y + "\"\nnotes = \"" + x + "\"\n\n[outputs]\n"} {
+		if !strings.Contains(text, s) {
+			t.Errorf("no %q in\n%s", s, text)
+		}
+	}
+	if strings.Contains(text, "signers") || strings.Contains(text, "AAAA") {
+		t.Errorf("the lock repeats a key:\n%s", text)
+	}
+	for _, c := range [][3]string{
+		{`["claude-code"]`, `["cursor"]`, "which is not a harness"},
+		{"wiring = [\"claude-code\"]\n", "", "packages and wiring can only be there together"},
+		{"a = \"" + y + "\"\nnotes = \"" + x + "\"\n", "", "packages and wiring can only be there together"},
+		{`a = "` + y, `a = "`, "packages.a is not a SHA-256 digest"},
+		{`a = "` + y, `"../a" = "` + y, `packages."../a" is not named like an adapter`},
+		{"[packages]", "[signers]\nx = \"y\"\n[packages]", "unknown key signers"},
+	} {
+		_, err := parseLock([]byte(replaced(t, text, [2]string{c[0], c[1]})))
+		if err == nil || !strings.Contains(err.Error(), c[2]) {
+			t.Errorf("%q: got error %v, want one with %q", c[1], err, c[2])
+		}
+	}
+}
+
 func TestLockIsReadAsItWasWritten(t *testing.T) {
 	bare := exampleLock(t)
 	bare.Tags, bare.Params, bare.Adapters = nil, nil, nil
-	for _, l := range []Lock{exampleLock(t), bare} {
+	for _, l := range []Lock{exampleLock(t), bare, wiredLock(t)} {
 		text := l.String()
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, LockName), []byte(text), 0o644); err != nil {

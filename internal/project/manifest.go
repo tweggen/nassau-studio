@@ -10,9 +10,11 @@ import (
 
 	"go.nassau-records.de/bahamas/internal/diag"
 	"go.nassau-records.de/bahamas/internal/gitsource"
+	"go.nassau-records.de/bahamas/internal/sshsig"
 	"go.nassau-records.de/bahamas/internal/syntax"
 	"go.nassau-records.de/bahamas/internal/target"
 	"go.nassau-records.de/bahamas/internal/tomlfile"
+	"go.nassau-records.de/bahamas/internal/wiring"
 )
 
 // Format is the version of both formats that this package reads.
@@ -24,10 +26,20 @@ const (
 	LockName     = ".bahamas.lock"
 )
 
-// Settings is what a person decides. The manifest contains it, and the lock repeats it.
+// Manifest is what a person decides.
+type Manifest struct {
+	Settings
+
+	// Signers has the key that signs each package, by the name of the adapter. The lock does not repeat it,
+	// so that every command believes only what a person wrote.
+	Signers map[string]sshsig.Key
+}
+
+// Settings is what the lock repeats of the manifest.
 type Settings struct {
 	Targets []string // sorted, at least one
 	Tags    []string // sorted
+	Wiring  []string // sorted; the harnesses that get packages, or none
 	Source  Source
 	Params  map[string]map[string]string // by adapter and name
 }
@@ -51,7 +63,8 @@ func (s Settings) Overrides() map[string]string {
 	return all
 }
 
-// Changed names the settings besides the source that differ.
+// Changed names the settings that differ, except the source and the wiring. These two change what is read
+// from the source.
 func (s Settings) Changed(from Settings) []string {
 	var names []string
 	if !slices.Equal(s.Targets, from.Targets) {
@@ -70,15 +83,20 @@ type manifestFile struct {
 	Format  int                          `toml:"format"`
 	Targets []string                     `toml:"targets"`
 	Tags    []string                     `toml:"tags"`
+	Wiring  []string                     `toml:"wiring"`
+	Signers map[string]string            `toml:"signers"`
 	Source  Source                       `toml:"source"`
 	Params  map[string]map[string]string `toml:"params"`
 }
 
 // ReadManifest reads the manifest in the directory root. It returns nil if there is none.
-func ReadManifest(root string) (*Settings, error) {
+func ReadManifest(root string) (*Manifest, error) {
 	text, found, err := target.Read(root, ManifestName)
 	if err != nil || !found {
 		return nil, err
+	}
+	if sshsig.IsPrivate(text) { // before an error can repeat a part of it
+		return nil, fmt.Errorf("%s: %w", ManifestName, sshsig.ErrPrivate)
 	}
 	data := []byte(text)
 	if err := tomlfile.CheckFormat(ManifestName, data, Format); err != nil {
@@ -90,8 +108,8 @@ func ReadManifest(root string) (*Settings, error) {
 		return nil, err
 	}
 	r := reader{lines: lines}
-	s := r.settings(f)
-	return &s, r.problems.Err()
+	m := Manifest{r.settings(f), r.signers(f)}
+	return &m, r.problems.Err()
 }
 
 type reader struct {
@@ -131,6 +149,12 @@ func (r *reader) settings(f manifestFile) Settings {
 		}
 		return ""
 	})
+	r.set("wiring", f.Wiring, func(s string) string {
+		if !slices.Contains(wiring.Harnesses, s) {
+			return "is not a harness that packages are for; there are " + strings.Join(wiring.Harnesses, ", ")
+		}
+		return ""
+	})
 
 	src := f.Source
 	if src.Git == "" {
@@ -161,7 +185,27 @@ func (r *reader) settings(f manifestFile) Settings {
 			r.text(f.Params[adapter][name], "params", adapter, name)
 		}
 	}
-	return Settings{f.Targets, f.Tags, src, f.Params}
+	return Settings{f.Targets, f.Tags, f.Wiring, src, f.Params}
+}
+
+// signers reads the keys. Which packages there are is only known with the source or the lock.
+func (r *reader) signers(f manifestFile) map[string]sshsig.Key {
+	if r.lines.Pos("signers").Line > 0 && len(f.Wiring) == 0 { // also if it is empty
+		r.bad([]string{"signers"}, "is there without wiring, so no package is read; remove it, or add wiring")
+		return nil
+	}
+	keys := map[string]sshsig.Key{}
+	for _, name := range slices.Sorted(maps.Keys(f.Signers)) {
+		if !syntax.IsWord(name) {
+			r.bad([]string{"signers", name}, "must be named like an adapter, with a lower-case word")
+		}
+		key, err := sshsig.ParseKey(f.Signers[name])
+		if err != nil {
+			r.bad([]string{"signers", name}, "cannot be used: %s", err)
+		}
+		keys[name] = key
+	}
+	return keys
 }
 
 // set checks and sorts a list in which the order has no meaning.

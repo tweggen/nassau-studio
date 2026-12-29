@@ -82,7 +82,8 @@ including `\{{` for a literal `{{`.
 A package has the hooks and skills that belong to an adapter, for one harness. It is a directory beside `adapter.toml`
 with the name of the harness and a `wiring.toml` in it. The only harness so far is `claude-code`, for Claude Code.
 
-**In this version, only `adapter check` and `adapter digest` read a package.** `sync`, `check` and `upgrade` ignore it.
+`upgrade`, `sync` and `check` read it only if the [manifest](manifest.md#packages) asks for that with `wiring`, and
+[write it into the repository](commands.md#packages).
 
 ```
 adapter.toml
@@ -147,8 +148,8 @@ timeout = 20
 - **`machine` and `matcher`** are left out or have a text: they cannot be empty or blank, or contain a line break, another
   control character, a character that changes the direction of text, also not as an escape such as `\u202E`, or `{{`. Nothing is
   substituted in a package, so `{{` would stay as it is.
-- **`package.sig`** is the [signature](#the-signature). If it is there, it has to be a regular file. Only `adapter check --signer`
-  verifies it.
+- **`package.sig`** is the [signature](#the-signature). If it is there, it has to be a regular file. `adapter check --signer`
+  verifies it, and so does every command that writes or compares a package. Without `--signer`, `adapter check` does not.
 - A directory with a `wiring.toml` and another name than that of a harness is an error, and so is `claude-code` without a
   `wiring.toml`. Any other directory beside `adapter.toml` is ignored.
 

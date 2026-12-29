@@ -19,7 +19,7 @@ write the files. `check` compares them with the result, writes nothing, and is m
   other than `--out`, `--source`, `--offline`, `--digests-only` and `--major` chooses this form.
 
 `bahamas adapter check` and `bahamas adapter digest` are described with the [adapters](adapters.md#checking-an-adapter).
-None of the commands above reads the [packages](adapters.md#packages) of an adapter yet. `bahamas version` prints the version, and
+`bahamas version` prints the version, and
 `bahamas help` a summary.
 
 ## With a manifest
@@ -29,7 +29,7 @@ None of the commands above reads the [packages](adapters.md#packages) of an adap
 | `--out` | the root of the repository, with `.bahamas.toml`; the current directory by default |
 | `--source` | `sync` and `check`: a clone of the source that has the commit in the lock. Nothing is fetched. What is not committed there does not count |
 | `--offline` | `sync` and `check`: use only what an earlier run has fetched, and contact no server |
-| `--digests-only` | `check` only: compare the files with the digests in the lock, without the source |
+| `--digests-only` | `check` only: compare the files with the digests in the lock and the signatures of the packages, without the source |
 | `--major` | `upgrade` only: accept a new major version of the process |
 
 - **`upgrade`** looks up `ref`, compiles that commit, and writes the files and the lock. It prints the old and the new
@@ -38,14 +38,14 @@ None of the commands above reads the [packages](adapters.md#packages) of an adap
 - **A new major version** needs `--major`. Without it, `upgrade` writes nothing and exits with 1. An older version is
   accepted and named. If the name of the process changes too, the versions are not compared.
 - **`sync`** compiles the commit in the lock again, for example after an output was edited or after `targets`, `tags` or
-  `params` changed in the manifest. If `[source]` changed, it stops and asks for `upgrade`.
+  `params` changed in the manifest. If `[source]` or `wiring` changed, it stops and asks for `upgrade`.
 - **`sync` stops if the files of the commit do not have the digests in the lock.** Then the lock was edited, or
   `--source` is not the source that the lock was made from.
 - **What is left over** from a target that is no longer chosen is reported and never deleted. The exit code is then 1. A
   file under an earlier name of the process or its output is only reported by the run that changes the name in the lock.
 - **`check`** does the same as `sync` and compares the result with the files and the lock instead of writing them. It
-  also exits with 1 if `[source]`, `targets`, `tags` or `params` in the manifest are not those in the lock. If
-  `[source]` differs, it compares nothing else.
+  also exits with 1 if `[source]`, `wiring`, `targets`, `tags` or `params` in the manifest are not those in the lock. If
+  `[source]` or `wiring` differs, it compares nothing else.
 - **`check` also asks whether `ref` contains the commit in the lock,** that is, whether it is the newest commit of `ref`
   or one before it. If it does not, `check` says so, compares the rest and exits with 1. Somebody has then compiled a
   commit that is not merged, or the history of the source was rewritten. Merge the commit in the source, or run
@@ -68,7 +68,54 @@ None of the commands above reads the [packages](adapters.md#packages) of an adap
 - **The source is read with the installed `git`,** 2.29 or newer, with your credentials. Copies are kept in the
   directory for caches of your system, under `bahamas/git`. They can be deleted at any time.
 
+### Packages
+
+If the manifest has [`wiring`](manifest.md#packages), `upgrade` and `sync` also write the hooks and skills of the
+[packages](adapters.md#packages), for Claude Code:
+
+| File | Belongs to Bahamas |
+|---|---|
+| `.claude/hooks/<name>/`, with the hooks, `wiring.toml` and `package.sig` | the whole directory |
+| `.claude/skills/<skill>/` | the whole directory |
+| `.claude/settings.json` | the entries under `hooks` whose command starts with `bash "$CLAUDE_PROJECT_DIR"/.claude/hooks/` and ends with `# bahamas` |
+| `.gitignore` | nothing; you add the lines |
+
+Check all of them in, except what `.gitignore` names. Then a fresh clone and a worktree have the hooks too. Claude Code runs
+the hooks of a project only in a session that starts in the root of the repository.
+
+- **Every package needs a valid signature** by the key in `[signers]`. `upgrade`, `sync` and the full `check` verify the one in
+  the source and stop if it does not fit. `check --digests-only` verifies the files in the repository.
+- **The files are copied byte for byte.** Each directory also gets a `.gitattributes`, which keeps the line ends in every
+  checkout. Its first line marks the directory as one of Bahamas. **A directory without this mark is an error,** because it can be
+  somebody else's.
+- **A symbolic link** in the place of one of the files in the table, or on the way to it, is an error, wherever it leads.
+- **In `.claude/settings.json`, everything else keeps its text and its order.** Only white space can change when the file is
+  written. It has to be strict JSON without a key that is there twice, or the command stops. CRLF is no difference here.
+- **Hooks of others are not judged.** `upgrade` lists them, and `check` says how many there are.
+- **`upgrade` prints** which packages are wired, what they run, and what each machine needs besides. It also names a package
+  that is older than the one in the repository, because an older one has a valid signature too.
+
+These need a person. The exit code is 1 until they are done, and nothing is deleted:
+
+- a file in a directory of Bahamas that does not belong there;
+- a directory of a package or a skill that is not used any more. Its entries in the settings are removed;
+- `"disableAllHooks": true` in the settings, because then no hook runs;
+- a path in `generates` of a package that is not in `.gitignore`. It has to be there as a line of its own, also with `/` in
+  front. Another pattern that covers it does not count;
+- a file that `git` ignores, so that it would not be checked in. Only `upgrade` and `sync` test that, and only if `.git` is in
+  the directory given by `--out`.
+
+**`check --digests-only`** finds all of this too, except the last. It finds a script or an entry that was changed, also if
+the digests in the lock were changed with it, because the signature does not fit then. It does not find what is wrong in
+the source, nor another package that is signed with the same key, if the lock was changed with it. If the `wiring.toml`
+of a package is missing or has a defect, it compares nothing else of that package.
+
+**To remove the packages,** delete `wiring` and `[signers]` in the manifest and run `upgrade`. It removes the entries and
+names the directories to delete.
+
 ## Without a manifest
+
+This form never reads a package.
 
 | Argument | Meaning |
 |---|---|
@@ -124,11 +171,13 @@ Choose them for each repository. `claude-md` and `agents-md` fit most. `cursor-r
 - An output says in a comment which process, version and binding it comes from. It does not name the version of
   `bahamas`, so a new release alone changes no output.
 - The same input always gives the same bytes: UTF-8, LF, no time stamps.
-- CRLF on disk is no difference, so a checkout on Windows passes `check`. In an `AGENTS.md` whose first marker
-  ends with CRLF, the part between the markers is written that way too.
+- CRLF on disk is no difference, except in the files of a [package](#packages), where a `.gitattributes` prevents it. So a
+  checkout on Windows passes `check`. In an `AGENTS.md` whose first marker ends with CRLF, the part between the markers is
+  written that way too.
 - All files are prepared before the first one is replaced. If replacing fails, the earlier ones are
   put back. The lock is one of these files, and the last one.
-- Where a file is a symbolic link, the file it leads to is written and the link stays. If that is outside of the
-  directory given by `--out`, or in `.git`, it is an error, also for `check` and for `CLAUDE.md`: someone else's branch
-  could otherwise overwrite any file of yours, or show it in the log of your CI.
+- Links to files of [packages](#packages) are errors. Where another file is a symbolic link, the file it leads to is
+  written and the link stays. If that is outside of the directory given by `--out`, or in `.git`, it is an error, also for
+  `check` and for `CLAUDE.md`: someone else's branch could otherwise overwrite any file of yours, or show it in the log of
+  your CI.
 - The `sync` command that `check` prints is quoted for a POSIX shell.
