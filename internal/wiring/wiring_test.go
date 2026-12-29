@@ -153,6 +153,8 @@ func TestParse(t *testing.T) {
 	} else {
 		checkDefects(t, err, "wiring.toml:2: name must be the name in adapter.toml")
 	}
+	_, err = Parse("dir/wiring.toml", []byte(strings.ReplaceAll(valid, "\n", "\r\n")), "claude-code", "tool")
+	checkDefects(t, err, "wiring.toml:1: contains a carriage return")
 }
 
 // Defects in wiring.toml. The files are there for the valid one.
