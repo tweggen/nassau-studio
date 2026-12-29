@@ -128,10 +128,12 @@ type Compared struct {
 	File
 	Disk  []byte
 	Found bool
+
+	unknown bool // the package does not have the content, so Data says nothing
 }
 
 // Current reports whether nothing has to be written.
-func (c Compared) Current() bool { return c.Found && bytes.Equal(c.Disk, c.Data) }
+func (c Compared) Current() bool { return c.Found && !c.unknown && bytes.Equal(c.Disk, c.Data) }
 
 // Unused is a directory that Bahamas has written and that no package needs.
 type Unused struct {
@@ -151,7 +153,8 @@ type Comparison struct {
 // something that Bahamas must not write over: a symbolic link, a directory without its mark, or anything
 // else that is in the way.
 //
-// A package from Read may lack the content of files that are missing. They count as not found.
+// A package may lack the content of a file: one from Read if the file is missing in the repository, or one
+// without a signature. Such a file is never current, whatever is in its place.
 func Compare(repo fs.FS, packages []*wiring.Package) (*Comparison, error) {
 	want, err := newPlan(packages)
 	if err != nil {
@@ -164,7 +167,7 @@ func Compare(repo fs.FS, packages []*wiring.Package) (*Comparison, error) {
 	}
 	c := &Comparison{}
 	for _, f := range want.files {
-		compared := Compared{File: f, Found: found[f.Path]}
+		compared := Compared{File: f, Found: found[f.Path], unknown: want.unknown[f.Path]}
 		if compared.Found {
 			if compared.Disk, err = fs.ReadFile(repo, f.Path); err != nil {
 				return nil, err

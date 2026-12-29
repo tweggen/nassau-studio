@@ -33,12 +33,13 @@ func (r *reader) findIn(dir string, needed []string, found map[string]bool) erro
 		return err
 	}
 	types := map[string]fs.FileMode{}
-	var names []string
+	var all, names []string // names has no directories
 	err := fs.WalkDir(r.fsys, dir, func(name string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		types[name] = e.Type()
+		all = append(all, name)
 		if !e.IsDir() {
 			names = append(names, name)
 		}
@@ -54,14 +55,22 @@ func (r *reader) findIn(dir string, needed []string, found map[string]bool) erro
 			}
 		}
 	}
-	if len(names) == 0 {
-		return nil // Git does not know empty directories, so nobody has put anything here
+	if len(names) > 0 { // Git does not know empty directories, so nobody has put anything into them
+		if _, ours, err := r.mark(dir); err != nil {
+			return err
+		} else if !ours {
+			r.problems.Add(diag.Pos{File: dir}, "exists, but its %s does not say that bahamas has written it, so it can be somebody else's. If it is not needed, delete it", attributesName)
+			return nil
+		}
 	}
-	if _, ours, err := r.mark(dir); err != nil {
-		return err
-	} else if !ours {
-		r.problems.Add(diag.Pos{File: dir}, "exists, but its %s does not say that bahamas has written it, so it can be somebody else's. If it is not needed, delete it", attributesName)
-		return nil
+	for _, file := range needed {
+		for name := file; name != dir; name = path.Dir(name) {
+			for _, other := range all {
+				if path.Dir(other) == path.Dir(name) {
+					r.spelled(other, name)
+				}
+			}
+		}
 	}
 	for _, name := range names {
 		found[name] = true
@@ -85,8 +94,7 @@ func (r *reader) reach(name string, isDir bool) (bool, error) {
 				if there = r.fits(at, e.Type(), isDir || at != name); !there {
 					return false, nil
 				}
-			} else if strings.EqualFold(e.Name(), part) {
-				r.problems.Add(diag.Pos{File: path.Join(parent, e.Name())}, "differs from %s only in upper and lower case, and some systems take both for the same; rename or delete it", at)
+			} else if !r.spelled(path.Join(parent, e.Name()), at) {
 				return false, nil
 			}
 		}
@@ -96,6 +104,16 @@ func (r *reader) reach(name string, isDir bool) (bool, error) {
 		parent = at
 	}
 	return true, nil
+}
+
+// spelled reports whether two paths are the same or different on every system. Where upper and lower case do
+// not count, writing to the one that is needed would change the other and keep its name.
+func (r *reader) spelled(name, needed string) bool {
+	if name == needed || !strings.EqualFold(name, needed) {
+		return true
+	}
+	r.problems.Add(diag.Pos{File: name}, "differs from %s only in upper and lower case, and some systems take both for the same; rename or delete it", needed)
+	return false
 }
 
 // fits reports whether something of this type can be where a directory or a file is needed.

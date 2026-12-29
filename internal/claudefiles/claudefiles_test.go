@@ -210,10 +210,7 @@ func TestCompare(t *testing.T) {
 		{"link too many", replace(skill+"lib/link", link("../../own")), []string{"extra " + skill + "lib/link"}},
 		{"pipe too many", replace(hooks+"pipe", &fstest.MapFile{Mode: fs.ModeNamedPipe}), []string{"extra " + hooks + "pipe"}},
 		{"empty directory too many", replace(skill+"lib/empty", directory()), nil},
-		{"other spelling of a file", func(m fstest.MapFS) {
-			m[hooks+"Start.sh"] = m[hooks+"start.sh"]
-			delete(m, hooks+"start.sh")
-		}, []string{"missing " + hooks + "start.sh", "extra " + hooks + "Start.sh"}},
+		{"same name in another directory", replace(skill+"X.py", text("")), []string{"extra " + skill + "X.py"}},
 
 		{"unused hooks", replace(".claude/hooks/old/.gitattributes", mark), []string{"unused .claude/hooks/old of old"}},
 		{"unused skill", func(m fstest.MapFS) {
@@ -253,6 +250,28 @@ func TestCompare(t *testing.T) {
 		{"directory in the way", replace(hooks+"start.sh", directory()), []string{"error " + hooks + "start.sh: is in the way, because it is not a regular file"}},
 		{"pipe in the way", replace(hooks+"start.sh", &fstest.MapFile{Mode: fs.ModeNamedPipe}), []string{"error " + hooks + "start.sh: is in the way"}},
 		{"other spelling of the directory", replace(".claude/skills/A/x", text("")), []string{"error .claude/skills/A: differs from .claude/skills/a only in upper and lower case"}},
+		{"other spelling of a file", func(m fstest.MapFS) {
+			m[hooks+"Start.sh"] = m[hooks+"start.sh"]
+			delete(m, hooks+"start.sh")
+		}, []string{"error " + hooks + "Start.sh: differs from " + hooks + "start.sh only in upper and lower case"}},
+		{"other spelling beside the right one", replace(hooks+"Start.sh", text("")), []string{"error " + hooks + "Start.sh: differs from " + hooks + "start.sh only"}},
+		{"other spelling deeper", replace(skill+"lib/X.py", text("")), []string{"error " + skill + "lib/X.py: differs from " + skill + "lib/x.py only"}},
+		{"other spelling of a directory in it", func(m fstest.MapFS) {
+			delete(m, skill+"lib/x.py")
+			m[skill+"Lib/X.py"] = text("")
+		}, []string{"error " + skill + "Lib: differs from " + skill + "lib only"}},
+		{"other spelling of an empty directory", func(m fstest.MapFS) {
+			remove(skill)(m)
+			m[skill+"Lib"] = directory()
+		}, []string{"error " + skill + "Lib: differs from " + skill + "lib only"}},
+		{"other spelling twice", func(m fstest.MapFS) {
+			m[hooks+"START.sh"] = text("")
+			m[skill+"skill.md"] = text("")
+		}, []string{"error " + hooks + "START.sh: differs from ", "error " + skill + "skill.md: differs from "}},
+		{"other spelling in a directory of somebody else", func(m fstest.MapFS) {
+			remove(skill)(m)
+			m[skill+"skill.md"] = text("")
+		}, []string{"error .claude/skills/a" + noMark}},
 		{"other spelling of .claude", replace(".Claude/x", text("")), []string{"error .Claude: differs from .claude only"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -287,8 +306,8 @@ func checkCompare(t *testing.T, repo fs.FS, packages []*wiring.Package, want []s
 			case !f.Current():
 				got = append(got, "different "+f.Path)
 			}
-			if f.Current() != (f.Found && string(f.Disk) == string(f.Data)) {
-				t.Errorf("%s: Current is %t", f.Path, f.Current())
+			if f.Current() && (!f.Found || string(f.Disk) != string(f.Data)) {
+				t.Errorf("%s is current", f.Path)
 			}
 		}
 		for _, name := range c.Extra {
@@ -317,6 +336,16 @@ func TestCompareWithout(t *testing.T) {
 	maps.DeleteFunc(repo, func(name string, _ *fstest.MapFile) bool { return strings.HasPrefix(name, ".claude/skills/") })
 	repo[".claude/skills"] = link("../other")
 	checkCompare(t, repo, []*wiring.Package{pack(t, "tool", "hooks/start.sh")}, nil)
+}
+
+// What a package does not have cannot be current, not even if it is empty.
+func TestCompareUnknown(t *testing.T) {
+	p := toolPackage(t)
+	repo := install(t, p)
+	repo[hooks+"package.sig"], repo[hooks+"start.sh"] = text(""), text("")
+	p.Signature = nil
+	delete(p.Contents, "hooks/start.sh")
+	checkCompare(t, repo, []*wiring.Package{p}, []string{"different " + hooks + "package.sig", "different " + hooks + "start.sh"})
 }
 
 func TestRead(t *testing.T) {
@@ -411,6 +440,7 @@ func TestReadStops(t *testing.T) {
 		hooks + "wiring.toml: is a symbolic link":              func(m fstest.MapFS) { m[hooks+"wiring.toml"] = link("x") },
 		hooks + "package.sig: is a symbolic link":              func(m fstest.MapFS) { m[hooks+"package.sig"] = link("x") },
 		hooks + "start.sh: is a symbolic link":                 func(m fstest.MapFS) { m[hooks+"start.sh"] = link("x") },
+		hooks + "START.sh: differs from " + hooks + "start.sh": func(m fstest.MapFS) { m[hooks+"START.sh"] = text("") },
 		skill + "lib/x.py: is a symbolic link":                 func(m fstest.MapFS) { m[skill+"lib/x.py"] = link("x") },
 		skill + "SKILL.md: is in the way, because it is not a": func(m fstest.MapFS) { m[skill+"SKILL.md"] = directory() },
 	} {
