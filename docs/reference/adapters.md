@@ -3,9 +3,9 @@
 **Format 0.** It may change until version 1 is declared. The capabilities, their arguments and the
 note keys are in the [vocabulary](vocabulary.md).
 
-An adapter says how one tool provides capabilities. It is a directory with an `adapter.toml`. It is
+An adapter says how one tool provides capabilities. It is a directory with an `adapter.toml`. That file is
 data: nothing in it is executed. [`examples/adapters/files`](../../examples/adapters/files/adapter.toml)
-is a complete one.
+is a complete one. An adapter can also have [packages](#packages) with hooks and skills, which are programs.
 
 ```toml
 format = 0
@@ -77,15 +77,114 @@ including `\{{` for a literal `{{`.
   call cannot disappear, so there it is an error, also when a note uses that call. Give an `else` in a call that names another group.
 - A call cannot use another capability, and nothing can use a note, so substitution never goes in circles.
 
+## Packages
+
+A package has the hooks and skills that belong to an adapter, for one harness. It is a directory beside `adapter.toml`
+with the name of the harness and a `wiring.toml` in it. The only harness so far is `claude-code`, for Claude Code.
+
+**In this version, only `adapter check` and `adapter digest` read a package.** `sync`, `check` and `upgrade` ignore it.
+
+```
+adapter.toml
+claude-code/wiring.toml
+claude-code/package.sig
+claude-code/hooks/<file>
+claude-code/skills/<skill>/<path>
+```
+
+```toml
+format = 0
+name = "beacon"
+version = "1.4.0"
+files = [
+  "hooks/beacon-common.sh",
+  "hooks/beacon-start.sh",
+  "skills/beacon-import/SKILL.md",
+]
+generates = [".beacon/briefing.md"]
+machine = "The command beacon has to be installed and signed in."
+
+[[hook]]
+event = "SessionStart"
+matcher = "startup|resume|clear"
+run = "hooks/beacon-start.sh"
+timeout = 20
+```
+
+| Key | Meaning |
+|---|---|
+| `format` | always `0`; another number is an error |
+| `name` | the `name` in `adapter.toml` |
+| `version` | the version of the package, a semantic version of its own, without build metadata |
+| `files` | every file of the package except `wiring.toml` and `package.sig`; at least one |
+| `generates` | files that the hooks write into the repository and that must not be committed, relative to its root; optional |
+| `machine` | one line about what a machine needs besides; optional |
+| `hook` | a program that the harness runs; optional, a package can have only skills |
+| … `event` | `SessionStart`, `UserPromptSubmit` or `PreToolUse` |
+| … `matcher` | on which of these events, as in Claude Code; optional. What it means is not checked |
+| … `run` | one of `files`, below `hooks/`; it is run by `bash` |
+| … `timeout` | whole seconds, from 1 to 60; required, because a hook makes the user wait |
+
+- An unknown key is an error.
+- **A file is `hooks/<file>` or `skills/<skill>/<path>`.** A path has only the letters `A` to `Z` and `a` to `z`, digits, `.`, `-`, `_`
+  and `/`. No part of it starts or ends with a dot.
+- **A file in `hooks/` cannot be named `wiring.toml` or `package.sig`,** in any spelling of upper and lower case.
+- **A skill needs a `SKILL.md`,** spelled like this.
+- **A file in `hooks/` needs no `[[hook]]`,** because scripts can include each other. The same `run` with the same `event` and
+  `matcher` twice is an error.
+- **A path in `generates`** follows the same rules for characters, but its parts can start with a dot. It cannot be `.git`
+  or in a directory of that name. It also cannot name what has to be checked in, in any spelling of upper and lower case:
+  `.bahamas.toml`, `.bahamas.lock`, `.gitignore`, `.gitattributes`, `.claude/settings.json`, `.claude/hooks`,
+  `.claude/skills`, anything below these two, or `.claude` as a whole.
+- **Two paths that differ only in upper and lower case** are an error in both lists, also if only their directories do.
+  Some systems take them for the same file.
+- **Each file has to exist, and there can be no other.** None can be a symbolic link, nor can the directory of the package.
+  Empty directories are not reported, because only the files count.
+- **The files and `wiring.toml` are text** in UTF-8 with LF line ends. For LF on every system, the repository needs a
+  `.gitattributes` with a line such as `* text=auto eol=lf`. The files cannot start with a byte order mark.
+- **Two kinds of characters in them are errors,** because they can hide text from the person who signs: control characters
+  other than tab and LF, and characters that change the direction of text.
+- **`machine` and `matcher`** are left out or have a text: they cannot be empty or blank, or contain a line break, another
+  control character or `{{`. Nothing is substituted in a package, so `{{` would stay as it is.
+- **`package.sig`** is the signature. This version only checks that it is a regular file, if it is there. It does not
+  verify it.
+- A directory with a `wiring.toml` and another name than that of a harness is an error, and so is `claude-code` without a
+  `wiring.toml`. Any other directory beside `adapter.toml` is ignored.
+
 ## Checking an adapter
 
 ```
 bahamas adapter check DIR
 ```
 
-`DIR` can also be `builtin:NAME`. The exit code is 0 if the adapter is valid, 1 if it has defects, which are
-listed with their lines, and 2 if there is no adapter to check. The list of private notes is for information.
-The check only reads the adapter. It does not prove that a call works.
+`DIR` can also be `builtin:NAME`. The exit code is 0 if the adapter and all its packages are valid, 1 if there are
+defects, which are listed with their lines, and 2 if there is no adapter to check or a file cannot be read. The list of private notes is for
+information. The check only reads the adapter and names the packages that it finds. It runs nothing, and it does not prove
+that a call or a hook works.
+
+## The text to sign
+
+```
+bahamas adapter digest DIR [--harness NAME]
+```
+
+This prints the text that a signature of a package is made for, and nothing else:
+
+```
+bahamas-package 0
+beacon 1.4.0 claude-code
+<SHA-256>  hooks/beacon-common.sh
+<SHA-256>  hooks/beacon-start.sh
+<SHA-256>  skills/beacon-import/SKILL.md
+<SHA-256>  wiring.toml
+```
+
+- The first line has the format, and the second the name, the version and the harness. Then comes a line for `wiring.toml` and
+  each of `files`, sorted by the bytes of the path. Every line ends with LF.
+- From the third line on, `sha256sum -c` in the directory of the package can check it.
+- `--harness` is needed only if the adapter has several packages.
+- If `adapter check` would find a defect, or there is no package, nothing is printed on the standard output, the
+  message goes to the standard error and the exit code is 2. A built-in adapter has no package.
 
 ## Built-in adapters
 

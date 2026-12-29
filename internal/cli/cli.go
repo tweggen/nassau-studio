@@ -2,19 +2,13 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"runtime"
 	"runtime/debug"
-	"slices"
 	"strings"
-	"unicode"
 
-	"go.nassau-records.de/bahamas/internal/adapter"
-	"go.nassau-records.de/bahamas/internal/diag"
-	"go.nassau-records.de/bahamas/internal/vocab"
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 // The exit codes of every command. 1 is reserved for a command that worked and found something
@@ -32,7 +26,8 @@ Commands:
                       .bahamas.lock and compile
   sync                compile a process and write the files of the targets
   check               compile the same and compare it with the files; writes nothing
-  adapter check DIR   check the adapter in a directory against the format
+  adapter check DIR   check the adapter in a directory, and its packages, against the format
+  adapter digest DIR  print the text to sign for a package of the adapter in a directory
   version             print the version of this binary
   help                print this text
 
@@ -58,6 +53,9 @@ Arguments of sync and check without a manifest:
 
 The DIR of adapter check can also be builtin:NAME, for an adapter in this binary.
 
+Argument of adapter digest:
+  --harness NAME      the harness of the package; required if the adapter has several
+
 Exit codes: 0 all is well; 1 there is something to do, such as a difference or a line to add by
 hand; 2 an error, after which nothing has changed.
 `
@@ -77,10 +75,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
 	case "adapter":
-		if len(args) != 3 || args[1] != "check" {
-			return fail(stderr, "write it as: bahamas adapter check DIR")
-		}
-		return checkAdapter(args[2], stdout, stderr)
+		return runAdapter(args[1:], stdout, stderr)
 	case "version", "--version":
 		if len(args) > 1 {
 			return fail(stderr, "version takes no arguments")
@@ -93,12 +88,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// visible replaces the characters that can control a terminal or turn around a line. Messages show
-// parts of files that may come from someone else.
+// visible replaces the characters that mislead a reader. Messages show parts of files that may come
+// from someone else.
 func visible(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)) {
+		if syntax.Misleads(r) {
 			fmt.Fprintf(&b, "\\u%04x", r)
 		} else {
 			b.WriteRune(r)
@@ -118,30 +113,6 @@ func write(stdout, stderr io.Writer, text string) int {
 		return fail(stderr, err.Error())
 	}
 	return exitOK
-}
-
-// checkAdapter reports the defects of an adapter on stdout, because they are the result.
-func checkAdapter(ref string, stdout, stderr io.Writer) int {
-	a, err := adapter.Open("", ref, vocab.Builtin())
-	var defects diag.Problems
-	if errors.As(err, &defects) {
-		text := defects.Error() + "\n" + fmt.Sprintf("%s is not valid. Defects: %d.\n", ref, len(defects))
-		return max(exitProblem, write(stdout, stderr, text))
-	}
-	if err != nil {
-		return fail(stderr, err.Error())
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s is valid: %s %s.\n", ref, a.Name, a.Version)
-	for _, group := range slices.Sorted(maps.Keys(a.Groups)) {
-		fmt.Fprintf(&b, "  %s: %s\n", group, strings.Join(a.Provides(group), ", "))
-	}
-	if private := a.PrivateNotes(); len(private) > 0 {
-		fmt.Fprintf(&b, "Private notes, which other processes do not know: %s.\n", strings.Join(private, ", "))
-	}
-	b.WriteString("This check only reads the adapter. It does not prove that a call works.\n")
-	return write(stdout, stderr, b.String())
 }
 
 func versionLine() string {
