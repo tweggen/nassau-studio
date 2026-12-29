@@ -42,6 +42,12 @@ func CheckPlain(s string) error {
 	return nil
 }
 
+// Misleads reports whether a character can hide text from a reader or turn it around, on a terminal or
+// in an editor. A tab and a line feed do not.
+func Misleads(r rune) bool {
+	return r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r))
+}
+
 // Quote writes a text without control characters as a string that JSON, YAML and TOML read alike.
 func Quote(s string) string {
 	var b bytes.Buffer

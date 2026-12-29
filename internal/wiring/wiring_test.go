@@ -205,8 +205,12 @@ func TestKeys(t *testing.T) {
 		{"timeout with a fraction", "timeout = 60", "timeout = 1.5", []string{"18: hook.timeout has the wrong type"}},
 		{"same hook twice", "event = \"PreToolUse\"\nrun", "event = \"SessionStart\"\nmatcher = \"startup|resume\"\nrun", []string{"20: hook runs the same file at the same event"}},
 
+		{"same script and event, other matcher", "event = \"PreToolUse\"\nrun", "event = \"SessionStart\"\nmatcher = \"clear\"\nrun", nil},
+
 		{"no files", valid[strings.Index(valid, "files ="):strings.Index(valid, "generates")], "files = []\n", []string{
 			"4: files is missing or empty", "8: hook.run", "14: hook.run", "19: hook.run"}},
+		{"no key files", valid[strings.Index(valid, "files ="):strings.Index(valid, "generates")], "", []string{
+			" files is missing or empty", "7: hook.run", "13: hook.run", "18: hook.run"}},
 		{"file twice", lib, lib + lib, []string{"4: files names skills/a-b/lib/wiring.toml twice"}},
 		{"no SKILL.md", `  "skills/a/SKILL.md",`, `  "skills/a/skill.md",`, []string{"4: files does not name skills/a/SKILL.md"}},
 	}
@@ -245,7 +249,18 @@ func TestKeys(t *testing.T) {
 	} {
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), []string{"11: generates names " + quoteTOML(path) + ", " + why}})
 	}
-	for _, path := range []string{".gitignore", "a/.b/c", "git/a", "..a"} {
+	for path, kept := range map[string]string{
+		".bahamas.toml": "", ".bahamas.lock": "", ".gitignore": "", ".gitattributes": "", ".claude/settings.json": "",
+		".GitIgnore": ".gitignore", ".Claude/Settings.json": ".claude/settings.json",
+		".claude/hooks/tool/a.log": ".claude/hooks", ".claude/skills/a": ".claude/skills", ".Claude/HOOKS/a": ".claude/hooks",
+		".claude/hooks": "", ".claude/skills": "", ".claude": ".claude/settings.json",
+	} {
+		if kept == "" {
+			kept = path
+		}
+		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), []string{"11: generates names " + quoteTOML(path) + ", which would keep " + kept + " out of Git"}})
+	}
+	for _, path := range []string{".gitignored", ".claude/briefing.md", ".claude/hooks.log", ".claude/settings.local.json", "a/.b/c", "git/a", "..a"} {
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), nil})
 	}
 
@@ -272,6 +287,16 @@ func TestKeys(t *testing.T) {
 
 // quoteTOML quotes a path. The backslashes in the tests are already escaped.
 func quoteTOML(path string) string { return `"` + path + `"` }
+
+// A new event is a change of the format.
+func TestEvents(t *testing.T) {
+	for _, event := range []string{"PostToolUse", "sessionstart"} {
+		_, err := Parse("w", []byte(strings.Replace(valid, "SessionStart", event, 1)), "claude-code", "tool")
+		if err == nil || err.Error() != "w:14: hook.event must be one of SessionStart, UserPromptSubmit, PreToolUse" {
+			t.Errorf("%s: %v", event, err)
+		}
+	}
+}
 
 func TestOptionalKeys(t *testing.T) {
 	const text = `format = 0
@@ -309,6 +334,8 @@ func TestFiles(t *testing.T) {
 		{"file too many", replace(p+"hooks/more.sh", text("")), []string{p + "hooks/more.sh: is not in files of wiring.toml"}},
 		{"file too many at the top", replace(p+"README.md", text("")), []string{p + "README.md: is not in files"}},
 		{"hidden file too many", replace(p+"skills/a/.x", text("")), []string{p + "skills/a/.x: is not in files"}},
+		{"second package.sig", replace(p+"skills/a/package.sig", text("")), []string{p + "skills/a/package.sig: is not in files"}},
+		{"package.sig beside the hooks", replace(p+"hooks/package.sig", text("")), []string{p + "hooks/package.sig: is not in files"}},
 		{"second wiring.toml", replace(p+"skills/wiring.toml", text("")), []string{p + "skills/wiring.toml: is not in files"}},
 		{"file is a directory", func(m fstest.MapFS) {
 			delete(m, p+"hooks/start.sh")
@@ -318,7 +345,15 @@ func TestFiles(t *testing.T) {
 		{"CRLF", replace(p+"hooks/start.sh", text("a\nb\r\nc\r\n")), []string{p + "hooks/start.sh:2: contains a carriage return"}},
 		{"CR", replace(p+"skills/a/SKILL.md", text("a\rb\n")), []string{p + "skills/a/SKILL.md:1: contains a carriage return"}},
 		{"CRLF in wiring.toml", replace(p+"wiring.toml", text(strings.ReplaceAll(valid, "\n", "\r\n"))), []string{p + "wiring.toml:1: contains a carriage return"}},
-		{"NUL", replace(p+"hooks/start.sh", text("a\n\x00")), []string{p + "hooks/start.sh:2: contains a NUL character"}},
+		{"NUL", replace(p+"hooks/start.sh", text("a\n\x00")), []string{p + "hooks/start.sh:2: contains the character U+0000"}},
+		{"escape", replace(p+"hooks/start.sh", text("a\n\n# \x1b[2K\n")), []string{p + "hooks/start.sh:3: contains the character U+001B"}},
+		{"backspace", replace(p+"skills/a/SKILL.md", text("a\b\n")), []string{p + "skills/a/SKILL.md:1: contains the character U+0008"}},
+		{"DEL", replace(p+"hooks/start.sh", text("a\x7f\n")), []string{p + "hooks/start.sh:1: contains the character U+007F"}},
+		{"control character above ASCII", replace(p+"hooks/start.sh", text("a\u009b\n")), []string{p + "hooks/start.sh:1: contains the character U+009B"}},
+		{"text turned around", replace(p+"hooks/start.sh", text("a\n# \u202e x\n")), []string{p + "hooks/start.sh:2: contains the character U+202E"}},
+		{"text turned around in wiring.toml", replace(p+"wiring.toml", text(valid+"# \u2066\n")), []string{p + "wiring.toml:29: contains the character U+2066"}},
+		{"carriage return and escape", replace(p+"hooks/start.sh", text("a\r\n\x1b\n")), []string{p + "hooks/start.sh:1: contains a carriage return", p + "hooks/start.sh:2: contains the character U+001B"}},
+		{"tab", replace(p+"hooks/start.sh", text("\techo\n")), nil},
 		{"no UTF-8", replace(p+"hooks/start.sh", text("é\n\ufffd\n\xe9\n")), []string{p + "hooks/start.sh:3: is not valid UTF-8"}},
 		{"byte order mark", replace(p+"hooks/start.sh", text("\ufeffecho\n")), []string{p + "hooks/start.sh:1: starts with a byte order mark"}},
 		{"byte order mark in wiring.toml", replace(p+"wiring.toml", text("\ufeff"+valid)), nil},
@@ -387,6 +422,45 @@ func TestUnknownAdapter(t *testing.T) {
 	if _, err := Load(adapterDir(), "dir", "other"); err == nil {
 		t.Error("a package of another adapter is accepted")
 	}
+	_, err := Parse("dir/wiring.toml", []byte(strings.Replace(valid, `"tool"`, `"a b"`, 1)), "claude-code", "")
+	checkDefects(t, err, "wiring.toml:2: name must be")
+}
+
+// An error names the whole path, like a defect.
+func TestUnreadable(t *testing.T) {
+	for name, want := range map[string]string{
+		"claude-code/hooks/start.sh": "dir/claude-code/hooks/start.sh: ",
+		"claude-code/package.sig":    "dir/claude-code/package.sig: ",
+		"claude-code/hooks":          "dir/claude-code/hooks: ",
+		"claude-code":                "dir/claude-code: ",
+		".":                          "dir: ",
+		"other":                      "", // nobody can say what it is, and it is no harness
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, adapterDir()); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.Chmod(file, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(file, 0o755) }) // or it cannot be deleted
+			if f, err := os.Open(file); err == nil {
+				f.Close()
+				t.Skip("chmod does not keep this user from reading")
+			}
+			packages, err := Load(os.DirFS(dir), "dir", "tool")
+			var defects diag.Problems
+			if want == "" {
+				if err != nil || len(packages) != 1 {
+					t.Errorf("%d packages, %v", len(packages), err)
+				}
+			} else if err == nil || !strings.HasPrefix(err.Error(), want) || errors.As(err, &defects) {
+				t.Errorf("error is %v, want %q", err, want)
+			}
+		})
+	}
 }
 
 // The other tests use a file system in memory. This one shows that a real one gives the same.
@@ -404,6 +478,9 @@ func TestDisk(t *testing.T) {
 	}
 	if err := os.Symlink("Common_1.sh", hook); err != nil {
 		t.Skip("no symbolic links here:", err)
+	}
+	if err := os.Symlink("adapter.toml", filepath.Join(dir, "link")); err != nil { // no package, so it is ignored
+		t.Fatal(err)
 	}
 	_, err := Load(os.DirFS(dir), "dir", "tool")
 	checkDefects(t, err, "claude-code/hooks/start.sh: is a symbolic link")

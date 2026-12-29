@@ -159,6 +159,12 @@ func checkGenerated(name string) error {
 			return errors.New("is in the directory of Git")
 		}
 	}
+	lower := strings.ToLower(name)
+	for _, p := range checkedIn {
+		if lower == p || strings.HasPrefix(lower, p+"/") || strings.HasPrefix(p, lower+"/") {
+			return fmt.Errorf("would keep %s out of Git, but that has to be checked in", p)
+		}
+	}
 	return nil
 }
 

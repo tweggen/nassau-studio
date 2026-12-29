@@ -33,6 +33,13 @@ const (
 
 var events = []string{"SessionStart", "UserPromptSubmit", "PreToolUse"}
 
+// What has to be checked in, in lower case, so that no line of .gitignore may name it: the files of Bahamas
+// and what the wiring is written to.
+var checkedIn = []string{
+	".bahamas.toml", ".bahamas.lock", ".gitignore", ".gitattributes",
+	".claude/settings.json", ".claude/hooks", ".claude/skills",
+}
+
 // The longest time in seconds that a hook may make the user wait.
 const maxTimeout = 60
 

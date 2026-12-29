@@ -7,7 +7,8 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
-	"unicode"
+
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 // The exit codes of every command. 1 is reserved for a command that worked and found something
@@ -87,12 +88,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// visible replaces the characters that can control a terminal or turn around a line. Messages show
-// parts of files that may come from someone else.
+// visible replaces the characters that mislead a reader. Messages show parts of files that may come
+// from someone else.
 func visible(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)) {
+		if syntax.Misleads(r) {
 			fmt.Fprintf(&b, "\\u%04x", r)
 		} else {
 			b.WriteRune(r)

@@ -22,7 +22,7 @@ func TestRun(t *testing.T) {
 		{"version", []string{"version"}, 0, versionPattern, ""},
 		{"version flag", []string{"--version"}, 0, versionPattern, ""},
 		{"version with argument", []string{"version", "x"}, 2, "", `takes no arguments`},
-		{"help", []string{"help"}, 0, `^Usage: bahamas`, ""},
+		{"help", []string{"help"}, 0, `(?s)^Usage: bahamas.*\n  adapter check DIR .*\n  adapter digest DIR .*\n  --harness NAME `, ""},
 		{"help flag", []string{"--help"}, 0, `^Usage: bahamas`, ""},
 		{"short help flag", []string{"-h"}, 0, `^Usage: bahamas`, ""},
 		{"adapter check", []string{"adapter", "check", "../../examples/adapters/files"}, 0,

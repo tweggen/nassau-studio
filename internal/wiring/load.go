@@ -2,7 +2,7 @@ package wiring
 
 import (
 	"bytes"
-	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
 // Load reads all packages beside the adapter.toml in fsys. dir is how errors name that directory,
@@ -19,16 +20,15 @@ import (
 func Load(fsys fs.FS, dir, adapter string) ([]*Package, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", dir, err)
 	}
 	var packages []*Package
 	var problems diag.List
 	for _, e := range entries {
 		name, pos := e.Name(), diag.Pos{File: path.Join(dir, e.Name())}
 		if !slices.Contains(Harnesses, name) {
-			if found, err := hasWiring(fsys, e); err != nil {
-				return nil, err
-			} else if found {
+			// What cannot be read is nothing that somebody meant as a package.
+			if _, err := fs.Lstat(fsys, path.Join(name, FileName)); err == nil {
 				problems.Add(pos, "has a %s, but is not named after a harness; there are %s", FileName, strings.Join(Harnesses, ", "))
 			}
 			continue
@@ -39,7 +39,7 @@ func Load(fsys fs.FS, dir, adapter string) ([]*Package, error) {
 		}
 		sub, err := fs.Sub(fsys, name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", pos.File, err)
 		}
 		l := loader{sub, pos.File, &problems}
 		p, err := l.load(name, adapter)
@@ -52,19 +52,6 @@ func Load(fsys fs.FS, dir, adapter string) ([]*Package, error) {
 		return nil, err
 	}
 	return packages, nil
-}
-
-// hasWiring reports whether e is a directory, or a link to one, with a wiring.toml.
-func hasWiring(fsys fs.FS, e fs.DirEntry) (bool, error) {
-	link := e.Type()&fs.ModeSymlink != 0
-	if !e.IsDir() && !link {
-		return false, nil
-	}
-	_, err := fs.Lstat(fsys, path.Join(e.Name(), FileName))
-	if link || errors.Is(err, fs.ErrNotExist) {
-		return err == nil, nil // A link can lead anywhere, also to a file.
-	}
-	return err == nil, err
 }
 
 func irregular(e fs.DirEntry, want string) string {
@@ -84,8 +71,11 @@ type loader struct {
 func (l loader) load(harness, adapter string) (*Package, error) {
 	regular := map[string]bool{} // for each file, whether it is one that can be read
 	err := fs.WalkDir(l.fsys, ".", func(name string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
-			return err
+		if err != nil {
+			return fmt.Errorf("%s: %w", path.Join(l.dir, name), err)
+		}
+		if e.IsDir() {
+			return nil
 		}
 		regular[name] = e.Type().IsRegular()
 		if !regular[name] {
@@ -123,7 +113,7 @@ func (l loader) load(harness, adapter string) (*Package, error) {
 			return nil, err
 		}
 		if bytes.HasPrefix(data, []byte("\ufeff")) {
-			l.problems.Add(diag.Pos{File: path.Join(l.dir, name), Line: 1}, "starts with a byte order mark, which a shell cannot read")
+			l.problems.Add(diag.Pos{File: path.Join(l.dir, name), Line: 1}, "starts with a byte order mark, which not every program can read")
 		}
 		p.Contents[name] = data
 	}
@@ -131,7 +121,7 @@ func (l loader) load(harness, adapter string) (*Package, error) {
 		switch {
 		case !regular[name] || name == FileName || slices.Contains(p.Files, name):
 		case name == SignatureName:
-			if p.Signature, err = fs.ReadFile(l.fsys, name); err != nil {
+			if p.Signature, err = l.readFile(name); err != nil {
 				return nil, err
 			}
 		default:
@@ -141,9 +131,18 @@ func (l loader) load(harness, adapter string) (*Package, error) {
 	return p, nil
 }
 
-// read reads a file that is signed. It has to be the same text on every system.
-func (l loader) read(name string) ([]byte, error) {
+func (l loader) readFile(name string) ([]byte, error) {
 	data, err := fs.ReadFile(l.fsys, name)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path.Join(l.dir, name), err)
+	}
+	return data, nil
+}
+
+// read reads a file that is signed. It has to be the same text on every system, and whoever signs it
+// has to see all of it.
+func (l loader) read(name string) ([]byte, error) {
+	data, err := l.readFile(name)
 	if err != nil {
 		return nil, err
 	}
@@ -153,8 +152,11 @@ func (l loader) read(name string) ([]byte, error) {
 			l.problems.Add(diag.Pos{File: path.Join(l.dir, name), Line: line}, "%s", message)
 		}
 	}
-	bad(bytes.IndexByte(data, 0), "contains a NUL character, so it is no text")
 	bad(bytes.IndexByte(data, '\r'), "contains a carriage return; lines have to end with LF alone")
+	if at := bytes.IndexFunc(data, func(r rune) bool { return r != '\r' && syntax.Misleads(r) }); at >= 0 {
+		r, _ := utf8.DecodeRune(data[at:])
+		bad(at, fmt.Sprintf("contains the character %U, which can hide something from a reader", r))
+	}
 	bad(invalid(data), "is not valid UTF-8")
 	return data, nil
 }
