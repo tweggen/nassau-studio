@@ -189,6 +189,7 @@ func TestKeys(t *testing.T) {
 		{"machine blank", `"The tool has to be installed."`, `"  "`, []string{"12: machine is blank"}},
 		{"machine on two lines", "The tool", `The\ntool`, []string{"12: machine contains a line break"}},
 		{"machine with a control character", "The tool", `The\u001btool`, []string{"12: machine contains a control character"}},
+		{"machine turned around", "The tool", `The\u202Etool`, []string{"12: machine contains the character U+202E, which can hide something"}},
 		{"machine with a placeholder", "The tool", `{{param.x}}`, []string{"12: machine contains {{"}},
 
 		{"other event", "SessionStart", "Stop", []string{"14: hook.event must be one of SessionStart, UserPromptSubmit, PreToolUse"}},
@@ -196,6 +197,7 @@ func TestKeys(t *testing.T) {
 		{"matcher empty", `"startup|resume"`, `""`, []string{"14: hook.matcher is empty"}},
 		{"matcher on two lines", "startup|resume", `startup\r`, []string{"14: hook.matcher contains a line break"}},
 		{"matcher with a control character", "startup|resume", `a\u0007`, []string{"14: hook.matcher contains a control character"}},
+		{"matcher turned around", "startup|resume", `a\u2066b`, []string{"14: hook.matcher contains the character U+2066, which can hide something"}},
 		{"run is not in files", "run = \"hooks/start.sh\"\ntimeout = 60", "run = \"hooks/stop.sh\"\ntimeout = 60", []string{"14: hook.run must be one of files"}},
 		{"run is a file of a skill", "run = \"hooks/start.sh\"\ntimeout = 60", "run = \"skills/a/SKILL.md\"\ntimeout = 60", []string{"14: hook.run must be one of files, below hooks/"}},
 		{"no run", "run = \"hooks/start.sh\"\ntimeout = 60", "timeout = 60", []string{"14: hook.run must be"}},

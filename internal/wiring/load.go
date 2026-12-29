@@ -14,6 +14,8 @@ import (
 	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
+const misleading = "contains the character %U, which can hide something from a reader"
+
 // Load reads all packages beside the adapter.toml in fsys. dir is how errors name that directory,
 // and adapter is the name of the adapter, or empty if it is not known. The error is a diag.Problems
 // value if the files could be read but have defects.
@@ -155,7 +157,7 @@ func (l loader) read(name string) ([]byte, error) {
 	bad(bytes.IndexByte(data, '\r'), "contains a carriage return; lines have to end with LF alone")
 	if at := bytes.IndexFunc(data, func(r rune) bool { return r != '\r' && syntax.Misleads(r) }); at >= 0 {
 		r, _ := utf8.DecodeRune(data[at:])
-		bad(at, fmt.Sprintf("contains the character %U, which can hide something from a reader", r))
+		bad(at, fmt.Sprintf(misleading, r))
 	}
 	bad(invalid(data), "is not valid UTF-8")
 	return data, nil

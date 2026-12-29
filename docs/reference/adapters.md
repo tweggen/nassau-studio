@@ -145,7 +145,8 @@ timeout = 20
 - **Two kinds of characters in them are errors,** because they can hide text from the person who signs: control characters
   other than tab and LF, and characters that change the direction of text.
 - **`machine` and `matcher`** are left out or have a text: they cannot be empty or blank, or contain a line break, another
-  control character or `{{`. Nothing is substituted in a package, so `{{` would stay as it is.
+  control character, a character that changes the direction of text, also not as an escape such as `\u202E`, or `{{`. Nothing is
+  substituted in a package, so `{{` would stay as it is.
 - **`package.sig`** is the signature. This version only checks that it is a regular file, if it is there. It does not
   verify it.
 - A directory with a `wiring.toml` and another name than that of a harness is an error, and so is `claude-code` without a
