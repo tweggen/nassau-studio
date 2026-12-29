@@ -266,7 +266,8 @@ that a new key means a pull request in each repository, with key and lock togeth
 - **Where the private key is:** in a directory of its own in the owner's home, readable only by the owner, outside of
   every repository and also outside of `~/.ssh`, because some desktops load the keys there into their agent by
   themselves. The passphrase is not saved in the desktop's keyring. A copy of the key is kept offline, apart from its
-  passphrase. - Keys on a hardware token (`sk-ssh-ed25519`) have another format and can be added later.
+  passphrase.
+- **Keys on a hardware token** (`sk-ssh-ed25519`) have another format and can be added later.
 - **Only packages need a signature.** Compiled text is read in the pull request.
 - **The releases:** the workflow makes a draft instead of publishing. The owner builds the tag again with
   `release/build.sh`, compares the checksums, signs `SHA256SUMS` with the same key under the namespace
