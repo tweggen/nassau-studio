@@ -160,7 +160,7 @@ Nassau's process and bindings are its first content, kept in a separate, private
   |---|---|
   | L0 | a pointer to the process only (read it, no tooling) |
   | L1 | the compiled process for this repository, with `bahamas check` in CI |
-  | L2 | the tracker binding: tickets, claims, states |
+  | L2 | the tracker binding: tickets, claims, states. The process text names the tracker's tools, and each machine has them; Bahamas checks only the text ([P2c plan](05-P2C-WIRING.md), §7) |
   | L3 | the knowledge binding: hooks, briefing, recording duties |
   | L4 | after-merge automation (§6.2) |
 
@@ -318,18 +318,19 @@ a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefor
 - Repository-shipped hooks may run on developer machines and in CI (Q8). In return, everything
   Bahamas distributes is signed. That covers the `bahamas` binary and its checksums, the adapter
   packages and the compiled hooks they carry. Signing is in scope (owner, 2026-12-27) and has to
-  be in place before the first release to an organisation outside Nassau. Who holds the signing
-  key, and with which mechanism (a held key, or keyless signing from the release workflow), is
-  still open and is tracked in STU. Keyless signing ties the signer's identity to the release
-  workflow on its code host, so moving to another host (§7) would change that identity; the decision has
-  to take that into account.
+  be in place before the first release to an organisation outside Nassau. The owner holds
+  the key, an SSH key only for this purpose (owner, 2026-12-29; [P2c plan](05-P2C-WIRING.md), §6). Keyless signing from
+  the release workflow was not chosen, because it ties the signer's identity to the code host, and that is to
+  change (§7).
 - The repository is public, so anyone can build Bahamas before signing exists. Until it does,
   releases are marked as pre-releases for evaluation, and `go install` from source is not a
   supported installation for adopters.
 - Hooks, skills and MCP configuration come only from adapter packages that are versioned, digested
-  and signed **by their publisher**. Bahamas's key vouches only for what Bahamas ships. The binding
-  names the signer it accepts for each adapter, and `bahamas sync` and `bahamas upgrade` refuse a
-  package signed by anyone else. Until signing exists, packages are pinned by digest only.
+  and signed **by their publisher**. Bahamas's key vouches only for what Bahamas ships. The manifest of
+  the repository names the signer it accepts for each adapter, and `sync`, `upgrade` and `check` refuse a
+  package signed by anyone else. The binding cannot name it, because it is in the same repository as the
+  package. An adapter that is only text needs no signature ([P2c plan](05-P2C-WIRING.md), §6). Until
+  signing exists, packages are pinned by digest only.
 - The lockfile pins the digests, and `bahamas check` verifies that the checked-in wiring is exactly
   what the pinned packages produce. An upgrade PR changes a pinned digest, never hook text in place.
   This check is the only guard for the checked-in copy. It protects branches that passed CI, not a
@@ -362,7 +363,7 @@ process is the bare compile, for outside contributors and their agents (§9).
 | **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `bahamas sync`, `bahamas check` and `bahamas adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2c; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
 | **P2a** Manifest and lock | `.bahamas.toml`, `.bahamas.lock`, binding parameters per repository, `bahamas check` against the lock and `bahamas check --digests-only`, `upgrade` ([P2a plan](03-P2A-MANIFEST.md)) | backer at L1 by a hand-written manifest instead of its hand-made copy of the process, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber's pins moved into its lock (a CYB ticket); one new version of the process, at least a minor one, has reached all three through `upgrade` — **met 2026-12-29** with process 1.1.0 |
 | **P2b** Init and overlays | `bahamas init` with the instruction-file split (case a), overlays with the additive check, waivers, profiles, `explain` | a repository adopted at L1 by `bahamas init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
-| **P2c** Wiring | hooks, skills and MCP configuration for L2 and L3, from adapter packages that are versioned and pinned by digest in the lock; signer verification once the mechanism is decided (§6.4), digest pinning alone until then. It depends on P2a, not on P2b, and gets its own plan | one repository that uses Crew and thinktank is at L2 and L3, with its wiring emitted by `sync` and verified by `check`. cyber cannot be that repository, because its hooks are the source of what thinktank publishes ([P2a plan](03-P2A-MANIFEST.md), §9) |
+| **P2c** Wiring | hooks and skills for Claude Code (L3), from adapter packages that are signed, versioned and pinned by digest in the lock; signed releases. MCP configuration stays with the tools' installers until a server needs neither a secret nor a path of the machine. It depends on P2a, not on P2b ([P2c plan](05-P2C-WIRING.md)) | `nassau-process` is at L3, with its wiring written by `upgrade` and verified by `check`, and one new version of the package has reached it that way. cyber cannot be that repository, because its hooks are the source of what thinktank publishes ([P2a plan](03-P2A-MANIFEST.md), §9) |
 | **P3** After-merge automation | merge and deploy handlers (§6.2) through the binding | in cyber, a merge moves the ticket to Done and reports the changed paths, with no agent involved; the live revision is recorded on deploy |
 | **P4** Workspaces | workspace manifest, worktree sets, linked PRs (case b) | one ticket that touches two parts of `nassau-suite`, such as QBX and a plugin, runs end to end as one worktree set |
 | **P5** Dispatcher and inbox | headless sessions, leases, board, decision inbox (§6.3) | the owner runs a ticket from claim to merge without opening a session window, answering only inbox items |
@@ -493,7 +494,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - **Q8 Hooks and signing.** *May repository-shipped hooks run, and who signs adapter packages?*
   Hooks may run. **Signing is included** and covers the binary, its checksums and the adapter
   packages (§6.4). This was revised on 2026-12-27; the first answer was "unsigned, as today".
-  Still open: who holds the signing key and with which mechanism, tracked in STU.
+  The owner holds the key, an SSH key only for this purpose (2026-12-29, §6.4).
 
 **Decided at the start of this repository (owner, 2026-12-27):**
 
@@ -506,7 +507,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - **Trackers:** GitHub Issues takes outside reports and STU is the work queue (§9).
 - **Process text:** it stays in cyber as `NASSAU-PROCESS.md` until P1 rewrites it as source in
   `nassau-process`, so that two versions do not exist before then.
-- **Signing:** key holder and mechanism are decided before the first release outside Nassau (§6.4).
+- **Signing:** the owner signs with an SSH key; decided on 2026-12-29 with the P2c plan (§6.4).
 
 ## 11. Risks
 
@@ -561,3 +562,5 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-28: changes from the P2a plan (STU-31), reviewed together with it: P2a is manifest and lock, the wiring is
   P2c, profiles and `explain` are in P2b (§4, §6.1, §7, §9), and OpenCommit takes the place of Codeberg as the code
   host to move to, and backer that of QBX as the pilot (§7).
+- 2026-12-29: changes from the P2c plan (STU-33), reviewed together with it: what L2 means (§4), the manifest names the
+  signer (§6.4), and P2c is hooks, skills and signatures without MCP configuration (§7).
