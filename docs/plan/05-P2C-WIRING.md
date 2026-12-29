@@ -88,9 +88,9 @@ timeout = 20
   the machine, as today.
 - **A skill needs a `SKILL.md`.** Its header can define hooks. So a skill is a program too, and everything here about
   hooks is true for it.
-- **A path in `files`** has only letters, digits, `.`, `-`, `_` and `/`. No part of it starts with a dot. A file
-  below `hooks/` cannot be named `wiring.toml` or `package.sig`, in any spelling of upper and lower case, because
-  Bahamas puts its own files with these names beside it (§5).
+- **A path in `files`** has only letters, digits, `.`, `-`, `_` and `/`. No part of it starts with a dot. A file below
+  `hooks/` cannot be named `wiring.toml` or `package.sig`, in any spelling of upper and lower case, because Bahamas
+  puts its own files with these names beside it (§5). Two paths that differ only in upper and lower case are an error.
 - **`adapter check` tests all of this** for each package that it finds. It also tests that each file exists, is text
   with LF line ends and is no link, and that the directory has no other file. It runs nothing.
 
@@ -216,8 +216,8 @@ developer's machine at the next `upgrade`. A reviewer sees a long script change 
 
 1. `bahamas adapter digest DIR` prints a short text for the package of one harness, which `--harness` names if there
    are several: a line with the format, a line with name, version and harness, and a line with SHA-256 and path of
-   `wiring.toml` and each file, sorted by path. It stops if `adapter check` finds a defect, such as CRLF. `adapter
-   check --signer KEY` also verifies the signature.
+   `wiring.toml` and each file, sorted by path. It stops if `adapter check` finds a defect, such as CRLF. With
+   `--signer KEY`, `adapter check` also verifies the signature.
 2. The signer signs that text with `ssh-keygen -Y sign -n bahamas-package`. The result is `package.sig`.
 3. The repository that uses the package names the key in `[signers]` of its manifest, under the name of the adapter. The
    name in the signed text has to be the same.
@@ -232,7 +232,8 @@ developer's machine at the next `upgrade`. A reviewer sees a long script change 
 2. The owner looks at the change, makes a fresh clone of that commit, runs `adapter digest` there with a released
    `bahamas`, compares the text with the one in CI, and signs.
 3. `package.sig` is not secret. An agent can add it to the pull request. CI runs
-   `bahamas adapter check DIR --signer KEY` and is red until the signature is there, so an unsigned package does not get to `main` by mistake.
+   `bahamas adapter check DIR --signer KEY` and is red until the signature is there, so an unsigned package does not get
+   to `main` by mistake.
 
 **What it costs:** those steps for every new version of the hooks or the skill. A change to the text of an adapter costs
 nothing.
@@ -410,3 +411,4 @@ holder and mechanism are open. They then name the decision, and STU-8 gets it to
   backer's ticket.
 - 2026-12-29: Fable round 2: NOT GREEN, 1 required change, applied: a file of a package cannot have the name of one of
   Bahamas's own files. The six optional points are applied too.
+- 2026-12-29: Fable round 3: GREEN. Its optional point about upper and lower case (§3) is applied.
