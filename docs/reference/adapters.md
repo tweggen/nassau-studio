@@ -145,16 +145,17 @@ timeout = 20
 - **Two kinds of characters in them are errors,** because they can hide text from the person who signs: control characters
   other than tab and LF, and characters that change the direction of text.
 - **`machine` and `matcher`** are left out or have a text: they cannot be empty or blank, or contain a line break, another
-  control character or `{{`. Nothing is substituted in a package, so `{{` would stay as it is.
-- **`package.sig`** is the signature. This version only checks that it is a regular file, if it is there. It does not
-  verify it.
+  control character, a character that changes the direction of text, also not as an escape such as `\u202E`, or `{{`. Nothing is
+  substituted in a package, so `{{` would stay as it is.
+- **`package.sig`** is the [signature](#the-signature). If it is there, it has to be a regular file. Only `adapter check --signer`
+  verifies it.
 - A directory with a `wiring.toml` and another name than that of a harness is an error, and so is `claude-code` without a
   `wiring.toml`. Any other directory beside `adapter.toml` is ignored.
 
 ## Checking an adapter
 
 ```
-bahamas adapter check DIR
+bahamas adapter check DIR [--signer "KEY"]
 ```
 
 `DIR` can also be `builtin:NAME`. The exit code is 0 if the adapter and all its packages are valid, 1 if there are
@@ -185,6 +186,38 @@ beacon 1.4.0 claude-code
 - `--harness` is needed only if the adapter has several packages.
 - If `adapter check` would find a defect, or there is no package, nothing is printed on the standard output, the
   message goes to the standard error and the exit code is 2. A built-in adapter has no package.
+
+## The signature
+
+`package.sig` is an SSH signature of the text above, for the namespace `bahamas-package`. `ssh-keygen` makes it:
+
+```bash
+bahamas adapter digest DIR > package.txt
+ssh-keygen -Y sign -n bahamas-package -f <private key> package.txt
+```
+
+The second command writes `package.txt.sig`. Its content is what `package.sig` has to have. The text has to reach `ssh-keygen`
+byte for byte, so do not use a shell that changes line ends or the encoding.
+
+```bash
+bahamas adapter check DIR --signer "ssh-ed25519 AAAA…"
+```
+
+This verifies the signature of every package of the adapter, in addition to the other checks:
+
+- **`KEY` is the public key itself,** as it stands in the `.pub` file: `ssh-ed25519`, a space and the base64. A comment after
+  another space is ignored. It is not the name of a file. Other types of keys are not supported, nor are keys on a hardware token
+  (`sk-ssh-ed25519@openssh.com`).
+- **A signature that is missing or not valid is a defect** of the package, so the exit code is 1. Not valid means: by
+  another key, for another namespace, or for other files or another name, version or harness.
+- **A package with another defect is not verified.** Its signature is looked at when the other defects are gone.
+- **If there is nothing to verify, the exit code is 2:** the adapter has no package, or it is a built-in one. It is also 2 if `KEY`
+  cannot be read as a key.
+- **A valid signature shows that this key was used for these bytes.** It does not show that somebody has read them.
+
+`package.sig` is checked in, so nothing else can be in it. It has the lines that `ssh-keygen` writes, with base64 between the
+first and the last, and nothing before or after them. Lines end with LF, also the last one. The format has version 1, the reserved
+field is empty, and the hash is `sha512` or `sha256`. The file has at most 4096 bytes.
 
 ## Built-in adapters
 

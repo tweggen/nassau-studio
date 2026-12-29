@@ -13,6 +13,8 @@ import (
 	"testing/fstest"
 
 	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/sshsig"
+	"go.nassau-records.de/bahamas/internal/sshsig/sshsigtest"
 )
 
 const valid = `format = 0
@@ -189,6 +191,7 @@ func TestKeys(t *testing.T) {
 		{"machine blank", `"The tool has to be installed."`, `"  "`, []string{"12: machine is blank"}},
 		{"machine on two lines", "The tool", `The\ntool`, []string{"12: machine contains a line break"}},
 		{"machine with a control character", "The tool", `The\u001btool`, []string{"12: machine contains a control character"}},
+		{"machine turned around", "The tool", `The\u202Etool`, []string{"12: machine contains the character U+202E, which can hide something"}},
 		{"machine with a placeholder", "The tool", `{{param.x}}`, []string{"12: machine contains {{"}},
 
 		{"other event", "SessionStart", "Stop", []string{"14: hook.event must be one of SessionStart, UserPromptSubmit, PreToolUse"}},
@@ -196,6 +199,7 @@ func TestKeys(t *testing.T) {
 		{"matcher empty", `"startup|resume"`, `""`, []string{"14: hook.matcher is empty"}},
 		{"matcher on two lines", "startup|resume", `startup\r`, []string{"14: hook.matcher contains a line break"}},
 		{"matcher with a control character", "startup|resume", `a\u0007`, []string{"14: hook.matcher contains a control character"}},
+		{"matcher turned around", "startup|resume", `a\u2066b`, []string{"14: hook.matcher contains the character U+2066, which can hide something"}},
 		{"run is not in files", "run = \"hooks/start.sh\"\ntimeout = 60", "run = \"hooks/stop.sh\"\ntimeout = 60", []string{"14: hook.run must be one of files"}},
 		{"run is a file of a skill", "run = \"hooks/start.sh\"\ntimeout = 60", "run = \"skills/a/SKILL.md\"\ntimeout = 60", []string{"14: hook.run must be one of files, below hooks/"}},
 		{"no run", "run = \"hooks/start.sh\"\ntimeout = 60", "timeout = 60", []string{"14: hook.run must be"}},
@@ -393,6 +397,10 @@ func TestFiles(t *testing.T) {
 			packages, err := Load(dir, "dir", "tool")
 			if tt.want != nil {
 				checkDefects(t, err, tt.want...)
+				// A package comes with the defects only if none of them is its own.
+				if own := slices.ContainsFunc(tt.want, func(w string) bool { return strings.HasPrefix(w, "claude-code") }); own != (len(packages) == 0) {
+					t.Errorf("there are %d packages", len(packages))
+				}
 			} else if err != nil || len(packages) != 1 {
 				t.Errorf("%d packages, %v", len(packages), err)
 			}
@@ -492,6 +500,51 @@ func TestDisk(t *testing.T) {
 	}
 	_, err = Load(os.DirFS(dir), "dir", "tool")
 	checkDefects(t, err, "claude-code: is a symbolic link", "real: has a wiring.toml, but")
+}
+
+// Each case changes a package that was signed as it was.
+func TestVerify(t *testing.T) {
+	signer, other := sshsigtest.New(), sshsigtest.New()
+	key, err := sshsig.ParseKey(signer.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const doesNotFit = "does not fit the package: a file, the name, the version or the harness"
+	for _, tt := range []struct {
+		name   string
+		change func(*Package)
+		want   string // the beginning of the error; empty if there is none
+	}{
+		{"unchanged", func(*Package) {}, ""},
+		{"not signed", func(p *Package) { p.Signature = nil }, "is missing, so the package is not signed"},
+		{"empty signature", func(p *Package) { p.Signature = []byte{} }, "is not an SSH signature"},
+		{"another key", func(p *Package) { p.Signature = other.Sign(Namespace, p.Text()) }, "is by the key SHA256:"},
+		{"another namespace", func(p *Package) { p.Signature = signer.Sign("file", p.Text()) }, `is for the namespace "file", and not for "bahamas-package"`},
+		{"changed file", func(p *Package) { p.Contents["hooks/start.sh"] = []byte("echo stop\n") }, doesNotFit},
+		{"changed wiring.toml", func(p *Package) { p.Contents[FileName] = []byte(valid + "\n") }, doesNotFit},
+		{"file without content", func(p *Package) { delete(p.Contents, "hooks/start.sh") }, doesNotFit},
+		{"file too many", func(p *Package) { p.Contents["hooks/more.sh"] = nil }, doesNotFit},
+		{"changed name", func(p *Package) { p.Name = "tools" }, doesNotFit},
+		{"changed version", func(p *Package) { p.Version = "1.2.4" }, doesNotFit},
+		{"changed harness", func(p *Package) { p.Harness = "codex" }, doesNotFit},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// The files do not have to come from Load.
+			p, err := Parse("elsewhere", []byte(valid), "claude-code", "tool")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range p.Files {
+				p.Contents[name] = adapterDir()["claude-code/"+name].Data
+			}
+			p.Signature = signer.Sign("bahamas-package", p.Text())
+			tt.change(p)
+			err = p.Verify(key)
+			if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.HasPrefix(err.Error(), tt.want)) {
+				t.Errorf("error is %v, want %q", err, tt.want)
+			}
+		})
+	}
 }
 
 // The second example in the reference has to be valid and show every key.

@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.nassau-records.de/bahamas/internal/diag"
 	"go.nassau-records.de/bahamas/internal/syntax"
@@ -198,6 +199,10 @@ func (r *reader) line(pos diag.Pos, key string, s *string) string {
 		r.badAt(pos, key, "is empty; leave it out")
 	} else if err := syntax.CheckPlain(*s); err != nil {
 		r.badAt(pos, key, "%s", err)
+	} else if at := strings.IndexFunc(*s, syntax.Misleads); at >= 0 {
+		// The check of the bytes of the file does not see an escape such as \u202E.
+		c, _ := utf8.DecodeRuneInString((*s)[at:])
+		r.badAt(pos, key, misleading, c)
 	}
 	return *s
 }

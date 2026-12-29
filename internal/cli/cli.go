@@ -53,6 +53,10 @@ Arguments of sync and check without a manifest:
 
 The DIR of adapter check can also be builtin:NAME, for an adapter in this binary.
 
+Argument of adapter check:
+  --signer "KEY"      each package has to have a valid signature by this public key, which is the
+                      key itself, such as "ssh-ed25519 AAAA...", and not the name of a file
+
 Argument of adapter digest:
   --harness NAME      the harness of the package; required if the adapter has several
 

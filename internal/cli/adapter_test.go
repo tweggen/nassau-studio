@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.nassau-records.de/bahamas/internal/sshsig"
+	"go.nassau-records.de/bahamas/internal/sshsig/sshsigtest"
 	"go.nassau-records.de/bahamas/internal/target"
 	"go.nassau-records.de/bahamas/internal/wiring"
 )
@@ -57,11 +59,179 @@ func TestSignatureIsNotVerified(t *testing.T) {
 	ref := filepath.Join(dir, "adapters", "files")
 	_, before, _ := run("adapter", "digest", ref)
 	edit(t, filepath.Join(pack, "package.sig"), to("no signature"))
-	if code, stdout, _ := run("adapter", "check", ref); code != 0 || !strings.Contains(stdout, "package.sig is there, but this check does not verify it") {
+	if code, stdout, _ := run("adapter", "check", ref); code != 0 || !strings.Contains(stdout, "package.sig is there, but not verified. To verify it, name the key with --signer.") {
 		t.Errorf("exit code %d\n%s", code, stdout)
 	}
 	if _, after, _ := run("adapter", "digest", ref); after != before || before == "" {
 		t.Errorf("the signature changes the text to sign:\n%s\n%s", before, after)
+	}
+}
+
+// Each case changes the example adapter after its package was signed.
+func TestSigner(t *testing.T) {
+	signer, other := sshsigtest.New(), sshsigtest.New()
+	key, err := sshsig.ParseKey(signer.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		sig        = "files/claude-code/package.sig: "
+		doesNotFit = sig + "does not fit the package: a file, the name, the version or the harness"
+	)
+	replace := func(name, old, new string) func(*testing.T, string) {
+		return func(t *testing.T, ref string) {
+			edit(t, filepath.Join(ref, filepath.FromSlash(name)), func(s string) string {
+				if !strings.Contains(s, old) {
+					t.Fatalf("%s does not contain %q", name, old)
+				}
+				return strings.Replace(s, old, new, 1)
+			})
+		}
+	}
+	const sigFile, wiringFile = "claude-code/package.sig", "claude-code/wiring.toml"
+	for _, tt := range []struct {
+		name   string
+		change func(t *testing.T, ref string)
+		want   []string // the defects; none if the adapter is valid
+	}{
+		{"unchanged", func(*testing.T, string) {}, nil},
+		{"changed adapter.toml", replace("adapter.toml", `version = "0.1.0"`, `version = "0.1.1"`), nil},
+		{"not signed", func(t *testing.T, ref string) {
+			if err := os.Remove(filepath.Join(ref, filepath.FromSlash(sigFile))); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{sig + "is missing, so the package is not signed"}},
+		{"empty signature", func(t *testing.T, ref string) {
+			edit(t, filepath.Join(ref, filepath.FromSlash(sigFile)), to(""))
+		}, []string{sig + "is not an SSH signature"}},
+		{"another key", func(t *testing.T, ref string) {
+			_, text, _ := run("adapter", "digest", ref)
+			edit(t, filepath.Join(ref, filepath.FromSlash(sigFile)), to(string(other.Sign("bahamas-package", text))))
+		}, []string{"and not by the expected " + key.Fingerprint()}},
+		{"another namespace", func(t *testing.T, ref string) {
+			_, text, _ := run("adapter", "digest", ref)
+			edit(t, filepath.Join(ref, filepath.FromSlash(sigFile)), to(string(signer.Sign("bahamas-release", text))))
+		}, []string{sig + `is for the namespace "bahamas-release", and not for "bahamas-package"`}},
+		{"changed file", replace("claude-code/hooks/open-tickets.sh", "\n", "\n# more\n"), []string{doesNotFit}},
+		{"changed version", replace(wiringFile, `version = "0.1.0"`, `version = "0.1.1"`), []string{doesNotFit}},
+		{"taken over by another adapter", func(t *testing.T, ref string) {
+			replace("adapter.toml", `name = "files"`, `name = "other"`)(t, ref)
+			replace(wiringFile, `name = "files"`, `name = "other"`)(t, ref)
+		}, []string{doesNotFit}},
+		{"in the directory of another adapter", replace("adapter.toml", `name = "files"`, `name = "other"`),
+			[]string{"files/claude-code/wiring.toml:4: name must be the name in adapter.toml"}},
+		// The signature does not fit either, but this package is not verified.
+		{"file and carriage return", replace("claude-code/hooks/open-tickets.sh", "\n", "\r\n"),
+			[]string{"open-tickets.sh:1: contains a carriage return"}},
+		{"another defect in adapter.toml", func(t *testing.T, ref string) {
+			replace("adapter.toml", `name = "files"`, `name = "Files"`)(t, ref)
+			replace(wiringFile, `version = "0.1.0"`, `version = "0.1.1"`)(t, ref)
+		}, []string{"files/adapter.toml:6: name must be", doesNotFit}},
+		{"another defect beside the package", func(t *testing.T, ref string) {
+			if err := os.Mkdir(filepath.Join(ref, "other"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			edit(t, filepath.Join(ref, "other", "wiring.toml"), to(""))
+			replace(wiringFile, `version = "0.1.0"`, `version = "0.1.1"`)(t, ref)
+		}, []string{"files/other: has a wiring.toml", doesNotFit}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, pack := copyExamples(t)
+			ref := filepath.Join(dir, "adapters", "files")
+			_, text, _ := run("adapter", "digest", ref)
+			edit(t, filepath.Join(pack, "package.sig"), to(string(signer.Sign("bahamas-package", text))))
+			tt.change(t, ref)
+			code, stdout, stderr := run("adapter", "check", ref, "--signer", signer.PublicKey())
+			if stderr != "" {
+				t.Errorf("stderr is %s", stderr)
+			}
+			valid := "package.sig is a valid signature by the key " + key.Fingerprint() + ".\n"
+			if tt.want == nil {
+				if code != 0 || !strings.Contains(stdout, valid) || strings.Contains(stdout, "not verified") {
+					t.Errorf("exit code %d\n%s", code, stdout)
+				}
+				return
+			}
+			if n := strings.Count(stdout, "\n") - 1; code != 1 || n != len(tt.want) || strings.Contains(stdout, "valid signature") {
+				t.Errorf("exit code %d, %d defects, want %d\n%s", code, n, len(tt.want), stdout)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(stdout, w) {
+					t.Errorf("no %q in\n%s", w, stdout)
+				}
+			}
+		})
+	}
+}
+
+// Whatever keeps the signature from being verified is an error, so that CI cannot be green by mistake.
+func TestSignerArguments(t *testing.T) {
+	dir, pack := copyExamples(t)
+	ref, signer := filepath.Join(dir, "adapters", "files"), sshsigtest.New()
+	key := signer.PublicKey()
+	_, text, _ := run("adapter", "digest", ref)
+	edit(t, filepath.Join(pack, "package.sig"), to(string(signer.Sign("bahamas-package", text))))
+	bare := filepath.Join(dir, "bare")
+	if err := os.CopyFS(bare, os.DirFS(ref)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(bare, "claude-code")); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(dir, "broken")
+	if err := os.CopyFS(broken, os.DirFS("testdata/broken")); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "c2VjcmV0"
+	for _, tt := range []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"directory first", []string{ref, "--signer", key}, 0, "is a valid signature"},
+		{"signer first", []string{"--signer", key, ref}, 0, "is a valid signature"},
+		{"with =", []string{ref, "--signer=" + key}, 0, "is a valid signature"},
+		{"no package", []string{bare, "--signer", key}, 2, "has no package, so there is no signature to verify"},
+		{"no package, but defects", []string{broken, "--signer", key}, 1, "Defects: 3."},
+		{"built-in", []string{"builtin:git", "--signer", key}, 2, "builtin:git has no package, so there is no signature to verify"},
+		{"empty key", []string{ref, "--signer", ""}, 2, "--signer: this is not a public key"},
+		{"no key", []string{ref, "--signer"}, 2, "flag needs an argument"},
+		{"name of a file", []string{ref, "--signer", secret + "/key.pub"}, 2, "--signer: this is not a public key; give the key itself and not the name of its file"},
+		{"private key", []string{ref, "--signer", "-----BEGIN OPENSSH PRIVATE KEY-----\n" + secret}, 2, "bahamas: this is a private key"},
+		{"key without quotes", append([]string{ref, "--signer"}, strings.Fields(key)...), 2, `write it as: bahamas adapter check DIR [--signer "KEY"]`},
+		{"two keys", []string{ref, "--signer", key, "--signer", key}, 2, "--signer: it is given twice"},
+		{"two keys, the first is none", []string{ref, "--signer", secret, "--signer", key}, 2, "--signer: it is given twice"},
+		{"two directories", []string{ref, bare, "--signer", key}, 2, "write it as: bahamas adapter check DIR"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			code, stdout, stderr := run(append([]string{"adapter", "check"}, tt.args...)...)
+			if code != tt.code || (code == 2) != (stdout == "") || (code == 2) != (stderr != "") {
+				t.Errorf("exit code %d, want %d\n%s%s", code, tt.code, stdout, stderr)
+			}
+			if out := stdout + stderr; !strings.Contains(out, tt.want) || strings.Contains(out, secret) || strings.Contains(out, key) {
+				t.Errorf("no %q, or a value that should not be there, in\n%s", tt.want, out)
+			}
+		})
+	}
+}
+
+// A private key in any place must not end up in the log of a CI run.
+func TestPrivateKeyIsNotRepeated(t *testing.T) {
+	const secret = "c2VjcmV0"
+	const private = "-----BEGIN OPENSSH PRIVATE KEY-----\n" + secret + "\n-----END OPENSSH PRIVATE KEY-----"
+	for _, args := range [][]string{
+		{"check", private},
+		{"check", "dir", private},
+		{"check", "dir", "--signer=" + private},
+		{"digest", private},
+		{"digest", "dir", "--harness", private},
+		{private},
+	} {
+		code, stdout, stderr := run(append([]string{"adapter"}, args...)...)
+		if code != 2 || stdout != "" || !strings.Contains(stderr, "this is a private key") || strings.Contains(stderr, secret) {
+			t.Errorf("%q: exit code %d\n%s%s", args, code, stdout, stderr)
+		}
 	}
 }
 
