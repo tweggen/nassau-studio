@@ -9,7 +9,9 @@
 # the hook is in the events of the session. Everything is in a new directory, which is removed in the end.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-work=$(cd "$(mktemp -d)" && pwd -P)
+# In steps of their own: older versions of bash take cd "" for the current directory, which would then be removed.
+work=$(mktemp -d)
+work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 
 if [ $# -gt 0 ]; then
