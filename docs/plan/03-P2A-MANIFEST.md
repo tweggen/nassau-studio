@@ -1,6 +1,7 @@
 # P2a: manifest and lock
 
-**Status:** approved by the owner on 2026-12-28, with the recommended answers to all questions of §12. Being built.
+**Status:** approved by the owner on 2026-12-28, with the recommended answers to all questions of §12. Complete
+since 2026-12-29 (§10).
 **Ticket:** STU-31. **Written against:** `70f86b6` of this repository.
 **Implements:** phase P2a of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design" below, in a smaller cut
 (§2). A bare § means a section of this plan. "P1" is [`02-P1-COMPILER.md`](02-P1-COMPILER.md).
@@ -344,6 +345,10 @@ Steps 6, 7 and 8 do not depend on each other. **P2a's gate** is steps 6 to 8. In
 process, at least a minor one, has to have gone through `upgrade` into all three repositories. The design wants the
 same before P3.
 
+**The gate was met on 2026-12-29** (STU-42). Version 1.1.0 of the process went through `bahamas upgrade` into
+`nassau-studio`, backer and cyber, one PR each, and the full `check` of `v0.3.0` is green for all three. The nightly job
+in `nassau-process` checks `nassau-studio` and backer, cyber's own CI checks cyber.
+
 **Size.** Eight tickets; P1 had nine steps. The largest is step 2. If one review cannot cover it, `upgrade` becomes a
 step of its own.
 
@@ -432,3 +437,4 @@ In the same PR, in `01-PROCESS-STUDIO.md`:
   changes, then GREEN.
 - 2026-12-28: [`04-LOCKED-COMMIT.md`](04-LOCKED-COMMIT.md) (STU-43) replaces parts of §5 and §6: `check` also tests whether
   `ref` contains the locked commit, and `sync` and `check` have `--offline`.
+- 2026-12-29: complete; the status and the note on the gate (§10) are new. Not reviewed again.

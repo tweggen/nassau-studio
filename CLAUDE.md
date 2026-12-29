@@ -10,9 +10,8 @@ tool-neutral terms, into the instruction files that coding agents read in each r
 [`docs/plan/01-PROCESS-STUDIO.md`](docs/plan/01-PROCESS-STUDIO.md). Its §10 is decided; do not
 reopen it.
 
-**Status: P1, the compiler, is complete. P2a, manifest and lock, is being built** in the steps of
-[`docs/plan/03-P2A-MANIFEST.md`](docs/plan/03-P2A-MANIFEST.md) §10, one ticket and one PR each. A later
-phase needs its own plan, approved by the owner, before any code.
+**Status: P1, the compiler, and P2a, manifest and lock, are complete** (design §7). No later phase has an approved plan
+yet. Each needs its own plan, approved by the owner, before any code.
 
 ## What belongs here
 
