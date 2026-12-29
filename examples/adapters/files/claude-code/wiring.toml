@@ -1,0 +1,15 @@
+# What Claude Code gets with the adapter. Neither the hook nor the skill needs anything besides bash
+# and grep, and neither gets the parameters of the adapter, so both assume the default of dir.
+format = 0
+name = "files"
+version = "0.1.0"
+files = [
+  "hooks/open-tickets.sh",
+  "skills/new-ticket/SKILL.md",
+]
+
+[[hook]]
+event = "SessionStart"
+matcher = "startup|resume|clear"
+run = "hooks/open-tickets.sh"
+timeout = 5
