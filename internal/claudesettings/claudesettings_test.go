@@ -339,6 +339,42 @@ func TestRest(t *testing.T) {
 	}
 }
 
+// A mistake in edit must not reach the file.
+func TestWrongEdit(t *testing.T) {
+	const text = `{"a": 1, "b": 20, "hooks": {"Stop": [{"hooks": [` + own + `, {"type": "prompt"}]}]}}`
+	entries := func(root *value) []*value { return root.get("hooks").get("Stop").items[0].get("hooks").items }
+	for _, tt := range []struct {
+		name string
+		edit func(*value, []group)
+		ok   bool
+	}{
+		{"right", edit, true},
+		{"drops a key", func(root *value, wanted []group) {
+			edit(root, wanted)
+			root.members = root.members[1:]
+		}, false},
+		{"moves an entry", func(root *value, wanted []group) {
+			edit(root, wanted)
+			slices.Reverse(entries(root))
+		}, false},
+		{"spells a number in another way", func(root *value, wanted []group) {
+			edit(root, wanted)
+			root.get("b").text = "2e1"
+		}, false},
+		{"adds nothing", func(*value, []group) {}, false},
+		{"adds too little", func(root *value, wanted []group) { edit(root, wanted[1:]) }, false},
+		{"writes no JSON", func(root *value, wanted []group) {
+			edit(root, wanted)
+			root.get("b").text = ""
+		}, false},
+	} {
+		r, err := plan(text, true, two(), tt.edit)
+		if tt.ok && (r == nil || err != nil) || !tt.ok && (r != nil || !errors.Is(err, errOthers)) {
+			t.Errorf("%s: %+v, %v", tt.name, r, err)
+		}
+	}
+}
+
 // checkPlan checks for any text what has to be true for every one.
 func checkPlan(t *testing.T, text string, packages []*wiring.Package) {
 	t.Helper()

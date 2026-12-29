@@ -49,6 +49,11 @@ var errOthers = errors.New("the change would affect more than the entries of bah
 // file, and found is false if there is no file. The error is a diag.Problems value if the file cannot
 // be used.
 func Plan(text string, found bool, packages []*wiring.Package) (*Result, error) {
+	return plan(text, found, packages, edit)
+}
+
+// plan does what Plan says with any edit, so that a test can show that a wrong one does no harm.
+func plan(text string, found bool, packages []*wiring.Package, edit func(root *value, wanted []group)) (*Result, error) {
 	wanted, err := expected(packages)
 	if err != nil {
 		return nil, err
