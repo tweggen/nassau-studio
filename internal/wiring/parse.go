@@ -44,6 +44,7 @@ func Parse(file string, data []byte, harness, adapter string) (*Package, error) 
 
 // parse returns the package with its defects, or nil if the file is no valid TOML of this format.
 func parse(name string, data []byte, harness, adapter string, problems *diag.List) (*Package, *reader) {
+	checkText(name, data, problems)
 	var f file
 	var lines tomlfile.Lines
 	err := tomlfile.CheckFormat(name, data, Format)
@@ -85,7 +86,7 @@ func parse(name string, data []byte, harness, adapter string, problems *diag.Lis
 		}
 	}
 	for i, h := range f.Hook {
-		p.Hooks = append(p.Hooks, r.hook(lines.Nth(i, "hook"), h, f.Files, p.Hooks))
+		p.Hooks = append(p.Hooks, r.hook(lines.Nth(i, "hook"), h, p))
 	}
 	return p, r
 }
@@ -124,6 +125,30 @@ func (r *reader) paths(key string, names []string, check func(string) error) {
 			spelled[lower] = p
 		}
 	}
+}
+
+// CheckPlaces reports why the name or a path of the package cannot be used in a repository. Load and Parse
+// return no such package. This is for the code that decides where bytes go and what is executed, so that
+// it does not depend on its callers.
+func (p *Package) CheckPlaces() error {
+	if !syntax.IsWord(p.Name) {
+		return fmt.Errorf("a package cannot have the name %q", p.Name)
+	}
+	for _, name := range p.Files {
+		if err := checkFile(name); err != nil {
+			return fmt.Errorf("the package %s names the file %q, which %w", p.Name, name, err)
+		}
+	}
+	for _, h := range p.Hooks {
+		if !p.canRun(h.Run) {
+			return fmt.Errorf("the package %s runs %q, which is none of its files below hooks/", p.Name, h.Run)
+		}
+	}
+	return nil
+}
+
+func (p *Package) canRun(name string) bool {
+	return strings.HasPrefix(name, hooksDir+"/") && slices.Contains(p.Files, name)
 }
 
 // checkFile reports why a path cannot be in files.
@@ -207,18 +232,18 @@ func (r *reader) line(pos diag.Pos, key string, s *string) string {
 	return *s
 }
 
-func (r *reader) hook(pos diag.Pos, f fileHook, files []string, earlier []Hook) Hook {
+func (r *reader) hook(pos diag.Pos, f fileHook, p *Package) Hook {
 	h := Hook{Event: f.Event, Matcher: r.line(pos, "hook.matcher", f.Matcher), Run: f.Run, Timeout: f.Timeout}
 	if !slices.Contains(events, h.Event) {
 		r.badAt(pos, "hook.event", "must be one of %s", strings.Join(events, ", "))
 	}
-	if !strings.HasPrefix(h.Run, hooksDir+"/") || !slices.Contains(files, h.Run) {
+	if !p.canRun(h.Run) {
 		r.badAt(pos, "hook.run", "must be one of files, below hooks/")
 	}
 	if h.Timeout < 1 || h.Timeout > maxTimeout {
 		r.badAt(pos, "hook.timeout", "is required and must be from 1 to %d seconds", maxTimeout)
 	}
-	if slices.ContainsFunc(earlier, func(e Hook) bool {
+	if slices.ContainsFunc(p.Hooks, func(e Hook) bool {
 		return e.Event == h.Event && e.Matcher == h.Matcher && e.Run == h.Run
 	}) {
 		r.badAt(pos, "hook", "runs the same file at the same event as an earlier one")

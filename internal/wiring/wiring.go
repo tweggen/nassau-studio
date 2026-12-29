@@ -27,8 +27,11 @@ const (
 	Namespace = "bahamas-package"
 )
 
+// ClaudeCode is the name of a harness.
+const ClaudeCode = "claude-code"
+
 // Harnesses are the harnesses that a package can be for. Its directory has the name of one.
-var Harnesses = []string{"claude-code"}
+var Harnesses = []string{ClaudeCode}
 
 // The directories of a package.
 const (

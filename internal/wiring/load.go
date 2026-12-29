@@ -96,7 +96,7 @@ func (l loader) load(harness, adapter string) (*Package, error) {
 	if !regular[FileName] {
 		return nil, nil
 	}
-	data, err := l.read(FileName)
+	data, err := l.readFile(FileName)
 	if err != nil {
 		return nil, err
 	}
@@ -111,14 +111,11 @@ func (l loader) load(harness, adapter string) (*Package, error) {
 		if !regular[name] {
 			continue
 		}
-		data, err := l.read(name)
+		data, err := l.readFile(name)
 		if err != nil {
 			return nil, err
 		}
-		if bytes.HasPrefix(data, []byte("\ufeff")) {
-			l.problems.Add(diag.Pos{File: path.Join(l.dir, name), Line: 1}, "starts with a byte order mark, which not every program can read")
-		}
-		p.Contents[name] = data
+		p.Add(name, path.Join(l.dir, name), data, l.problems)
 	}
 	for _, name := range slices.Sorted(maps.Keys(regular)) {
 		switch {
@@ -142,17 +139,23 @@ func (l loader) readFile(name string) ([]byte, error) {
 	return data, nil
 }
 
-// read reads a file that is signed. It has to be the same text on every system, and whoever signs it
-// has to see all of it.
-func (l loader) read(name string) ([]byte, error) {
-	data, err := l.readFile(name)
-	if err != nil {
-		return nil, err
+// Add takes the content of one of Files and reports its defects. file is where it was read, which does not
+// have to be a directory of an adapter.
+func (p *Package) Add(name, file string, data []byte, problems *diag.List) {
+	checkText(file, data, problems)
+	if bytes.HasPrefix(data, []byte("\ufeff")) {
+		problems.Add(diag.Pos{File: file, Line: 1}, "starts with a byte order mark, which not every program can read")
 	}
+	p.Contents[name] = data
+}
+
+// checkText checks a file that is signed. It has to be the same text on every system, and whoever signs
+// it has to see all of it.
+func checkText(file string, data []byte, problems *diag.List) {
 	bad := func(at int, message string) {
 		if at >= 0 {
 			line := 1 + bytes.Count(data[:at], []byte("\n"))
-			l.problems.Add(diag.Pos{File: path.Join(l.dir, name), Line: line}, "%s", message)
+			problems.Add(diag.Pos{File: file, Line: line}, "%s", message)
 		}
 	}
 	bad(bytes.IndexByte(data, '\r'), "contains a carriage return; lines have to end with LF alone")
@@ -161,7 +164,6 @@ func (l loader) read(name string) ([]byte, error) {
 		bad(at, fmt.Sprintf(misleading, r))
 	}
 	bad(invalid(data), "is not valid UTF-8")
-	return data, nil
 }
 
 // invalid returns the place of the first byte that is not UTF-8, or -1.
