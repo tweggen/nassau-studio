@@ -4,10 +4,13 @@ package wiring
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+
+	"go.nassau-records.de/bahamas/internal/sshsig"
 )
 
 const (
@@ -19,6 +22,9 @@ const (
 
 	// SignatureName is the file with the signature of a package.
 	SignatureName = "package.sig"
+
+	// Namespace keeps a signature that the same key made for something else from counting for a package.
+	Namespace = "bahamas-package"
 )
 
 // Harnesses are the harnesses that a package can be for. Its directory has the name of one.
@@ -56,7 +62,7 @@ type Package struct {
 	// Contents has the bytes of wiring.toml and of each of Files by their path.
 	Contents map[string][]byte
 
-	// Signature is what package.sig contains. Nobody has verified it. It is nil if there is none.
+	// Signature is what package.sig contains. Only Verify says whether it is valid. It is nil if there is none.
 	Signature []byte
 }
 
@@ -87,4 +93,18 @@ func (p *Package) Text() string {
 		fmt.Fprintf(&b, "%x  %s\n", sha256.Sum256(p.Contents[name]), name)
 	}
 	return b.String()
+}
+
+// Verify reports why the package does not have a valid signature by key. It uses only Text and Signature,
+// so it does not matter where the files were read. The error is worded to follow the name of the file
+// with the signature.
+func (p *Package) Verify(key sshsig.Key) error {
+	if p.Signature == nil {
+		return errors.New("is missing, so the package is not signed")
+	}
+	err := sshsig.Verify(key, Namespace, []byte(p.Text()), p.Signature)
+	if errors.Is(err, sshsig.ErrOtherText) {
+		return errors.New("does not fit the package: a file, the name, the version or the harness is not what was signed")
+	}
+	return err
 }

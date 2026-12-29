@@ -18,7 +18,8 @@ const misleading = "contains the character %U, which can hide something from a r
 
 // Load reads all packages beside the adapter.toml in fsys. dir is how errors name that directory,
 // and adapter is the name of the adapter, or empty if it is not known. The error is a diag.Problems
-// value if the files could be read but have defects.
+// value if the files could be read but have defects. Then the result has the packages without any, so
+// that their signatures can be checked in the same run.
 func Load(fsys fs.FS, dir, adapter string) ([]*Package, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -44,16 +45,16 @@ func Load(fsys fs.FS, dir, adapter string) ([]*Package, error) {
 			return nil, fmt.Errorf("%s: %w", pos.File, err)
 		}
 		l := loader{sub, pos.File, &problems}
+		before := len(problems.Problems())
 		p, err := l.load(name, adapter)
 		if err != nil {
 			return nil, err
 		}
-		packages = append(packages, p)
+		if len(problems.Problems()) == before {
+			packages = append(packages, p)
+		}
 	}
-	if err := problems.Err(); err != nil {
-		return nil, err
-	}
-	return packages, nil
+	return packages, problems.Err()
 }
 
 func irregular(e fs.DirEntry, want string) string {
