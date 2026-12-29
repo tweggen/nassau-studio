@@ -1,4 +1,4 @@
-<!-- Compiled by bahamas: process nassau 1.1.0, binding bare. Do not edit; change the source and run bahamas sync. -->
+<!-- Compiled by bahamas: process nassau 1.2.0, binding bare. Do not edit; change the source and run bahamas sync. -->
 
 # Nassau Process
 
@@ -106,6 +106,10 @@ description, and move them all to Done once the PR has merged.
 ## 6. Safety
 
 - Never touch another session's worktree or branch.
+- **Before you check out a branch that another person or session wrote,** read what it changes in the files
+  that a harness runs by itself: hooks, settings, skills, subagents and MCP servers, such as `.mcp.json` and everything
+  below `.claude/`. A hook runs as soon as a session starts in the branch, and not every kind of session asks
+  first. If the pull request does not explain such a change, do not check the branch out, and ask the owner.
 - Before deleting or overwriting anything, look at it. Ask first before anything that is hard to
   undo or that is visible outside the session.
 - Never kill processes by a pattern broad enough to hit a running test host or another session.
