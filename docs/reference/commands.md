@@ -18,7 +18,8 @@ write the files. `check` compares them with the result, writes nothing, and is m
 - **Without one**, or to try something else, the arguments name everything. A manifest is then ignored. Any argument
   other than `--out`, `--source`, `--offline`, `--digests-only` and `--major` chooses this form.
 
-`bahamas adapter check` is described with the [adapters](adapters.md#checking-an-adapter). `bahamas version` prints the version, and
+`bahamas adapter check` and `bahamas adapter digest` are described with the [adapters](adapters.md#checking-an-adapter).
+None of the commands above reads the [packages](adapters.md#packages) of an adapter yet. `bahamas version` prints the version, and
 `bahamas help` a summary.
 
 ## With a manifest

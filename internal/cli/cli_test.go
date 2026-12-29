@@ -10,6 +10,7 @@ import (
 )
 
 func TestRun(t *testing.T) {
+	const digest = `^bahamas-package 0\nfiles 0\.1\.0 claude-code\n[0-9a-f]{64}  hooks/open-tickets\.sh\n[0-9a-f]{64}  skills/new-ticket/SKILL\.md\n[0-9a-f]{64}  wiring\.toml\n$`
 	const versionPattern = `^bahamas \S+ \(go\S+.*, \w+/\w+\)\n$`
 	tests := []struct {
 		name   string
@@ -26,12 +27,26 @@ func TestRun(t *testing.T) {
 		{"short help flag", []string{"-h"}, 0, `^Usage: bahamas`, ""},
 		{"adapter check", []string{"adapter", "check", "../../examples/adapters/files"}, 0,
 			`(?s)files is valid: files 0\.1\.0\..*  tracker: claim, comment.*Private notes.*tracker\.note\.x_numbering.*does not prove that a call works`, ""},
+		{"adapter check with a package", []string{"adapter", "check", "../../examples/adapters/files/"}, 0,
+			`(?s)\nIt has a package for claude-code: version 0\.1\.0, files: 2\.\n  hook: SessionStart runs hooks/open-tickets\.sh\n  skill: new-ticket\nThis check`, ""},
 		{"adapter check of a built-in", []string{"adapter", "check", "builtin:git"}, 0, `builtin:git is valid`, ""},
 		{"adapter check finds defects", []string{"adapter", "check", "testdata/broken"}, 1,
 			`(?s)^testdata/broken/adapter\.toml: capability is missing.*:2: name must be.*\ntestdata/broken is not valid\. Defects: 3\.\n$`, ""},
 		{"adapter check without adapter", []string{"adapter", "check", "testdata"}, 2, "", `testdata/adapter\.toml does not exist`},
 		{"adapter check without directory", []string{"adapter", "check"}, 2, "", `bahamas adapter check DIR`},
 		{"adapter", []string{"adapter"}, 2, "", `bahamas adapter check DIR`},
+		{"adapter digest", []string{"adapter", "digest", "../../examples/adapters/files"}, 0, digest, ""},
+		{"adapter digest with harness", []string{"adapter", "digest", "../../examples/adapters/files", "--harness", "claude-code"}, 0, digest, ""},
+		{"adapter digest with harness first", []string{"adapter", "digest", "--harness=claude-code", "../../examples/adapters/files"}, 0, digest, ""},
+		{"adapter digest with unknown harness", []string{"adapter", "digest", "../../examples/adapters/files", "--harness", "nope"}, 2, "", `"nope".*there are claude-code`},
+		{"adapter digest with empty harness", []string{"adapter", "digest", "../../examples/adapters/files", "--harness="}, 2, "", `there are claude-code`},
+		{"adapter digest of a built-in", []string{"adapter", "digest", "builtin:git"}, 2, "", `builtin:git has no package`},
+		{"adapter digest without adapter", []string{"adapter", "digest", "testdata"}, 2, "", `testdata/adapter\.toml does not exist`},
+		{"adapter digest of a defective adapter", []string{"adapter", "digest", "testdata/broken"}, 2, "", `testdata/broken/adapter\.toml:2: name must be`},
+		{"adapter digest without directory", []string{"adapter", "digest"}, 2, "", `bahamas adapter digest DIR`},
+		{"adapter digest of two directories", []string{"adapter", "digest", "a", "b"}, 2, "", `bahamas adapter digest DIR`},
+		{"adapter digest with unknown flag", []string{"adapter", "digest", "a", "--signer", "x"}, 2, "", `-signer`},
+		{"adapter digest help", []string{"adapter", "digest", "--help"}, 0, `^Usage: bahamas`, ""},
 		{"no command", nil, 2, "", `^Usage: bahamas`},
 		{"unknown command", []string{"snyc"}, 2, "", `unknown command "snyc"`},
 	}
