@@ -1,6 +1,6 @@
 # P2c: wiring
 
-**Status:** draft of 2026-12-29, not approved. The questions for the owner are in §11.
+**Status:** approved by the owner on 2026-12-29, with the recommended answers to all questions of §11.
 **Ticket:** STU-33. **Written against:** `f2e42e6` of this repository.
 **Implements:** phase P2c of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design" below, in a smaller
 cut (§2). A bare § means a section of this plan. "P2a" is [`03-P2A-MANIFEST.md`](03-P2A-MANIFEST.md); its §9 is where
@@ -262,8 +262,11 @@ that a new key means a pull request in each repository, with key and lock togeth
 | A lost key | the manifests name another one | the same | does not exist |
 
 - **The key** is an `ssh-ed25519` key only for this purpose, with a passphrase and never loaded into `ssh-agent`.
-  Otherwise an agent session on the same machine could sign. A copy is kept offline. Keys on a hardware token
-  (`sk-ssh-ed25519`) have another format and can be added later.
+  Otherwise an agent session on the same machine could sign.
+- **Where the private key is:** in a directory of its own in the owner's home, readable only by the owner, outside of
+  every repository and also outside of `~/.ssh`, because some desktops load the keys there into their agent by
+  themselves. The passphrase is not saved in the desktop's keyring. A copy of the key is kept offline, apart from its
+  passphrase. - Keys on a hardware token (`sk-ssh-ed25519`) have another format and can be added later.
 - **Only packages need a signature.** Compiled text is read in the pull request.
 - **The releases:** the workflow makes a draft instead of publishing. The owner builds the tag again with
   `release/build.sh`, compares the checksums, signs `SHA256SUMS` with the same key under the namespace
@@ -294,6 +297,10 @@ enough today:
 So nothing would use the feature now. **It gets its own short plan when a server needs neither a secret nor a path,**
 which for Nassau means that the remote endpoint can do all that the skill and the process need. That also answers what
 happens if a token is missing: Bahamas never writes a reference to one.
+
+**A later idea of the owner** (2026-12-29): presets for the MCP configuration for each site of an organisation, which
+may differ by network and by level of confidentiality. Confidential values stay on the machine. This is not part of
+P2c.
 
 **L2 then means:** the process text names the tracker's tools, and each machine has them. Bahamas checks the first
 part. The design's table of levels says so in future.
@@ -328,6 +335,8 @@ nothing here.
   start in the root.
 
 ## 11. Questions for the owner
+
+**All four were answered with yes on 2026-12-29.**
 
 1. **Does MCP configuration stay with the installer, so that the gate is L3 alone (§7)?** Recommended: yes.
    Otherwise Crew's remote endpoint has to be completed first, in cyber.
@@ -375,8 +384,8 @@ Step 8 depends on none of the others. **P2c's gate** is steps 6 and 7.
 **In the same PR**, in `01-PROCESS-STUDIO.md`: what L2 means (§4), who names the signer and what is signed (§6.4), and
 the row of P2c (§7).
 
-**With the approval, if question 2 is answered with yes:** §6.4, Q8 and the line about signing in §10 say that key
-holder and mechanism are open. They then name the decision, and STU-8 gets it too.
+**With the approval**, also in the same PR: §6.4, Q8 and the line about signing in §10 name the decision about key
+holder and mechanism. They said that it was open.
 
 **With `v0.4.0`** (step 4): §6.4 and `docs/releasing.md` say that releases are pre-releases until they are signed.
 
@@ -412,3 +421,5 @@ holder and mechanism are open. They then name the decision, and STU-8 gets it to
 - 2026-12-29: Fable round 2: NOT GREEN, 1 required change, applied: a file of a package cannot have the name of one of
   Bahamas's own files. The six optional points are applied too.
 - 2026-12-29: Fable round 3: GREEN. Its optional point about upper and lower case (§3) is applied.
+- 2026-12-29: approved by the owner. The answers (§11), where the private key is kept (§6) and the idea of presets
+  (§7) are added. Not reviewed again.

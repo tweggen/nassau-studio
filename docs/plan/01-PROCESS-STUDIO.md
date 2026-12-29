@@ -318,11 +318,10 @@ a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefor
 - Repository-shipped hooks may run on developer machines and in CI (Q8). In return, everything
   Bahamas distributes is signed. That covers the `bahamas` binary and its checksums, the adapter
   packages and the compiled hooks they carry. Signing is in scope (owner, 2026-12-27) and has to
-  be in place before the first release to an organisation outside Nassau. Who holds the signing
-  key, and with which mechanism (a held key, or keyless signing from the release workflow), is
-  still open and is tracked in STU. Keyless signing ties the signer's identity to the release
-  workflow on its code host, so moving to another host (§7) would change that identity; the decision has
-  to take that into account.
+  be in place before the first release to an organisation outside Nassau. The owner holds
+  the key, an SSH key only for this purpose (owner, 2026-12-29; [P2c plan](05-P2C-WIRING.md), §6). Keyless signing from
+  the release workflow was not chosen, because it ties the signer's identity to the code host, and that is to
+  change (§7).
 - The repository is public, so anyone can build Bahamas before signing exists. Until it does,
   releases are marked as pre-releases for evaluation, and `go install` from source is not a
   supported installation for adopters.
@@ -495,7 +494,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - **Q8 Hooks and signing.** *May repository-shipped hooks run, and who signs adapter packages?*
   Hooks may run. **Signing is included** and covers the binary, its checksums and the adapter
   packages (§6.4). This was revised on 2026-12-27; the first answer was "unsigned, as today".
-  Still open: who holds the signing key and with which mechanism, tracked in STU.
+  The owner holds the key, an SSH key only for this purpose (2026-12-29, §6.4).
 
 **Decided at the start of this repository (owner, 2026-12-27):**
 
@@ -508,7 +507,7 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - **Trackers:** GitHub Issues takes outside reports and STU is the work queue (§9).
 - **Process text:** it stays in cyber as `NASSAU-PROCESS.md` until P1 rewrites it as source in
   `nassau-process`, so that two versions do not exist before then.
-- **Signing:** key holder and mechanism are decided before the first release outside Nassau (§6.4).
+- **Signing:** the owner signs with an SSH key; decided on 2026-12-29 with the P2c plan (§6.4).
 
 ## 11. Risks
 
