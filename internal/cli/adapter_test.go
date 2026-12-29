@@ -198,7 +198,7 @@ func TestSignerArguments(t *testing.T) {
 		{"empty key", []string{ref, "--signer", ""}, 2, "--signer: this is not a public key"},
 		{"no key", []string{ref, "--signer"}, 2, "flag needs an argument"},
 		{"name of a file", []string{ref, "--signer", secret + "/key.pub"}, 2, "--signer: this is not a public key; give the key itself and not the name of its file"},
-		{"private key", []string{ref, "--signer", "-----BEGIN OPENSSH PRIVATE KEY-----\n" + secret}, 2, "--signer: this is a private key"},
+		{"private key", []string{ref, "--signer", "-----BEGIN OPENSSH PRIVATE KEY-----\n" + secret}, 2, "bahamas: this is a private key"},
 		{"key without quotes", append([]string{ref, "--signer"}, strings.Fields(key)...), 2, `write it as: bahamas adapter check DIR [--signer "KEY"]`},
 		{"two keys", []string{ref, "--signer", key, "--signer", key}, 2, "--signer: it is given twice"},
 		{"two keys, the first is none", []string{ref, "--signer", secret, "--signer", key}, 2, "--signer: it is given twice"},
@@ -213,6 +213,25 @@ func TestSignerArguments(t *testing.T) {
 				t.Errorf("no %q, or a value that should not be there, in\n%s", tt.want, out)
 			}
 		})
+	}
+}
+
+// A private key in any place must not end up in the log of a CI run.
+func TestPrivateKeyIsNotRepeated(t *testing.T) {
+	const secret = "c2VjcmV0"
+	const private = "-----BEGIN OPENSSH PRIVATE KEY-----\n" + secret + "\n-----END OPENSSH PRIVATE KEY-----"
+	for _, args := range [][]string{
+		{"check", private},
+		{"check", "dir", private},
+		{"check", "dir", "--signer=" + private},
+		{"digest", private},
+		{"digest", "dir", "--harness", private},
+		{private},
+	} {
+		code, stdout, stderr := run(append([]string{"adapter"}, args...)...)
+		if code != 2 || stdout != "" || !strings.Contains(stderr, "this is a private key") || strings.Contains(stderr, secret) {
+			t.Errorf("%q: exit code %d\n%s%s", args, code, stdout, stderr)
+		}
 	}
 }
 

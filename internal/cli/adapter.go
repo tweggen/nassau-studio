@@ -20,6 +20,10 @@ import (
 )
 
 func runAdapter(args []string, stdout, stderr io.Writer) int {
+	// Any other message about a wrong argument would repeat it, and CI keeps what is printed.
+	if slices.ContainsFunc(args, sshsig.IsPrivate) {
+		return fail(stderr, sshsig.ErrPrivate.Error())
+	}
 	switch {
 	case len(args) > 0 && args[0] == "check":
 		return checkAdapter(args[1:], stdout, stderr)

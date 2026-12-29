@@ -34,6 +34,12 @@ const (
 // text, or it was changed.
 var ErrOtherText = errors.New("is not a signature of this text")
 
+// ErrPrivate is the error if a private key is given in place of a public one.
+var ErrPrivate = errors.New("this is a private key, which nobody else may see; give the public key, which is in the .pub file")
+
+// IsPrivate reports whether a text has a private key in it, in any of the forms that ssh-keygen writes.
+func IsPrivate(s string) bool { return strings.Contains(s, "PRIVATE KEY-----") }
+
 // Key is a public key. The zero value is none, and no signature fits it.
 type Key struct {
 	blob string // as SSH encodes it
@@ -45,8 +51,8 @@ var publicKey = regexp.MustCompile(`^([a-z0-9@.-]{1,64}) (AAAA[^ ]*)( |$)`)
 // ParseKey reads a public key in the form of a .pub file: the type, base64 and maybe a comment. The error
 // never repeats s, because it can be something secret that was given by mistake.
 func ParseKey(s string) (Key, error) {
-	if strings.Contains(s, "PRIVATE KEY-----") {
-		return Key{}, errors.New("this is a private key, which nobody else may see; give the public key, which is in the .pub file")
+	if IsPrivate(s) {
+		return Key{}, ErrPrivate
 	}
 	if strings.ContainsFunc(s, func(r rune) bool { return r == '\n' || r == '\t' || syntax.Misleads(r) }) {
 		return Key{}, errors.New("a public key is one line without control characters")
