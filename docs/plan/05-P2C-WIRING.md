@@ -71,7 +71,7 @@ timeout = 20
 | Key | Meaning |
 |---|---|
 | `name` | the `name` in `adapter.toml`; another one is an error |
-| `version` | the version of the package, a semantic version of its own; for thinktank the one that thinktank published |
+| `version` | the version of the package, a semantic version of its own; for thinktank the one that thinktank published, filled up with `.0` if it has fewer than three numbers |
 | `files` | every file of the package except `wiring.toml` and `package.sig`; only `hooks/<file>` and `skills/<skill>/<path>` |
 | `generates` | files that the hooks write into the repository and that must not be committed; optional |
 | `machine` | one line about what a machine needs besides; optional; `upgrade` prints it |
@@ -88,7 +88,9 @@ timeout = 20
   the machine, as today.
 - **A skill needs a `SKILL.md`.** Its header can define hooks. So a skill is a program too, and everything here about
   hooks is true for it.
-- **A path in `files`** has only letters, digits, `.`, `-`, `_` and `/`. No part of it starts with a dot.
+- **A path in `files`** has only letters, digits, `.`, `-`, `_` and `/`. No part of it starts with a dot. A file
+  below `hooks/` cannot be named `wiring.toml` or `package.sig`, in any spelling of upper and lower case, because
+  Bahamas puts its own files with these names beside it (§5).
 - **`adapter check` tests all of this** for each package that it finds. It also tests that each file exists, is text
   with LF line ends and is no link, and that the directory has no other file. It runs nothing.
 
@@ -112,7 +114,8 @@ thinktank = "ssh-ed25519 AAAA…"
 - **The form with the arguments of P1** has no manifest and therefore no wiring. It never reads a package.
 - **The lock repeats `wiring`,** like the other values of the manifest, and gets a section `[packages]` with the digest
   of the signed text of each (§6). `[adapters]` stays the digest of `adapter.toml` alone.
-- **Only `upgrade` takes a change of `wiring`,** because it changes what is read from the source. For `sync` and
+- **Only `upgrade` takes a change of `wiring`,** because it changes what is read from the source. So turning it on also
+  brings the newest version of the process. For `sync` and
   `check` it counts like a change of `binding` in P2a, §6. `[signers]` is not repeated in the lock. Every command
   reads it from the manifest.
 - **`[outputs]` names each file** that belongs to Bahamas alone, with the digest of its bytes. `.claude/settings.json`
@@ -154,10 +157,12 @@ looks like this:
 - **An entry is Bahamas's if its command ends with `# bahamas`** and starts with
   `bash "$CLAUDE_PROJECT_DIR"/.claude/hooks/`. That also finds an entry whose directory is gone.
 - **`sync` and `upgrade` remove all entries of Bahamas and add the current ones,** each in a group of its own at the
-  end of the event's list. If a group also has an entry of somebody else, that one stays with its group. Groups and
+  end of the event's list, packages in the order of their names. If the entries are current by the rule for `check`,
+  the file is left alone. If a group also has an entry of somebody else, that one stays with its group. Groups and
   lists that become empty go.
-- **For `check`** the groups with entries of Bahamas have to be exactly the ones that `wiring.toml` stands for, in its
-  order. An entry of somebody else in such a group is a finding.
+- **For `check`** the groups with entries of Bahamas have to be exactly the ones that `wiring.toml` stands for, in the
+  same order. Groups of others may stand between or after them. An entry of somebody else in a group with one of
+  Bahamas's is a finding.
 - **Everything else keeps its text and its order.** Only white space can change, because the file is written with an
   indentation of two spaces.
 - With `bash` in front, a lost executable bit does not matter.
@@ -209,9 +214,10 @@ developer's machine at the next `upgrade`. A reviewer sees a long script change 
 
 **Proposed: a person signs each package with an SSH key that only a person can use.**
 
-1. `bahamas adapter digest DIR` prints a short text for each package: a line with the format, a line with name,
-   version and harness, and a line with SHA-256 and path of `wiring.toml` and each file, sorted by path. It stops if
-   `adapter check` finds a defect, such as CRLF. `adapter check --signer KEY` also verifies the signature.
+1. `bahamas adapter digest DIR` prints a short text for the package of one harness, which `--harness` names if there
+   are several: a line with the format, a line with name, version and harness, and a line with SHA-256 and path of
+   `wiring.toml` and each file, sorted by path. It stops if `adapter check` finds a defect, such as CRLF. `adapter
+   check --signer KEY` also verifies the signature.
 2. The signer signs that text with `ssh-keygen -Y sign -n bahamas-package`. The result is `package.sig`.
 3. The repository that uses the package names the key in `[signers]` of its manifest, under the name of the adapter. The
    name in the signed text has to be the same.
@@ -225,8 +231,8 @@ developer's machine at the next `upgrade`. A reviewer sees a long script change 
    script takes the files from thinktank's published version and compares their digest with the published one.
 2. The owner looks at the change, makes a fresh clone of that commit, runs `adapter digest` there with a released
    `bahamas`, compares the text with the one in CI, and signs.
-3. `package.sig` is not secret. An agent can add it to the pull request. CI runs `bahamas adapter check DIR --signer
-   KEY` and is red until the signature is there, so an unsigned package does not get to `main` by mistake.
+3. `package.sig` is not secret. An agent can add it to the pull request. CI runs
+   `bahamas adapter check DIR --signer KEY` and is red until the signature is there, so an unsigned package does not get to `main` by mistake.
 
 **What it costs:** those steps for every new version of the hooks or the skill. A change to the text of an adapter costs
 nothing.
@@ -341,9 +347,9 @@ One ticket and one PR each, reviewed until GREEN, each after the one before it u
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | The package: format, `adapter check`, `adapter digest` | studio | each key has a test for an accepted and a rejected value; each rule of §3 has a test that fails without it; an example adapter has a package; `v0.3.0` accepts that adapter |
+| 1 | The package: format, `adapter check`, `adapter digest` | studio | each key has a test for an accepted and a rejected value; each rule of §3, also the one about the two reserved names, has a test that fails without it; an example adapter has a package; `v0.3.0` accepts that adapter |
 | 2 | Verifying a signature, and `adapter check --signer` | studio | no signature, another key, another namespace, a changed file, name, version or harness, and a package signed for another adapter are each refused; a signature made by the real `ssh-keygen` is accepted |
-| 3 | `wiring`, `[signers]` and `[packages]` in manifest and lock; `upgrade`, `sync`, `check` | studio | each rule of §4 and §5, each row of its table in each form in which it can occur, and the rule about links have a test; `--digests-only` finds a script and an entry that were changed, also with their digests in the lock; entries of others keep text and order; an error leaves every file as it was; a script that a person starts shows a real session running the example's hook in a fresh clone and in a worktree |
+| 3 | `wiring`, `[signers]` and `[packages]` in manifest and lock; `upgrade`, `sync`, `check` | studio | each rule of §4 and §5, each row of its table in each form in which it can occur, the rule about links, and the output of the `machine` line have a test; `--digests-only` finds a script and an entry that were changed, also with their digests in the lock; entries of others keep text and order; an error leaves every file as it was; a script that a person starts shows a real session running the example's hook in a fresh clone and in a worktree |
 | 4 | Documentation and release `v0.4.0` | studio | the reference and `writing-an-adapter.md` describe packages and signing; `release.yml` makes a draft and `docs/releasing.md` says how it is signed; the places in §13 that wait for the release are changed; the owner has the key, pushed the tag, and signed and published the release; somebody other than the author has verified it by the instructions |
 | 5 | thinktank's package | process | CI uses `v0.4.0`, prints the text to sign and is red without a signature by the owner's key; a script takes the files from thinktank's published version and tests its digest; the owner has signed; the compiled text is unchanged; the full check in cyber and backer is still green after an `upgrade` there, tried on copies |
 | 6 | The pilot | process | the CYB ticket below is done; `CLAUDE.md`, manifest and lock, with wiring; the full check runs in CI; a hand edit of a script, of an entry and of the lock each turn it red; a session in a fresh clone and one in a worktree get the briefing |
@@ -402,3 +408,5 @@ holder and mechanism are open. They then name the decision, and STU-8 gets it to
   to move away from the installer's files, how to sign and what a signature does not show are written down. Most
   optional points are applied too. Not applied: comparing `[signers]` with the base branch in CI, which can come with
   backer's ticket.
+- 2026-12-29: Fable round 2: NOT GREEN, 1 required change, applied: a file of a package cannot have the name of one of
+  Bahamas's own files. The six optional points are applied too.
