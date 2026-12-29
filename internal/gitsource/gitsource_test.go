@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +19,7 @@ import (
 	"go.nassau-records.de/bahamas/internal/compile"
 	"go.nassau-records.de/bahamas/internal/source"
 	"go.nassau-records.de/bahamas/internal/vocab"
+	"go.nassau-records.de/bahamas/internal/wiring"
 )
 
 // repo is a repository that a test writes to with the user's git.
@@ -599,6 +602,133 @@ func TestLockedRef(t *testing.T) {
 	if got := readFile(t, c, id, "a.md"); got != "text" {
 		t.Errorf("got %q", got)
 	}
+}
+
+// lsTree returns the files of a commit.
+func lsTree(t *testing.T, r repo, id string) *Tree {
+	t.Helper()
+	tree, err := checkout(t, r).Tree(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
+}
+
+func TestDirectories(t *testing.T) {
+	r := newRepo(t)
+	r.commit("dir/sub/a.md", "text")
+	r.commit("dir.md", "")
+	r.commit("dir/b", "")
+	r.git("update-index", "--chmod=+x", "dir/b")
+	blob := r.git("rev-parse", "HEAD:dir/sub/a.md")
+	r.git("update-index", "--add", "--cacheinfo", "120000,"+blob+",dir/link")
+	r.git("update-index", "--add", "--cacheinfo", "160000,"+r.git("rev-parse", "HEAD")+",dir/module")
+	r.git("commit", "--quiet", "--message=test")
+	tree := lsTree(t, r, r.git("rev-parse", "HEAD"))
+	below, err := fs.Sub(tree, "dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree.command = command{global: []string{"--no-such-option"}} // from here on, git cannot be asked
+
+	modes := map[string]fs.FileMode{
+		".": fs.ModeDir | 0o755, "dir": fs.ModeDir | 0o755, "dir.md": 0o644, "dir/b": 0o755,
+		"dir/link": fs.ModeSymlink | 0o777, "dir/module": fs.ModeIrregular, "dir/sub": fs.ModeDir | 0o755, "dir/sub/a.md": 0o644,
+	}
+	list := func(fsys fs.FS, name string) (names []string) {
+		t.Helper()
+		entries, err := fs.ReadDir(fsys, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			names = append(names, e.Name())
+			full := e.Name()
+			if fsys == below {
+				full = "dir/" + full
+			}
+			if info, err := e.Info(); err != nil || info.Mode() != modes[full] || e.Type() != modes[full].Type() {
+				t.Errorf("%s in a list is %v, %v; want %v", full, e, err, modes[full])
+			}
+		}
+		return names
+	}
+	if got := list(tree, "."); !slices.Equal(got, []string{"dir", "dir.md"}) {
+		t.Errorf("the top has %q", got)
+	}
+	if got := list(below, "."); !slices.Equal(got, []string{"b", "link", "module", "sub"}) {
+		t.Errorf("dir has %q", got)
+	}
+
+	for name, mode := range modes {
+		if info, err := fs.Lstat(tree, name); err != nil || info.Mode() != mode || info.IsDir() != mode.IsDir() {
+			t.Errorf("Lstat of %s: %v, %v; want %v", name, info, err, mode)
+		}
+		if info, err := fs.Stat(tree, name); name != "dir/link" && (err != nil || info.Mode() != mode) {
+			t.Errorf("Stat of %s: %v, %v; want %v", name, info, err, mode)
+		}
+	}
+	if info, err := fs.Stat(below, "."); err != nil || !info.IsDir() || info.Name() != "dir" {
+		t.Errorf("Stat below Sub: %v, %v", info, err)
+	}
+	_, err = tree.Stat("dir/link")
+	wantError(t, err, "dir/link is a symbolic link")
+	_, err = tree.Open("dir.md")
+	wantError(t, err, "unsupported")
+
+	for name, want := range map[string]string{
+		"dir/link/x":   "dir/link is a symbolic link",
+		"dir/module/x": "dir/module is a submodule",
+		"dir/none":     "not exist",
+		"../dir":       "has to be a path inside",
+	} {
+		_, err := tree.Lstat(name)
+		wantError(t, err, want)
+		_, err = tree.ReadDir(name)
+		wantError(t, err, want)
+	}
+	for name, want := range map[string]string{"dir.md": "is not a directory", "dir/link": "is a symbolic link", "dir/module": "is a submodule"} {
+		_, err := tree.ReadDir(name)
+		wantError(t, err, want)
+	}
+}
+
+// git mktree makes a tree with such names, and git ls-tree shows them.
+func TestImpossibleNames(t *testing.T) {
+	for _, name := range []string{".", ".."} {
+		tree := &Tree{entries: map[string]entry{".": {mode: modeDirectory}, "a": {mode: modeDirectory}}, names: map[string][]string{".": {"a"}, "a": {name}}}
+		err := fs.WalkDir(tree, ".", func(_ string, _ fs.DirEntry, err error) error { return err })
+		wantError(t, err, "which no file can have")
+	}
+}
+
+// A package is the same in a commit and in a checkout.
+func TestPackageFromCommit(t *testing.T) {
+	r := newRepo(t)
+	if err := os.CopyFS(filepath.Join(r.dir, "adapters"), os.DirFS("../../examples/adapters")); err != nil {
+		t.Fatal(err)
+	}
+	id := r.commit("adapters/files/claude-code/package.sig", "signature\n")
+	load := func(top fs.FS) ([]*wiring.Package, error) {
+		dir, err := fs.Sub(top, "adapters/files")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wiring.Load(dir, "adapters/files", "files")
+	}
+	want, err := load(os.DirFS(r.dir))
+	if err != nil || len(want) != 1 {
+		t.Fatalf("the checkout has %d packages, %v", len(want), err)
+	}
+	if got, err := load(lsTree(t, r, id)); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("the commit has\n%+v, %v\nand the checkout\n%+v", got, err, want)
+	}
+
+	blob := r.git("rev-parse", "HEAD:adapters/files/adapter.toml")
+	r.git("update-index", "--add", "--cacheinfo", "120000,"+blob+",adapters/files/claude-code/hooks/link.sh")
+	r.git("commit", "--quiet", "--message=test")
+	_, err = load(lsTree(t, r, r.git("rev-parse", "HEAD")))
+	wantError(t, err, "adapters/files/claude-code/hooks/link.sh: is a symbolic link")
 }
 
 func TestReadFile(t *testing.T) {
