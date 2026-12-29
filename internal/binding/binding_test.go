@@ -2,6 +2,7 @@ package binding
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -331,6 +332,20 @@ func TestCallWithUnboundGroup(t *testing.T) {
 		if _, err := b.For("claude-md").Call(capability, nil); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %s", capability, err, want)
 		}
+	}
+}
+
+func TestUsed(t *testing.T) {
+	const more = "[adapters]\nunused = \"adapters/tool\"\ngit = \"adapters/./tool\"\nbare = \"builtin:bare\"\n"
+	doc := strings.NewReplacer("[adapters]\n", more, `knowledge = "unavailable"`, `knowledge = "bare"`,
+		"[params.mine]", "[params.unused]\nrepo = \"a/b\"\n[params.git]\nrepo = \"a/b\"\n[params.mine]", `"adapters/tool"`+"\nhost", `"adapters/../adapters/tool"`+"\nhost").Replace(validBinding)
+	b, err := load(t, doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without a row, the built-in adapter git provides the workspace. That is not the one named git here.
+	if want := map[string]string{"adapters/../adapters/tool": "tool", "adapters/host": "host"}; !maps.Equal(b.Used, want) {
+		t.Errorf("got %v, want %v", b.Used, want)
 	}
 }
 
