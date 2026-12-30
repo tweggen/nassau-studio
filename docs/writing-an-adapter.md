@@ -5,7 +5,7 @@ or skills, a signed package comes with it (step 5). This guide writes an adapter
 with a command line of its own, and uses it in the process of [Getting started](getting-started.md). Work in the same
 repository, with its directories `process` and `bindings`. You do not need to know how Bahamas works inside. Every file
 and command of steps 2 to 4 is run by a test, exactly as printed. In step 5 the test signs with a key of its own, which
-it puts in for `<private key>` and `ssh-ed25519 AAAA…`; the commands that make a key and start the hook are not run.
+it puts in for `$KEY` and `ssh-ed25519 AAAA…`; the commands that make a key and start the hook are not run.
 
 ## 1. Find out what your tool provides
 
@@ -194,8 +194,8 @@ run = "hooks/beacon-start.sh"
 timeout = 5
 ```
 
-- **`files`** lists every file of the package. They need LF line ends. A `.gitattributes` with the line
-  `* text=auto eol=lf` in your repository keeps them on every system.
+- **`files`** lists every file of the package except `wiring.toml` and `package.sig`. All of them need LF line ends. A
+  `.gitattributes` with the line `* text=auto eol=lf` in your repository keeps them on every system.
 - **`version`** is the package's own and not the one in `adapter.toml`.
 - **`timeout`** is in seconds. The user waits for the hook, so keep it fast, and let it end with 0 and without a word
   where your tool is not installed.
@@ -239,10 +239,12 @@ beacon 0.1.0 claude-code
 
 The exit code is 0. The text has the SHA-256 of each file, so it stands for the whole package.
 
-Make a key only for this purpose, with a passphrase. `ssh-keygen` is part of OpenSSH and has to be version 8.1 or newer.
+Make a key only for this purpose, with a passphrase. Write the path for it into the first line. `ssh-keygen` is part of
+OpenSSH and has to be version 8.1 or newer.
 
 ```bash
-ssh-keygen -t ed25519 -C "beacon packages" -f <private key>
+KEY=<path of the private key>
+ssh-keygen -t ed25519 -C "beacon packages" -f "$KEY"
 ```
 
 - **Keep the private key** outside of every repository, in a directory that only you can read, and a copy offline.
@@ -255,7 +257,7 @@ Then sign the text and put the signature into the package:
 
 ```bash
 bahamas adapter digest adapters/beacon > package.txt
-ssh-keygen -Y sign -n bahamas-package -f <private key> package.txt
+ssh-keygen -Y sign -n bahamas-package -f "$KEY" package.txt
 mv package.txt.sig adapters/beacon/claude-code/package.sig
 ```
 

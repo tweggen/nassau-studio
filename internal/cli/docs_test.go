@@ -15,7 +15,7 @@ var (
 	fileName = regexp.MustCompile("(?m)^`([^`]+)`:\n\n\\z")
 	commitID = regexp.MustCompile(`commit [0-9a-f]{12}\b`)
 	keyPrint = regexp.MustCompile(`SHA256:(…|[0-9A-Za-z+/]{43})`)
-	word     = regexp.MustCompile(`"[^"]*"|<[^>]*>|\S+`)
+	word     = regexp.MustCompile(`"[^"]*"|\S+`)
 	exitCode = regexp.MustCompile("(?s)^.*?exit code is ([0-9])")
 )
 
@@ -43,7 +43,7 @@ func (k signer) words(line string) []string {
 	words := word.FindAllString(line, -1)
 	for i, w := range words {
 		switch w = strings.Trim(w, `"`); w {
-		case "<private key>":
+		case "$KEY":
 			w = k.private
 		case "ssh-ed25519 AAAA…":
 			w = k.public
@@ -204,7 +204,9 @@ func TestGuides(t *testing.T) {
 
 	// Step 5 of the second guide: a package, and a repository that uses it.
 	program, err := exec.LookPath("ssh-keygen")
-	if err != nil {
+	if err != nil && os.Getenv("CI") != "" {
+		t.Fatal("CI has to test the package of the guide, and there is no ssh-keygen: ", err)
+	} else if err != nil {
 		t.Skip("there is no ssh-keygen here, so the package of the guide is not signed and not tested")
 	}
 	key := newSigner(t, program)
