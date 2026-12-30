@@ -31,9 +31,9 @@ The workflow [`release.yml`](../.github/workflows/release.yml) then
    write to the repository see a draft.
 
 - **Give a commit only one release tag.** Go takes the highest one as the version, so the build of a lower one stops.
-- **Two guides name the version:** [Getting started](getting-started.md), and [Checking a release](#checking-a-release),
-  to which the notes of the release link as it is at the tag. Change both in the last pull request before the tag. Tag,
-  sign and publish soon after the merge, because until then the download does not exist.
+- **Two guides name the version:** [Getting started](getting-started.md) and [Checking a release](#checking-a-release).
+  The notes of a release link to the second one as it is at the tag. Change both in the last pull request before the tag.
+  Tag, sign and publish soon after the merge, because until then the download does not exist.
 - **If making the draft failed** for a reason outside the code, start the failed job again. It stops if there is already
   a draft or a release for the tag. A draft can be incomplete, because the upload broke off. Look at it with
   `gh release view v0.4.0`. If one of the seven files is missing, delete the draft with `gh release delete v0.4.0`,
@@ -119,7 +119,7 @@ prints nothing at all, the number of files is wrong.
 the public download and not your login. So they show that everybody gets the right files, and they find a file that was
 exchanged after the last check. Delete the new directories when you are done.
 
-- **If you start again,** do it from the first block, in a new directory. If `SHA256SUMS.sig` is already in the draft,
+- **If you start again,** do it from the first block, which makes a new directory. If `SHA256SUMS.sig` is already in the draft,
   remove it after that block with `gh release delete-asset "$VERSION" SHA256SUMS.sig`. Otherwise `compare.sh` refuses the
   eighth file.
 - **If the builds differ, do not sign.** Delete neither the draft nor the tag before you know the reason: they are the
@@ -201,10 +201,12 @@ fit, it stops before the binaries.
 
 The signature shows that the owner's key was used for these files. The key comes from the same place as the files, so
 whoever can change both can deceive you the first time. So keep a copy of `release/signers` from your first check outside
-of the clone. For each later version, compare it before you verify the signature:
+of the clone. For each later version, compare it after the first block above, before you verify the signature. Write the
+path of your copy into the first line:
 
 ```bash
-cmp <your copy of signers> ../nassau-studio/release/signers && echo "The same key."
+SIGNERS=<path of your copy>
+cmp "${SIGNERS:?}" ../nassau-studio/release/signers && echo "The same key."
 ```
 
 If the key is another one, the notes of the release have to say why.

@@ -109,8 +109,20 @@ func TestPublishingChecksTheDraft(t *testing.T) {
 		t.Fatalf("publishing has %d steps joined by &&, and this test knows %d:\n%s", len(steps), len(want), block)
 	}
 	for i, step := range steps {
-		if step = strings.TrimSpace(step); !strings.HasPrefix(step, want[i]) || strings.Contains(step, "\n") {
-			t.Errorf("step %d of publishing is %q and has to start with %q", i+1, step, want[i])
+		if step = strings.TrimSpace(step); !strings.HasPrefix(step, want[i]) || strings.ContainsAny(step, "\n;") || strings.Contains(step, "||") {
+			t.Errorf("step %d of publishing is %q; it has to be one command that starts with %q", i+1, step, want[i])
+		}
+	}
+}
+
+// These blocks have a path to fill in. Without it, the command has to stop and not use an empty one.
+func TestPathsToFillIn(t *testing.T) {
+	for name, line := range map[string]string{
+		"docs/writing-an-adapter.md": `ssh-keygen -t ed25519 -C "beacon packages" -f "${KEY:?}"`,
+		"docs/releasing.md":          `cmp "${SIGNERS:?}" ../nassau-studio/release/signers && echo "The same key."`,
+	} {
+		if !strings.Contains(readRepositoryFile(t, name), ">\n"+line+"\n```\n") {
+			t.Errorf("%s has to have this line after the one with the path: %s", name, line)
 		}
 	}
 }
