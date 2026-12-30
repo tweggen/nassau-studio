@@ -65,6 +65,8 @@ func parse(name string, data []byte, harness, adapter string, problems *diag.Lis
 	r := &reader{lines, problems}
 	if !syntax.IsWord(f.Name) || adapter != "" && f.Name != adapter {
 		r.bad("name", "must be the name in adapter.toml")
+	} else if isDevice(f.Name) {
+		r.bad("name", "is %q, which %s", f.Name, errDevice)
 	}
 	if !syntax.IsVersion(f.Version) {
 		r.bad("version", "must be a semantic version such as 1.0.0")
@@ -133,6 +135,9 @@ func (r *reader) paths(key string, names []string, check func(string) error) {
 func (p *Package) CheckPlaces() error {
 	if !syntax.IsWord(p.Name) {
 		return fmt.Errorf("a package cannot have the name %q", p.Name)
+	}
+	if isDevice(p.Name) {
+		return fmt.Errorf("a package cannot have the name %q, which %w", p.Name, errDevice)
 	}
 	for _, name := range p.Files {
 		if err := checkFile(name); err != nil {
@@ -205,9 +210,24 @@ func checkPath(name string) error {
 		case strings.HasSuffix(part, "."):
 			// That is . and .., and Windows ignores a dot at the end of any other name.
 			return errors.New("has a part that ends with a dot")
+		case isDevice(part):
+			return errDevice
 		}
 	}
 	return nil
+}
+
+var errDevice = errors.New("Windows reserves for a device, also with an extension")
+
+// isDevice reports whether Windows takes the name of a file or directory for a device, such as nul or
+// Con.sh. Nobody can check out such a file there.
+func isDevice(name string) bool {
+	name, _, _ = strings.Cut(strings.ToLower(name), ".")
+	switch name {
+	case "con", "prn", "aux", "nul":
+		return true
+	}
+	return len(name) == 4 && (name[:3] == "com" || name[:3] == "lpt") && '1' <= name[3] && name[3] <= '9'
 }
 
 func isOther(r rune) bool {
