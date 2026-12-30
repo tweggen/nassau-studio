@@ -1,9 +1,11 @@
 # Writing an adapter
 
-An adapter tells agents how to use one tool. It is one TOML file without any code. This guide writes one for Beacon, an
-invented ticket tool with a command line of its own, and uses it in the process of [Getting started](getting-started.md).
-Work in the same repository, with its directories `process` and `bindings`.
-You do not need to know how Bahamas works inside. Every file and command here is run by a test, exactly as printed.
+An adapter tells agents how to use one tool. It is one TOML file without any code. Only if your tool also brings hooks
+or skills, a signed package comes with it (step 5). This guide writes an adapter for Beacon, an invented ticket tool
+with a command line of its own, and uses it in the process of [Getting started](getting-started.md). Work in the same
+repository, with its directories `process` and `bindings`. You do not need to know how Bahamas works inside. Every file
+and command of steps 2 to 4 is run by a test, exactly as printed. In step 5 the test signs with a key of its own, which
+it puts in for `<private key>` and `ssh-ed25519 AAAA…`; the commands that make a key and start the hook are not run.
 
 ## 1. Find out what your tool provides
 
@@ -159,13 +161,154 @@ If a process uses a capability that your adapter does not provide, compiling sto
 then adds a row to the binding, for another tool or, as a decision to do without, `"tracker.link" = "unavailable"`. For the second one the
 process has to say what happens then, with [`else` or an optional block](reference/process-source.md#placeholders).
 
+## 5. Add hooks and skills
+
+You can skip this step: most adapters are only text. But an agent can overlook a text, while a hook always runs. For
+Claude Code, an adapter can bring hooks and skills in a [package](reference/adapters.md#packages), a directory named
+`claude-code` beside `adapter.toml`. This one has a hook that tells each new session which tickets are taken.
+
+`adapters/beacon/claude-code/hooks/beacon-start.sh`:
+
+```bash
+#!/usr/bin/env bash
+# Tells a new session which tickets are taken. It only reads.
+command -v beacon > /dev/null || exit 0
+echo "Tickets that somebody has taken in Beacon:"
+beacon list --taken
+exit 0
+```
+
+`adapters/beacon/claude-code/wiring.toml`:
+
+```toml
+format = 0
+name = "beacon"
+version = "0.1.0"
+files = ["hooks/beacon-start.sh"]
+machine = "The command beacon has to be installed and signed in."
+
+[[hook]]
+event = "SessionStart"
+matcher = "startup|resume|clear"
+run = "hooks/beacon-start.sh"
+timeout = 5
+```
+
+- **`files`** lists every file of the package. They need LF line ends. A `.gitattributes` with the line
+  `* text=auto eol=lf` in your repository keeps them on every system.
+- **`version`** is the package's own and not the one in `adapter.toml`.
+- **`timeout`** is in seconds. The user waits for the hook, so keep it fast, and let it end with 0 and without a word
+  where your tool is not installed.
+- **Nothing is substituted in a package.** The hook does not know the parameters of the binding, such as `board`. What
+  differs between users has to come from the machine, here from the settings of the command `beacon`.
+- **A skill** is a directory `skills/<skill>/` with a `SKILL.md`. Its files are in `files` too, but it needs no
+  `[[hook]]`. [`files`](https://github.com/tweggen/nassau-studio/tree/main/examples/adapters/files/claude-code) has one.
+
+Start the hook yourself with your tool, `bash adapters/beacon/claude-code/hooks/beacon-start.sh`, because Bahamas never
+does. Then check the adapter again:
+
+```bash
+bahamas adapter check adapters/beacon
+```
+
+```text
+adapters/beacon is valid: beacon 0.1.0.
+  tracker: claim, next, set_state
+It has a package for claude-code: version 0.1.0, files: 1.
+  hook: SessionStart runs hooks/beacon-start.sh
+This check only reads the adapter. It does not prove that a call works.
+```
+
+The exit code is 0.
+
+### Sign it
+
+A hook is a program that runs on the machine of everybody who uses your adapter. So Bahamas writes a package into a
+repository only if it is signed by the key that this repository names. You sign this text:
+
+```bash
+bahamas adapter digest adapters/beacon
+```
+
+```text
+bahamas-package 0
+beacon 0.1.0 claude-code
+7c42b1f4c3a77e1946761ef3ad6f5e273ca5211f81f4746f4b0352a7977ca98b  hooks/beacon-start.sh
+6ae0f3643759a643c150b46440120958616a29a12478b4c61a1b46de822940b9  wiring.toml
+```
+
+The exit code is 0. The text has the SHA-256 of each file, so it stands for the whole package.
+
+Make a key only for this purpose, with a passphrase. `ssh-keygen` is part of OpenSSH and has to be version 8.1 or newer.
+
+```bash
+ssh-keygen -t ed25519 -C "beacon packages" -f <private key>
+```
+
+- **Keep the private key** outside of every repository, in a directory that only you can read, and a copy offline.
+- **Do not load it into `ssh-agent`,** and do not save its passphrase in a keyring. Otherwise every program that runs
+  under your account can sign, a coding agent too.
+- **Publish the public key,** the content of the `.pub` file, where your users already trust you, such as your website.
+  If it is only beside the package, whoever can exchange one can exchange both.
+
+Then sign the text and put the signature into the package:
+
+```bash
+bahamas adapter digest adapters/beacon > package.txt
+ssh-keygen -Y sign -n bahamas-package -f <private key> package.txt
+mv package.txt.sig adapters/beacon/claude-code/package.sig
+```
+
+Use a shell that does not change the text on its way into the file, such as `bash`, on Windows Git Bash. You can delete
+`package.txt` now. `package.sig` is not secret and is checked in with the package. Verify it with the public key:
+
+```bash
+bahamas adapter check adapters/beacon --signer "ssh-ed25519 AAAA…"
+```
+
+```text
+adapters/beacon is valid: beacon 0.1.0.
+  tracker: claim, next, set_state
+It has a package for claude-code: version 0.1.0, files: 1.
+  hook: SessionStart runs hooks/beacon-start.sh
+  package.sig is a valid signature by the key SHA256:….
+This check only reads the adapter. It does not prove that a call works.
+```
+
+The exit code is 0. Without a valid signature it is 1, so this is also the check for your CI.
+
+- **The signature says** that your key was used for exactly these files, under this name, version and harness.
+- **It does not say** that the hook is harmless or that somebody has read it. So look at the files before you sign, in a
+  fresh clone and not where an agent is working.
+- **Each new version of the package needs a new signature,** and so does any other change of it. Raise `version` with
+  each change, so that `upgrade` can tell your users when they get an older one. A change in `adapter.toml` needs no
+  signature, unless it changes the `name`.
+
+### What your users do
+
+They need your adapter in the repository of their process, with its directory `claude-code` as it is, and a
+[manifest](getting-started.md#6-use-the-process-in-several-repositories) in each repository that uses it. There they add
+this above `[source]`, with your public key:
+
+```toml
+wiring = ["claude-code"]
+
+[signers]
+beacon = "ssh-ed25519 AAAA…"
+```
+
+The next `bahamas upgrade` writes the hook and its entry in the settings of Claude Code, and prints what `machine` says.
+The reference describes [the manifest](reference/manifest.md#packages) and
+[what is written](reference/commands.md#packages). If an installer of yours has written the same hooks before, your users
+first have to [move away from it](reference/commands.md#moving-from-an-installer).
+
 ## Before you publish it
 
-- `bahamas adapter check` exits with 0.
+- `bahamas adapter check` exits with 0, and with a package also when `--signer` names your public key.
 - Every call has been tried with the version of the tool that you name in your documentation.
 - No text contains a secret, a name from your organisation or a path of your machine; such things are parameters.
 - A change that breaks a binding, such as a new required parameter or a capability you no longer provide, raises the first
-  number of `version`, or the second one as long as the first is 0.
+  number of `version` in `adapter.toml`, or the second one as long as the first is 0.
 
 The reference for everything in the file is [Adapters](reference/adapters.md). The format has version 0 and can still change.
 Two complete ones to learn from:

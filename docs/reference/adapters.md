@@ -190,7 +190,9 @@ beacon 1.4.0 claude-code
 
 ## The signature
 
-`package.sig` is an SSH signature of the text above, for the namespace `bahamas-package`. `ssh-keygen` makes it:
+`package.sig` is an SSH signature of the text above, for the namespace `bahamas-package`. `ssh-keygen` makes it, from
+OpenSSH 8.1 or newer. [Writing an adapter](../writing-an-adapter.md#5-add-hooks-and-skills) goes through this with an
+example, and says how to keep the key.
 
 ```bash
 bahamas adapter digest DIR > package.txt
