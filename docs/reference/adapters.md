@@ -129,6 +129,9 @@ timeout = 20
 - An unknown key is an error.
 - **A file is `hooks/<file>` or `skills/<skill>/<path>`.** A path has only the letters `A` to `Z` and `a` to `z`, digits, `.`, `-`, `_`
   and `/`. No part of it starts or ends with a dot.
+- **No name can be one that Windows reserves for a device,** because nobody could check out such a file there: `con`, `prn`,
+  `aux`, `nul`, `com1` to `com9` and `lpt1` to `lpt9`, in any spelling of upper and lower case, also with an extension such
+  as `nul.sh`. This is a rule for the `name` of the package and for each part of a path in `files` and in `generates`.
 - **A file in `hooks/` cannot be named `wiring.toml` or `package.sig`,** in any spelling of upper and lower case.
 - **A skill needs a `SKILL.md`,** spelled like this.
 - **A file in `hooks/` needs no `[[hook]]`,** because scripts can include each other. The same `run` with the same `event` and

@@ -169,6 +169,7 @@ func TestKeys(t *testing.T) {
 		endDot   = `which has a part that ends with a dot`
 		slash    = `which is empty or has a / too many`
 		reserved = `which has a name that is reserved for Bahamas`
+		device   = `which Windows reserves for a device, also with an extension`
 	)
 	type test struct {
 		name, old, new string
@@ -228,6 +229,8 @@ func TestKeys(t *testing.T) {
 		"hooks": neither, "a.sh": neither, "wiring.toml": neither, "package.sig": neither, "Hooks/a": neither,
 		"hooks/a/b": neither, "skills/a": neither, "lib/a/b": neither,
 		"hooks/wiring.toml": reserved, "hooks/Wiring.TOML": reserved, "hooks/package.sig": reserved, "hooks/PACKAGE.sig": reserved,
+		"hooks/nul": device, "hooks/con.sh": device, "hooks/Aux.tar.gz": device, "hooks/PRN": device, "skills/nul/SKILL.md": device,
+		"skills/a/com1/x": device, "skills/a/COM9.txt": device, "skills/a/lpt1": device, "skills/a/Lpt9.md": device,
 	} {
 		tests = append(tests, test{"file " + path, lib, name(path), []string{"4: files names "}})
 		tests[len(tests)-1].want[0] += quoteTOML(path) + ", " + why
@@ -237,6 +240,8 @@ func TestKeys(t *testing.T) {
 		"skills/A/x":        "skills/a and skills/A",
 		"skills/a-b/LIB/x":  "skills/a-b/lib and skills/a-b/LIB",
 		"skills/a-b/lib2/x": "", // the same beginning, but another directory
+		// Almost the name of a device.
+		"hooks/console.sh": "", "hooks/a.con": "", "hooks/com0": "", "hooks/lpt": "", "hooks/com10.sh": "", "hooks/nul-1": "", "hooks/xcom1": "",
 	} {
 		want := []string{"4: files names " + others + ", which differ only in upper and lower case"}
 		if others == "" {
@@ -252,6 +257,7 @@ func TestKeys(t *testing.T) {
 		".": endDot, "../a": endDot, "a/../b": endDot, "a/./b": endDot, "a.": endDot,
 		".git": "which is in the directory of Git", ".git/config": "which is in the directory of Git", ".Git/a": "which is in the directory of Git",
 		"a/.git/b": "which is in the directory of Git",
+		"nul":      device, "a/Con.md": device, "com1/a": device,
 	} {
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), []string{"11: generates names " + quoteTOML(path) + ", " + why}})
 	}
@@ -288,6 +294,25 @@ func TestKeys(t *testing.T) {
 			}
 			checkDefects(t, err, want...)
 		})
+	}
+}
+
+// The directory of the hooks in a repository has the name of the package.
+func TestDeviceAsName(t *testing.T) {
+	for name, reserved := range map[string]bool{"con": true, "aux": true, "lpt9": true, "cons": false, "com": false} {
+		text := strings.Replace(valid, `"tool"`, `"`+name+`"`, 1)
+		p, err := Parse("dir/wiring.toml", []byte(text), "claude-code", name)
+		if !reserved {
+			if err != nil || p.CheckPlaces() != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		checkDefects(t, err, `wiring.toml:2: name is "`+name+`", which Windows reserves for a device, also with an extension`)
+		err = (&Package{Name: name}).CheckPlaces()
+		if err == nil || !strings.Contains(err.Error(), "which Windows reserves for a device") {
+			t.Errorf("CheckPlaces with the name %s: %v", name, err)
+		}
 	}
 }
 

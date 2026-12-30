@@ -91,6 +91,9 @@ timeout = 20
 - **A path in `files`** has only letters, digits, `.`, `-`, `_` and `/`. No part of it starts with a dot. A file below
   `hooks/` cannot be named `wiring.toml` or `package.sig`, in any spelling of upper and lower case, because Bahamas
   puts its own files with these names beside it (§5). Two paths that differ only in upper and lower case are an error.
+- **Names that Windows reserves for a device are errors,** as the name of a package and as a part of a path in `files`
+  or `generates`: `con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, in any case and with any extension.
+  Such a package could not be checked out on Windows. Added on 2026-12-30 (owner), before the first package is signed.
 - **`adapter check` tests all of this** for each package that it finds. It also tests that each file exists, is text
   with LF line ends and is no link, and that the directory has no other file. It runs nothing.
 
@@ -424,3 +427,4 @@ holder and mechanism. They said that it was open.
 - 2026-12-29: Fable round 3: GREEN. Its optional point about upper and lower case (§3) is applied.
 - 2026-12-29: approved by the owner. The answers (§11), where the private key is kept (§6) and the idea of presets
   (§7) are added. Not reviewed again.
+- 2026-12-30: the owner approved one more rule for §3, about names that Windows reserves (STU-59).
