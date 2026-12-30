@@ -16,8 +16,9 @@ type NodeKind int
 const (
 	Text NodeKind = iota
 	Root
-	Block   // from an opening directive to its end
-	Section // from a level 2 heading with a section directive to where the section ends
+	Block    // from an opening directive to its end
+	Section  // from a level 2 heading with a section directive to where the section ends
+	Addition // the text that an overlay adds to a section of the process
 )
 
 // Node is a line, or a part of the text that can be dropped as a whole.
@@ -30,20 +31,20 @@ type Node struct {
 	Tags     []string // all have to be set
 	Optional bool     // dropped if something it depends on is unavailable
 	Needs    []string // capabilities it depends on besides those it calls
-	ID       string   // for Section
+	ID       string   // for Section; for Addition, the section it is added to
 	Children []*Node  // for a Section, the first one is the heading
 }
 
 var (
 	directiveMark  = regexp.MustCompile(`(?i)<!--[ \t]*bahamas[ \t]*:`)
 	misspelled     = regexp.MustCompile(`(?i)^[ \t]*<!--[ \t]*bahamas\b`)
-	opening        = regexp.MustCompile(`^(if|optional-if-unbound)\b`)
+	opening        = regexp.MustCompile(`^(add|if|optional-if-unbound)\b`)
 	directiveStart = regexp.MustCompile(`^[ \t]*<!--[ \t]*bahamas:`)
 )
 
-// parse builds the tree of blocks and sections.
-func parse(lines []*Line, problems *diag.List) *Node {
-	p := &parser{problems: problems, ids: map[string]diag.Pos{}}
+// parse builds the tree of blocks and sections. It adds the sections to ids, where theirs cannot be yet.
+func parse(lines []*Line, ids map[string]diag.Pos, overlay bool, problems *diag.List) *Node {
+	p := &parser{problems: problems, ids: ids, overlay: overlay}
 	p.open = []*Node{{Kind: Root}}
 	for i, l := range lines {
 		var previous *Line
@@ -54,7 +55,7 @@ func parse(lines []*Line, problems *diag.List) *Node {
 	}
 	p.closeSection()
 	for _, n := range p.open[1:] {
-		if n.Kind == Block {
+		if n.Kind != Section {
 			problems.Add(n.Pos, "the block that starts here is not closed")
 		}
 	}
@@ -65,6 +66,7 @@ type parser struct {
 	problems *diag.List
 	open     []*Node // from the root to the innermost open node
 	ids      map[string]diag.Pos
+	overlay  bool
 }
 
 func (p *parser) top() *Node { return p.open[len(p.open)-1] }
@@ -92,7 +94,7 @@ func (p *parser) line(l, previous *Line) {
 			p.problems.Add(l.Pos, "a directive has to stand on its own line")
 		}
 	}
-	if level := l.level(); level == 1 || level == 2 {
+	if level := l.Level(); level == 1 || level == 2 {
 		p.closeSection()
 		for _, n := range p.open {
 			if n.Kind == Section {
@@ -133,11 +135,24 @@ func (p *parser) directive(l, previous *Line, s string) {
 			bad("takes no attributes")
 		}
 		p.closeSection()
-		if p.top().Kind != Block {
+		if kind := p.top().Kind; kind != Block && kind != Addition {
 			bad("there is no open block")
 			return
 		}
 		p.open = p.open[:len(p.open)-1]
+	case "add":
+		p.closeSection()
+		if !p.overlay {
+			bad("belongs in an overlay")
+		} else if p.top().Kind != Root {
+			bad("cannot stand in another block")
+		}
+		node.Kind = Addition
+		p.attributes(node, tokens[1:], bad, "to")
+		if node.ID == "" {
+			bad("to is missing")
+		}
+		p.push(node)
 	case "if":
 		p.attributes(node, tokens[1:], bad, "tags")
 		if node.Tags == nil {
@@ -161,7 +176,7 @@ func (p *parser) directive(l, previous *Line, s string) {
 		}
 		p.ids[node.ID] = l.Pos
 		siblings := p.top().Children
-		if previous == nil || previous.level() != 2 || len(siblings) == 0 || siblings[len(siblings)-1].Line != previous {
+		if previous == nil || previous.Level() != 2 || len(siblings) == 0 || siblings[len(siblings)-1].Line != previous {
 			bad("has to follow a level 2 heading on the next line")
 			return
 		}
@@ -173,6 +188,10 @@ func (p *parser) directive(l, previous *Line, s string) {
 		p.top().Children = siblings[:len(siblings)-1]
 		p.push(node)
 	default:
+		if p.overlay {
+			bad("there is no such directive; there are add, section, if, optional-if-unbound and end")
+			return
+		}
 		bad("there is no such directive; there are section, if, optional-if-unbound and end")
 	}
 }
@@ -204,7 +223,7 @@ func (p *parser) attributes(node *Node, tokens []syntax.Token, bad func(string, 
 		}
 		seen[name] = true
 		switch name {
-		case "id":
+		case "id", "to":
 			if !syntax.IsWord(t.Value) {
 				bad("the id %q is not a lower-case word", t.Value)
 			}

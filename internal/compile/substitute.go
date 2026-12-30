@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 
+	"go.nassau-records.de/bahamas/internal/diag"
+	"go.nassau-records.de/bahamas/internal/source"
 	"go.nassau-records.de/bahamas/internal/syntax"
 )
 
@@ -19,26 +21,48 @@ var (
 	structure = regexp.MustCompile(`^[ \t]*(#{1,6}[ \t]|[-*+][ \t]|[0-9]+[.)][ \t]|>|<!--)`)
 )
 
-// substitute replaces the placeholders and joins the lines.
-func (c *compiler) substitute(lines []*line) string {
-	var out strings.Builder
+// outLine is a line of the output.
+type outLine struct {
+	text  string
+	pos   diag.Pos     // of the line in the source
+	added bool         // it comes from an overlay
+	part  *source.Node // of the overlay
+}
+
+func join(lines []outLine) string {
+	var b strings.Builder
+	for _, l := range lines {
+		b.WriteString(l.text)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// substitute replaces the placeholders and makes one blank line of several. A part of an overlay always
+// has a blank line before and after it. If nothing is left of it, it leaves none behind.
+func (c *compiler) substitute(lines []*line) []outLine {
+	var out []outLine
 	blank := false // a blank line is due before the next text
 	for _, l := range lines {
 		text, keep := c.replace(l)
+		sameAsLast := len(out) > 0 && out[len(out)-1].part == l.part
 		switch {
 		case !keep:
 		case !l.Fenced && strings.TrimSpace(text) == "":
-			blank = out.Len() > 0
+			blank = blank || sameAsLast
 		default:
-			if blank {
-				out.WriteByte('\n')
+			if len(out) > 0 && (blank || !sameAsLast) {
+				between := outLine{pos: l.Pos}
+				if sameAsLast {
+					between.added, between.part = l.Added, l.part
+				}
+				out = append(out, between)
 			}
 			blank = false
-			out.WriteString(text)
-			out.WriteByte('\n')
+			out = append(out, outLine{text, l.Pos, l.Added, l.part})
 		}
 	}
-	return out.String()
+	return out
 }
 
 // replace returns the final text of a line; false if the line goes away.

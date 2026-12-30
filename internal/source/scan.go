@@ -14,6 +14,7 @@ type Line struct {
 	Pos    diag.Pos
 	Fenced bool // part of a fenced code block, including the fences
 	Opens  bool // the line that opens a fenced code block
+	Added  bool // the line comes from an overlay
 
 	// Parts is the text of the line. The first part is always literal, though maybe empty.
 	Parts []syntax.Part
@@ -38,8 +39,8 @@ var (
 	indentedHeading = regexp.MustCompile(`^ {1,3}#{1,6}([ \t]|$)`)
 )
 
-// level returns the level of a heading, or 0 if the line is not one.
-func (l *Line) level() int {
+// Level returns the level of a heading, or 0 if the line is not one.
+func (l *Line) Level() int {
 	if l.Fenced {
 		return 0
 	}

@@ -26,6 +26,15 @@ value = "1"
 tightens = "up"
 `
 
+const profiles = `[profiles.service]
+about = "Something runs."
+tags = ["deploys"]
+
+[profiles.library]
+about = "Nothing is deployed."
+tags = []
+`
+
 func load(manifest string, files map[string]string) (*Process, error) {
 	fsys := fstest.MapFS{ManifestName: {Data: []byte(manifest)}}
 	for name, text := range files {
@@ -97,6 +106,15 @@ func TestManifest(t *testing.T) {
 		{"parameter name", replace(`"review.min_rounds"`, `"Review"`), []string{"src/process.toml:12: params.Review must have a name"}},
 		{"parameter without value", replace("value = \"1\"\n", ""), []string{"src/process.toml:12: params.\"review.min_rounds\".value is missing"}},
 		{"parameter with a line break", replace(`value = "1"`, `value = "1\n"`), []string{"src/process.toml:13: params.\"review.min_rounds\".value contains a line break"}},
+		{"profiles", validManifest + profiles, nil},
+		{"profile without tags", validManifest + "[profiles.a]\nabout = \"A\"\n", nil},
+		{"profile without about", validManifest + "[profiles.a]\ntags = []\n", []string{"src/process.toml:15: profiles.a.about is missing"}},
+		{"profile with an about of two lines", validManifest + "[profiles.a]\nabout = \"a\\nb\"\n", []string{"src/process.toml:16: profiles.a.about contains a line break"}},
+		{"profile with a blank about", validManifest + "[profiles.a]\nabout = \" \"\n", []string{"src/process.toml:16: profiles.a.about is blank"}},
+		{"profile with an unknown tag", validManifest + "[profiles.a]\nabout = \"A\"\ntags = [\"nope\"]\n", []string{"src/process.toml:17: profiles.a.tags contains \"nope\", which is not in the tags"}},
+		{"profile with a tag twice", validManifest + "[profiles.a]\nabout = \"A\"\ntags = [\"deploys\", \"deploys\"]\n", []string{"src/process.toml:17: profiles.a.tags lists deploys twice"}},
+		{"profile not named with a word", validManifest + "[profiles.A]\nabout = \"A\"\n", []string{"src/process.toml:15: profiles.A must be named with a lower-case word"}},
+		{"unknown key in a profile", validManifest + "[profiles.a]\nabout = \"A\"\nsuites = 1\n", []string{"src/process.toml:17: unknown key profiles.a.suites"}},
 		{"tightens", replace(`"up"`, `"more"`), []string{"src/process.toml:14: params.\"review.min_rounds\".tightens must be"}},
 	}
 	for _, tt := range tests {
@@ -182,6 +200,7 @@ func TestText(t *testing.T) {
 		{"in a code block", "```\n<!-- bahamas:nope -->\n```", nil},
 		{"optional without needs", "<!-- bahamas:optional-if-unbound -->\nx\n<!-- bahamas:end -->", nil},
 		{"list without quotes", "<!-- bahamas:if tags=deploys,has-plans -->\n<!-- bahamas:end -->", []string{"src/a.md:1: a blank is missing before \",has-plans -…\""}},
+		{"addition", "## A\n<!-- bahamas:section id=a -->\n<!-- bahamas:add to=a -->\nx\n<!-- bahamas:end -->", []string{"src/a.md:3: add: belongs in an overlay"}},
 		{"unknown directive", "<!-- bahamas:when -->", []string{"src/a.md:1: when: there is no such directive"}},
 		{"no directive name", "<!-- bahamas: -->", []string{"src/a.md:1: its name is missing"}},
 		{"upper case directive", "<!-- Bahamas:end -->", []string{"src/a.md:1: a comment cannot start with the word bahamas"}},
@@ -253,6 +272,42 @@ func TestSeveralFiles(t *testing.T) {
 		"b/b.md": "x\n{{nope}}\n```\n",
 	})
 	expect(t, err, "src/b/b.md:2: unknown name", "src/b/b.md:3: not closed", "src/a.md:1: unknown name")
+}
+
+func TestProfileTags(t *testing.T) {
+	without, err := load(validManifest, map[string]string{"a.md": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := load(validManifest+profiles, map[string]string{"a.md": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const list = "\n  library: Nothing is deployed.\n  service: Something runs."
+	for _, tt := range []struct {
+		name    string
+		p       *Process
+		profile string
+		more    []string
+		want    string // the tags, or a part of the error
+	}{
+		{"no profiles", without, "", []string{"has-plans"}, "has-plans"},
+		{"no profiles, one chosen", without, "service", nil, `the process example has no profiles, but the profile "service" is chosen`},
+		{"its tags", with, "service", nil, "deploys"},
+		{"and more", with, "service", []string{"has-plans", "deploys"}, "deploys has-plans"},
+		{"a profile without tags", with, "library", nil, ""},
+		{"a profile without tags, and more", with, "library", []string{"has-plans"}, "has-plans"},
+		{"none chosen", with, "", []string{"deploys"}, "the process example has profiles, and none is chosen. Name one with profile in the manifest, or with --profile without a manifest:" + list},
+		{"unknown", with, "nope", nil, `has profiles, but not "nope". Name one with profile in the manifest, or with --profile without a manifest:` + list},
+	} {
+		tags, err := tt.p.ProfileTags(tt.profile, tt.more)
+		if got := strings.Join(tags, " "); err == nil && got != tt.want || err != nil && !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: got %q, %v", tt.name, got, err)
+		}
+	}
+	if tags := with.Profiles["service"].Tags; len(tags) != 1 {
+		t.Errorf("the profile itself changed: %v", tags)
+	}
 }
 
 // Whatever the text is, Load returns, and says the same thing twice.
