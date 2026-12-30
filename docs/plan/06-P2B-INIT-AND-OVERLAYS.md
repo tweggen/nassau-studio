@@ -222,6 +222,10 @@ nothing.
   - `detect = "default-branch"` is the branch that `refs/remotes/origin/HEAD` names. Many checkouts do not have that.
   - **If such a parameter cannot be found, `init` stops and names the `--param`,** also if the parameter has a
     default. Otherwise a repository with `master` would silently get commands for `main`.
+    - **If the binding does not name the adapter,** as with `git` when it is only used by default, its parameters
+      cannot be set. `init` then goes on only if the value that it finds is the default. Otherwise, also if it finds
+      none, it stops and says which lines the binding needs: `git = "builtin:git"` in `adapters` and `workspace =
+      "git"` in `bind`.
   - A value is only written into the manifest if it differs from the default and from what the binding says.
 - **It reports** what it found and chose, each value with its origin, so that a reviewer can check it; every
   instruction file that it knows, with its size; what `upgrade` reports, such as the missing import in `CLAUDE.md`;
@@ -358,7 +362,7 @@ One ticket and one PR each, reviewed until GREEN, each after the one before it u
 |---|---|---|---|
 | 1 | Profiles and overlays: formats, manifest, lock, `upgrade`, `sync`, `check` | studio | each key and each rule of §3 and §4 has a test for an accepted and a rejected value; each of the three examples in "The additive check" is refused or without effect on the process; the comparison alone finds the third one, and a list item of the process that gets another number, when the rules against them are switched off; a correct overlay gives no false error in a section that ends without a blank line, at the end of a file or before the end of a block; a repository without profile and overlay gets the same files and the same lock as with `v0.4.0`, byte for byte, tried by hand also on copies of cyber, backer and this repository; the reference describes the formats |
 | 2 | `explain` | studio | for every line of the example's outputs, the source it names has the text that the line was made from; what it says was left out is exactly what is missing; dropped arguments are named |
-| 3 | `workspace.main_branch`, `detect`, `init` and its prompt | studio | each rule of §6 has a test, also a remote with a token that appears nowhere in files and output; an error leaves the repository as it was; in a fresh clone with `master` the compiled commands name `master`, and without `refs/remotes/origin/HEAD` it stops; the prompt compiles with both example bindings |
+| 3 | `workspace.main_branch`, `detect`, `init` and its prompt | studio | each rule of §6 has a test, also a remote with a token that appears nowhere in files and output; an error leaves the repository as it was; in a fresh clone with `master` and a binding that names `git`, the compiled commands name `master`; without `refs/remotes/origin/HEAD` it stops; with a binding that does not name `git`, it goes on for `main` and stops for `master` and for an unknown branch; the prompt compiles with both example bindings |
 | 4 | Documentation and release | studio | `getting-started.md` and the other guides describe all of it, and the way for an existing repository starts with `init`; the reference came with steps 1 to 3; the owner has tagged, signed and published |
 | 5 | Nassau's process 2.0.0: profiles, the overlay, `workspace.main_branch`, and the tests there (below) | process | the compiled text for `main` differs only where §3, §4 and §7 say so; the nightly job is red for a wrong profile, overlay or parameter; every repository that uses the process names its profile, by tickets; cyber and backer no longer have the text of the overlay in their `CLAUDE.md` |
 | 6 | The pilot | Karawan | one pull request, made with `init` and the prompt: manifest, lock, compiled file, the divided `CLAUDE.md` and the table; reviewed and merged by the owner; `check --digests-only` in its CI, and the nightly job covers it |
@@ -373,7 +377,8 @@ because they decide what agents are told. `tests/compile.sh` compiles each bindi
 the overlay.
 
 As soon as 2.0.0 is on `main`, the nightly job still passes for repositories whose lock names the old commit. The list
-changes for each repository when its own pull request has merged.
+changes for each repository when its own pull request has merged. If a night falls between the two, the job is red for
+that repository, which is accepted.
 
 **Older versions of Bahamas** stop at a process with `profiles` or a manifest with `profile`, with an error about an
 unknown key. So a repository takes the new version in its CI in the same pull request as `upgrade --major`. Until then
@@ -405,6 +410,8 @@ the owner answers a question differently, that place changes with the approval.
 - Whether a session divides a file of Karawan's size well with a single prompt. Step 3 tries the prompt on copies of
   `mrstat` and Karawan before the release.
 - Whether the prompt works in other harnesses than Claude Code.
+- A repository whose remote has another name than `origin`. The text of Nassau's process says `origin/` today and
+  still will.
 - That the first rule in "The additive check" covers all the ways in which added Markdown can change how other text is
   shown. The comparison does not help there.
 
@@ -415,3 +422,5 @@ the owner answers a question differently, that place changes with the approval.
   check holds for every part of an overlay, and what the comparison can find is said correctly; `init` stops if it
   cannot find the main branch; the process gets the bare name of that branch; and the tests in `nassau-process` that
   step 5 has to change are named. The optional points are applied too, and question 5 is new.
+- 2026-12-30: Fable round 2: NOT GREEN, 1 required change, applied: what `init` does if the binding does not name the
+  `git` adapter. The two optional points are applied too.
