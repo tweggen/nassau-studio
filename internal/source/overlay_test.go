@@ -205,6 +205,7 @@ func TestPartsStandAlone(t *testing.T) {
 		{"code span over two cells", "| a | b |\n|---|---|\n| `x | <b>` |", 3, span},
 		{"code span over two cells of the header", "| `x | <b>` |\n|---|---|", 1, span},
 		{"escaped bar in a cell", "| a |\n|---|\n| `x \\| <y>` |", 0, ""},
+		{"HTML behind a link that only looks like a row of a table", "a\n\n---\nwww.example.com/|\\<b>", 4, "a link has to end before"},
 		{"bar in a code span outside of a table", "`x | <y>`", 0, ""},
 
 		{"link target", "[a]: https://example.com", 1, link},
@@ -221,6 +222,7 @@ func TestPartsStandAlone(t *testing.T) {
 		{"heading in an item", "- # a", 1, heading},
 		{"heading in a numbered item in a paragraph", "a\n2. ## b", 2, heading},
 		{"heading in a quote", "> ## a", 1, heading},
+		{"code block that does not belong to the item in a quote", "> - a\n     ~~~\n     <b>\n     ~~~", 2, far},
 		{"heading in a code block", "```\n# a\n```", 0, ""},
 		{"underlined with =", "a\n===", 2, under},
 		{"underlined with -", "a\n-", 2, under},
@@ -273,6 +275,14 @@ func TestPartsStandAlone(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Overlays come with a source of somebody else, so a long line must not stop every check that reads it.
+func TestLongLine(t *testing.T) {
+	for _, s := range []string{"www.", "`a` ", "<a:b> ", "<a ", "| ", "- ", "> ", "[a", "\\<"} {
+		text := strings.Repeat(s, 1<<18/len(s))
+		StandsAlone([]string{text, "|---|", text}, false, func(int, string) {})
 	}
 }
 

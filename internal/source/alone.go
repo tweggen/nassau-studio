@@ -35,7 +35,7 @@ var (
 	topHeading = regexp.MustCompile(`^#{1,2}([ \t]|$)`)
 	delimiters = regexp.MustCompile(`^[ \t>|:-]*-[ \t>|:-]*$`) // what the second line of a table looks like
 	autolink   = regexp.MustCompile(`^<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>`)
-	bareLink   = regexp.MustCompile("^(?i:://|www\\.)[^\\s<]*[`\\\\]") // a code host takes these characters into the link
+	bareLink   = regexp.MustCompile(`^(?i:://|www\.)`) // ends at a blank or a <
 	html       = regexp.MustCompile(`^<[A-Za-z/!?]`)
 	escaped    = regexp.MustCompile("\\\\[!-/:-@\\[-`{-~]")
 )
@@ -110,8 +110,8 @@ func StandsAlone(lines []string, section bool, report func(i int, defect string)
 		}
 		table = table || delimiters.MatchString(line) || i+1 < len(lines) && delimiters.MatchString(lines[i+1])
 		cells := []string{text}
-		if table {
-			cells = splitCells(text)
+		if table { // perhaps: a line between paragraphs looks like one, so the whole line counts too
+			cells = append(cells, splitCells(text)...)
 		}
 		for _, cell := range cells {
 			if defect := inlineDefect(cell); defect != "" {
@@ -189,6 +189,12 @@ func splitCells(text string) []string {
 func inlineDefect(text string) string {
 	for i := 0; i < len(text); {
 		if bareLink.MatchString(text[i:]) {
+			end := i + strings.IndexAny(text[i:]+" ", " \t<")
+			if !strings.ContainsAny(text[i:end], "`\\") {
+				i = end
+				continue
+			}
+			// A code host takes these characters into the link.
 			return "in an overlay, a link has to end before a ` or a \\; put a blank between them, or the link between < and >"
 		}
 		switch text[i] {
