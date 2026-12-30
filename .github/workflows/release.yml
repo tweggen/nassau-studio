@@ -1,8 +1,8 @@
 name: Release
 
-# The owner pushes a tag v0.x.y. The tag is built twice, on machines with different processors, and a
-# pre-release is published only if both builds are the same, byte for byte. docs/releasing.md says how
-# to release and how to try this workflow.
+# The owner pushes a tag v0.x.y. The tag is built twice, on machines with different processors. Only if both
+# builds are the same, byte for byte, this makes a draft of the release. It publishes nothing and signs
+# nothing: the owner does both by hand. docs/releasing.md says how, and how to try this workflow.
 on:
   push:
     tags: ["v*"]
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       mismatch:
-        description: Change the second build on purpose. Nothing may be published then.
+        description: Change the second build on purpose. No draft may be made then.
         type: boolean
         default: false
 
@@ -85,7 +85,7 @@ jobs:
       - name: The Linux binary works in an empty container
         run: release/container.sh "$RUNNER_TEMP"/builds/first/bahamas_*_linux_amd64
 
-  publish:
+  draft:
     # Only for a tag. If verify failed, for example because of the input mismatch, this is skipped.
     if: github.event_name != 'pull_request' && github.ref_type == 'tag'
     needs: [verify]
@@ -98,18 +98,33 @@ jobs:
         with:
           name: first
           path: build
-      - name: Publish the pre-release
+      - name: Make a draft of the release, unless there is a release for the tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           (cd build && sha256sum --check --strict SHA256SUMS)
+
+          # With --draft, gh does not look for another release of the tag, so it would make a second draft.
+          found=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '
+            .[] | select(.tag_name == env.TAG) | (if .draft then "a draft" else "a published release" end) + ", " + .html_url')
+          if [ -n "$found" ]; then
+            echo "::error::There is already a release for $TAG, so nothing was made or changed. See docs/releasing.md."
+            echo "$found"
+            exit 1
+          fi
+
+          # The notes are for the readers of the published release, so they speak of the signature. GitHub shows
+          # each line break in them.
           cat > notes.md <<'NOTES'
-          **A pre-release for evaluation.** The binaries are not signed yet, and the formats may still change.
+          `SHA256SUMS` has the checksums of the binaries. `SHA256SUMS.sig` is its signature by the owner of Bahamas, made with this key:
 
-          Two builds on different machines gave the same bytes. `SHA256SUMS` has the checksums, and
-          `docs/releasing.md` says how to repeat the build yourself.
+          ```
+          ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFD71HB4RO5Qkz9qv+u5HEVaiujAf9fX1cl9h9txoaXa
+          ```
 
-          The automatic tests run on Linux and Windows. The macOS binaries are built but not tested.
+          [Checking a release](https://github.com/tweggen/nassau-studio/blob/main/docs/releasing.md#checking-a-release) says how to verify the signature and how to repeat the build. Two builds on different machines gave the same bytes.
+
+          The formats may still change. The automatic tests run on Linux and Windows. The macOS binaries are built but not tested.
           NOTES
-          gh release create "$TAG" build/* --verify-tag --prerelease --title "$TAG" --notes-file notes.md --generate-notes
+          gh release create "$TAG" build/* --draft --verify-tag --title "$TAG" --notes-file notes.md --generate-notes

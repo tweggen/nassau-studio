@@ -6,25 +6,37 @@ printed here. Only the ids of commits differ.
 
 ## 1. Install
 
-Download the binary for your system from the [releases](https://github.com/tweggen/nassau-studio/releases). On Linux with
-an Intel or AMD processor:
+Every [release](https://github.com/tweggen/nassau-studio/releases) has a binary for each system, a file with their
+checksums, and a signature of that file. On Linux with an Intel or AMD processor, in an empty directory:
 
 ```bash
-VERSION=v0.3.0
-curl -fsSLO "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/bahamas_${VERSION}_linux_amd64"
-curl -fsSL "https://github.com/tweggen/nassau-studio/releases/download/$VERSION/SHA256SUMS" | sha256sum --check --ignore-missing
-mkdir -p ~/.local/bin
-install -m 755 "bahamas_${VERSION}_linux_amd64" ~/.local/bin/bahamas
-bahamas version
+VERSION=v0.4.0
+URL="https://github.com/tweggen/nassau-studio/releases/download/$VERSION"
+echo 'bahamas namespaces="bahamas-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFD71HB4RO5Qkz9qv+u5HEVaiujAf9fX1cl9h9txoaXa' > signers
+curl -fsSL --remote-name-all "$URL/bahamas_${VERSION}_linux_amd64" "$URL/SHA256SUMS" "$URL/SHA256SUMS.sig" &&
+  ssh-keygen -Y verify -f signers -I bahamas -n bahamas-release -s SHA256SUMS.sig < SHA256SUMS &&
+  sha256sum --check --ignore-missing SHA256SUMS &&
+  mkdir -p ~/.local/bin &&
+  install -m 755 "bahamas_${VERSION}_linux_amd64" ~/.local/bin/bahamas &&
+  bahamas version
 ```
 
-If the last command is not found, add `~/.local/bin` to your `PATH`.
+It prints `Good "bahamas-release" signature for bahamas`, an `OK` for the binary, and its version. If the signature or
+the checksum does not fit, it stops before it installs anything. The long line is the key of the owner of Bahamas, who
+signs each release. `ssh-keygen` is part of OpenSSH, and has to be version 8.1 or newer. If only the last command is not
+found, add `~/.local/bin` to your `PATH`.
 
 There are also files for `linux_arm64`, for macOS (`darwin_amd64`, `darwin_arm64`) and for Windows
-(`windows_amd64.exe`, `windows_arm64.exe`). The commands above are for Linux; on another system, download the file, compare
-its SHA-256 with the one in `SHA256SUMS`, and put it into your `PATH` as `bahamas`.
+(`windows_amd64.exe`, `windows_arm64.exe`):
 
-The releases are for evaluation: they are not signed yet, and the formats may still change.
+- **On macOS,** write the name of your file and `shasum -a 256` instead of `sha256sum`.
+- **On Windows,** or if a command is missing, download your file, `SHA256SUMS` and `SHA256SUMS.sig`, and write the file
+  `signers` with the text between the quotes above. Run the line with `ssh-keygen`, without the `&&`, in Git Bash or in
+  `cmd`; PowerShell has no `<`. Then compare the SHA-256 of your file with the one in `SHA256SUMS`, and put it into your
+  `PATH` as `bahamas`, or `bahamas.exe` on Windows.
+
+[Checking a release](releasing.md#checking-a-release) says what the signature shows, and how to repeat the build. The
+formats may still change. `v0.3.0` and older versions are not signed.
 
 ## 2. Write the process
 
@@ -135,13 +147,13 @@ process and the binding.
 
 ## 5. Check in CI
 
-Run the same `check` in CI. It fails when somebody edits a compiled file by hand, or changes the process without compiling
-it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.3.0_linux_amd64` from `SHA256SUMS`,
-so that nobody can exchange the binary unnoticed:
+Run the same `check` in CI. It fails when somebody edits a compiled file by hand, or changes the process without
+compiling it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.4.0_linux_amd64` from
+the `SHA256SUMS` that you have verified in step 1, so that nobody can exchange the binary unnoticed:
 
 ```yaml
 - run: |
-    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.3.0/bahamas_v0.3.0_linux_amd64"
+    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.4.0/bahamas_v0.4.0_linux_amd64"
     echo "<CHECKSUM>  bahamas" | sha256sum --check --strict
     chmod +x bahamas
     ./bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md

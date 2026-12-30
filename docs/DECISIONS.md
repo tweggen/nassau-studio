@@ -7,6 +7,12 @@ that no longer holds stays here, marked with the one that replaces it.
 The design has its own record: [the owner's answers](plan/01-PROCESS-STUDIO.md#10-the-owners-answers) and the plans in
 [`plan/`](plan/). They are not repeated here.
 
+## 2026-12-29: the release workflow stops at a draft on purpose (stated)
+
+The owner repeats the build, signs its checksums at a terminal and publishes the draft by hand. Do not let the workflow
+publish or sign. Reason: whoever can change the workflow or steal a token of the code host could then publish a release
+that looks signed. The key is not tied to the code host either, because that may change.
+
 ## 2026-12-28: this repository works by a process that Bahamas compiles (stated)
 
 It uses the variant with GitHub only, because everybody who contributes can use those tools. Maintainers have the same
