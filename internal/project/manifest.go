@@ -3,6 +3,7 @@
 package project
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -38,18 +39,25 @@ type Manifest struct {
 // Settings is what the lock repeats of the manifest.
 type Settings struct {
 	Targets []string // sorted, at least one
+	Profile string   // empty if none is chosen
 	Tags    []string // sorted
 	Wiring  []string // sorted; the harnesses that get packages, or none
 	Source  Source
 	Params  map[string]map[string]string // by adapter and name
 }
 
-// Source says where the process is. Process and Binding are paths in the repository Git.
+// Source says where the process is. Process, Binding and Overlays are paths in the repository Git.
 type Source struct {
-	Git     string `toml:"git"`
-	Ref     string `toml:"ref"`
-	Process string `toml:"process"`
-	Binding string `toml:"binding"`
+	Git      string   `toml:"git"`
+	Ref      string   `toml:"ref"`
+	Process  string   `toml:"process"`
+	Binding  string   `toml:"binding"`
+	Overlays []string `toml:"overlays"` // sorted
+}
+
+// Equal reports whether both name the same.
+func (s Source) Equal(t Source) bool {
+	return s.Git == t.Git && s.Ref == t.Ref && s.Process == t.Process && s.Binding == t.Binding && slices.Equal(s.Overlays, t.Overlays)
 }
 
 // Overrides returns the parameters by their full names, such as "github.repo".
@@ -70,6 +78,9 @@ func (s Settings) Changed(from Settings) []string {
 	if !slices.Equal(s.Targets, from.Targets) {
 		names = append(names, "targets")
 	}
+	if s.Profile != from.Profile {
+		names = append(names, "profile")
+	}
 	if !slices.Equal(s.Tags, from.Tags) {
 		names = append(names, "tags")
 	}
@@ -82,6 +93,7 @@ func (s Settings) Changed(from Settings) []string {
 type manifestFile struct {
 	Format  int                          `toml:"format"`
 	Targets []string                     `toml:"targets"`
+	Profile string                       `toml:"profile"`
 	Tags    []string                     `toml:"tags"`
 	Wiring  []string                     `toml:"wiring"`
 	Signers map[string]string            `toml:"signers"`
@@ -137,19 +149,22 @@ func (r *reader) settings(f manifestFile) Settings {
 	if len(f.Targets) == 0 {
 		r.bad([]string{"targets"}, "must list at least one of %s", strings.Join(target.Names, ", "))
 	}
-	r.set("targets", f.Targets, func(s string) string {
+	r.set([]string{"targets"}, f.Targets, func(s string) string {
 		if !slices.Contains(target.Names, s) {
 			return "is not a target; there are " + strings.Join(target.Names, ", ")
 		}
 		return ""
 	})
-	r.set("tags", f.Tags, func(s string) string {
+	if r.lines.Pos("profile").Line > 0 && !syntax.IsWord(f.Profile) {
+		r.bad([]string{"profile"}, "is not a lower-case word")
+	}
+	r.set([]string{"tags"}, f.Tags, func(s string) string {
 		if !syntax.IsWord(s) {
 			return "is not a lower-case word"
 		}
 		return ""
 	})
-	r.set("wiring", f.Wiring, func(s string) string {
+	r.set([]string{"wiring"}, f.Wiring, func(s string) string {
 		if !slices.Contains(wiring.Harnesses, s) {
 			return "is not a harness that packages are for; there are " + strings.Join(wiring.Harnesses, ", ")
 		}
@@ -174,6 +189,12 @@ func (r *reader) settings(f manifestFile) Settings {
 	}
 	path(src.Process, "process")
 	path(src.Binding, "binding")
+	r.set([]string{"source", "overlays"}, src.Overlays, func(s string) string {
+		if err := cmp.Or(syntax.CheckPlain(s), gitsource.CheckPath(s)); err != nil {
+			return err.Error()
+		}
+		return ""
+	})
 	for _, adapter := range slices.Sorted(maps.Keys(f.Params)) {
 		if !syntax.IsWord(adapter) {
 			r.bad([]string{"params", adapter}, "must be named like an adapter, with a lower-case word")
@@ -185,7 +206,7 @@ func (r *reader) settings(f manifestFile) Settings {
 			r.text(f.Params[adapter][name], "params", adapter, name)
 		}
 	}
-	return Settings{f.Targets, f.Tags, f.Wiring, src, f.Params}
+	return Settings{Targets: f.Targets, Profile: f.Profile, Tags: f.Tags, Wiring: f.Wiring, Source: src, Params: f.Params}
 }
 
 // signers reads the keys. Which packages there are is only known with the source or the lock.
@@ -209,12 +230,12 @@ func (r *reader) signers(f manifestFile) map[string]sshsig.Key {
 }
 
 // set checks and sorts a list in which the order has no meaning.
-func (r *reader) set(key string, items []string, defect func(string) string) {
+func (r *reader) set(key []string, items []string, defect func(string) string) {
 	for i, s := range items {
 		if d := defect(s); d != "" {
-			r.bad([]string{key}, "contains %q, which %s", s, d)
+			r.bad(key, "contains %q, which %s", s, d)
 		} else if slices.Contains(items[:i], s) {
-			r.bad([]string{key}, "lists %s twice", s)
+			r.bad(key, "lists %s twice", s)
 		}
 	}
 	slices.Sort(items)

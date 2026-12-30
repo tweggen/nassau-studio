@@ -93,6 +93,18 @@ func (r *repository) load(tree *gitsource.Tree, commit string) (*loaded, error) 
 	if err != nil {
 		return nil, in(err)
 	}
+	overlays := map[string]*project.Recorder{}
+	p, err = withOverlays(p, src.Overlays, func(dir string) (fs.FS, string) {
+		files, err := fs.Sub(tree, dir)
+		if err != nil {
+			panic(err) // only for a path that the manifest cannot have
+		}
+		overlays[dir] = project.NewRecorder(files)
+		return overlays[dir], dir
+	}, v)
+	if err != nil {
+		return nil, in(err)
+	}
 	b, err := binding.LoadFS(bindingFiles, src.Binding, r.manifest.Overrides(), v)
 	if err != nil {
 		return nil, in(err)
@@ -115,6 +127,10 @@ func (r *repository) load(tree *gitsource.Tree, commit string) (*loaded, error) 
 	if err := r.verify(packages); err != nil {
 		return nil, in(err)
 	}
+	overlayDigests := map[string]string{}
+	for dir, files := range overlays {
+		overlayDigests[dir] = files.All()
+	}
 	digests := map[string]string{}
 	for _, p := range packages {
 		digests[p.Name] = project.Digest([]byte(p.Text()))
@@ -125,6 +141,7 @@ func (r *repository) load(tree *gitsource.Tree, commit string) (*loaded, error) 
 		Commit:   commit,
 		Process:  project.Process{Name: p.Name, Version: p.Version, Output: p.Output, Digest: processFiles.All()},
 		Binding:  project.Binding{Name: b.Name, Digest: bindingFiles.Digests[src.Binding]},
+		Overlays: overlayDigests,
 		Adapters: adapters,
 		Packages: digests,
 	}}, nil
@@ -140,7 +157,11 @@ type compiled struct {
 
 // compile returns the files of the targets, what is left over from others, the wiring, and the lock.
 func (r *repository) compile(l *loaded) (*compiled, error) {
-	outputs, warnings, err := compileFor(l.process, l.binding, r.manifest.Targets, r.manifest.Tags, r.root, false)
+	tags, err := l.process.ProfileTags(r.manifest.Profile, r.manifest.Tags)
+	if err != nil {
+		return nil, err
+	}
+	outputs, warnings, err := compileFor(l.process, l.binding, r.manifest.Targets, tags, r.root, false)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +225,7 @@ func openLocked(root string) (*repository, error) {
 func (r *repository) otherSource() string {
 	what := ""
 	switch {
-	case r.lock.Source != r.manifest.Source:
+	case !r.lock.Source.Equal(r.manifest.Source):
 		what = "[source]"
 	case !slices.Equal(r.lock.Wiring, r.manifest.Wiring):
 		what = "wiring"
@@ -252,6 +273,9 @@ func changedSource(a, b project.Lock) []string {
 	var names []string
 	if a.Process.Digest != b.Process.Digest {
 		names = append(names, "process")
+	}
+	if !maps.Equal(a.Overlays, b.Overlays) {
+		names = append(names, "overlays")
 	}
 	if a.Binding.Digest != b.Binding.Digest {
 		names = append(names, "binding")
@@ -303,7 +327,11 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 		return stopped(err)
 	}
 	what, newMajor := describeUpgrade(r.lock, l.lock)
+	what += describeOverlays(r.lock, l.lock)
 	if newMajor && !*major {
+		if _, err := l.process.ProfileTags(r.manifest.Profile, r.manifest.Tags); err != nil {
+			what += "For this version, " + project.ManifestName + " has to change: " + err.Error() + "\n"
+		}
 		return max(exitProblem, write(stdout, stderr, what+"This is a new major version, so nothing was written. Read what it changes, and then run:\n  bahamas upgrade --major\n"))
 	}
 	c, err := r.compile(l)
@@ -346,4 +374,27 @@ func describeUpgrade(old *project.Lock, now project.Lock) (text string, newMajor
 		text += "The version is older than before.\n"
 	}
 	return text, by == 3
+}
+
+// describeOverlays names the overlays that are not the same as in the old lock.
+func describeOverlays(old *project.Lock, now project.Lock) string {
+	if old == nil {
+		return ""
+	}
+	var text strings.Builder
+	all := maps.Clone(now.Overlays)
+	maps.Copy(all, old.Overlays)
+	for _, dir := range slices.Sorted(maps.Keys(all)) {
+		before, had := old.Overlays[dir]
+		after, has := now.Overlays[dir]
+		switch {
+		case !had:
+			fmt.Fprintf(&text, "The overlay %s is new here.\n", dir)
+		case !has:
+			fmt.Fprintf(&text, "The overlay %s is not used any more.\n", dir)
+		case before != after:
+			fmt.Fprintf(&text, "The overlay %s has changed.\n", dir)
+		}
+	}
+	return text.String()
 }

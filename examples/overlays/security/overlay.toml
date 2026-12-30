@@ -1,0 +1,9 @@
+# An overlay for the projects of the Lighthouse team that handle passwords. It is an example like the
+# process and not a recommendation.
+format = 0
+name = "security"
+process = "lighthouse"
+files = ["security.md"]
+
+[params]
+"review.max_days" = "2"
