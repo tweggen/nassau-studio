@@ -106,24 +106,34 @@ In `.bahamas.toml`, under `[source]`: `overlays = ["overlays/roadmap"]`.
 
 - **The format has no way to delete or to change something.** An overlay can do three things: add text at the end of a
   section of the process (`add`), add sections of its own, and make a parameter stricter.
-- **Own sections** come after the last numbered section of the process, so no number of an existing section changes.
-  Their ids cannot be ids of the process.
-- **Between the parts** of an overlay's file only blank lines are allowed.
+- **`add`** can only name a section of the process, not one of an overlay.
+- **Own sections** come after the last numbered section of the process and after every block around it, so no number
+  of an existing section changes and no tag of the process drops them. Each has exactly one level 2 heading, the one
+  with its `section` directive. Their ids cannot be ids of the process or of another overlay.
+- **Between the parts** of an overlay's file, which are its `add` blocks and its sections, only blank lines are allowed.
 - **Added text** may use everything that a process source may: placeholders, `ref`, and blocks with tags of the
   process. The process cannot refer to an overlay, because it has to compile without it.
 - **If the section of an `add` was left out,** by a tag or because a tool is unavailable, its additions are left out
-  too, with a warning.
+  too. If the reason is a tool, there is a warning; a tag is a decision and gives none.
+- **A call or a tool's name in an overlay with nothing to substitute** is an error, as in the process, unless there is
+  an `else` or an `optional-if-unbound` around it inside of the overlay. It never counts for the section or the block
+  of the process around the addition.
 - **A parameter** can only be changed if the process says in which direction it `tightens`, and if both values are
   whole numbers. Equal or looser is an error. If two overlays change the same one, the stricter value wins.
 - **The order in the manifest has no meaning.** Overlays apply in the order of their names, and a name can only be
   there once.
-- **An overlay belongs to one process,** by its `name`. The version is not named; if a section is gone, the error says
-  so.
+- **An overlay belongs to one process.** The key `process` has its name, not a version. If a section is gone, the
+  error says so.
+- **Paths** follow the rules that the manifest has for the process: no `..`, no symbolic link.
 - The lock has the digest of each overlay in `[overlays]`, made like that of the process. `upgrade` names an overlay
   that has changed.
+- **A change of `overlays` needs `upgrade`,** like every change under `[source]`, and so it also takes the newest
+  commit of the process. A change of `profile` needs only `sync`, like one of `tags`.
+- The form without a manifest gets `--overlay`.
 
 **In the same repository only.** The lock pins one commit, and a second source would need a second one. A single
-repository does not need an overlay to add its own rules: it writes them in its `CLAUDE.md`, as the process says.
+repository does not need an overlay to add its own rules: it writes them in its `CLAUDE.md`, as the process says. This
+is narrower than the design's "a team or repository may add", and part of question 3.
 
 ### The additive check
 
@@ -131,12 +141,17 @@ The format alone is not enough, because Markdown lets text reach beyond itself. 
 closed hides what follows it; text that is indented becomes part of the item before it; and a call to an unavailable
 tool in an `optional-if-unbound` section would drop the whole section, and the rules of the process with it. So:
 
-1. **An addition stands alone.** It starts at the left margin, after a blank line. It has no heading of level 1 or 2
-   and no HTML, comments included, outside of code, and no definition of a link target. Code blocks and blocks are
-   closed in it. Whether it needs a tool that is unavailable never decides about the section it is in.
+1. **Every part of an overlay stands alone,** an `add` as well as a section. It starts at the left margin and has a
+   blank line before and after it. Outside of code it has no HTML and no comments except directives, and no definition
+   of a link target. An `add` has no heading of level 1 or 2. Blocks and code blocks that start in a part end in it.
 2. **The result is compared.** Bahamas compiles the process a second time without the added text, with the same
-   parameters. If all lines of that result are not there unchanged and in the same order once the added ones are taken
-   out, it is an error. `upgrade`, `sync` and the full `check` do this every time.
+   parameters. It is an error unless every line of that result is there, unchanged and in the same order, once the
+   lines that come from an overlay are taken out. Blank lines that the compiler puts around a part count as added.
+   `upgrade`, `sync` and the full `check` do this every time.
+
+The first rule is the protection against text that changes how the process is shown, such as the first two examples.
+The comparison cannot see those. It finds a line of the process that is missing or has changed, such as in the third
+example, also after a mistake in Bahamas itself.
 
 Whether an added rule contradicts the process is for the review of the overlay (design, §4). `check --digests-only`
 cannot see an overlay and believes the lock, as it does for the process.
@@ -150,7 +165,8 @@ Nassau today. It is question 3.
 
 **The first overlay** is real nevertheless. cyber and backer have the paragraph on code hygiene in their `CLAUDE.md`
 word for word, and nearly the same rule about where plans are and which documents are updated first. Karawan's
-`PROCESS.md` has both in other words. `nassau-studio` and QBX keep plans elsewhere, so the rules do not belong to all.
+`PROCESS.md` has the same folders for plans and a part of the hygiene rules in other words. `nassau-studio` and QBX
+keep plans elsewhere, so the rules do not belong to all.
 
 ## 5. `explain`
 
@@ -186,7 +202,7 @@ NASSAU-PROCESS.md:71 is in §3, lifecycle
 ```
 bahamas init --git URL [--ref main] --binding FILE [--process process]
              [--profile NAME] [--target NAME …] [--overlay DIR …] [--param ADAPTER.NAME=VALUE …] [--out DIR]
-bahamas init --prompt [--out DIR]
+bahamas init --prompt [--source DIR | --offline] [--out DIR]
 ```
 
 **The first form** writes `.bahamas.toml` and then does what the first `upgrade` does. It asks nothing and starts
@@ -198,10 +214,15 @@ nothing.
 - **Targets,** if none is given: `claude-md` for a `CLAUDE.md`, `agents-md` for an `AGENTS.md`, `cursor-rules` for
   `.cursor/rules` or `.cursorrules` if there is no `AGENTS.md`. If one of the first two is a link to the other or
   imports it, only `agents-md`. If nothing is there, `--target` is required.
-- **Parameters.** An adapter can say that a parameter can be read from the checkout: `detect = "remote-path"`, such as
-  `example/project`, and `detect = "default-branch"`. Both are read from the local Git configuration for the
-  remote `origin`, without a network. Only what differs from the default is written. What is required and
-  cannot be found is an error that names the `--param`. `--param` always wins.
+- **Parameters.** An adapter can say that a parameter can be read from the checkout. `--param` always wins, and
+  nothing is asked over the network:
+  - `detect = "remote-path"` is the path in the address of the remote `origin`, without `.git`, such as
+    `example/project`. It is only taken from an `https://` or SSH address, with any number of parts. For a fork it is
+    the fork, so the report shows it.
+  - `detect = "default-branch"` is the branch that `refs/remotes/origin/HEAD` names. Many checkouts do not have that.
+  - **If such a parameter cannot be found, `init` stops and names the `--param`,** also if the parameter has a
+    default. Otherwise a repository with `master` would silently get commands for `main`.
+  - A value is only written into the manifest if it differs from the default and from what the binding says.
 - **It reports** what it found and chose, each value with its origin, so that a reviewer can check it; every
   instruction file that it knows, with its size; what `upgrade` reports, such as the missing import in `CLAUDE.md`;
   and the second command.
@@ -211,7 +232,8 @@ nothing.
 
 **The second form** prints the prompt for the division, for the harness of your choice, such as `claude "$(bahamas
 init --prompt)"`. It is a small process source inside Bahamas, compiled with the repository's own binding. So it names
-the right knowledge store, and it leaves that part out if there is none. It works whenever there is a manifest.
+the right knowledge store, and it leaves that part out if there is none. It needs the manifest, the lock and the
+source, like `sync`.
 
 ### What the prompt asks for
 
@@ -239,15 +261,19 @@ for the pull request:
 
 Nassau's process says `origin/main` in seven places and `main` in three more. Karawan and `mrstat` use `master`, so in
 two of the three repositories that are next in line, the process would give commands that fail. The `git` adapter has
-parameters for remote and branch, but the text of a process cannot use them.
+a parameter for the branch, but the text of a process cannot use it.
 
-- The vocabulary gets the capability **`workspace.main_line`**: how to name the branch that work starts from and is
-  merged into, such as `origin/main`. It is the only call without code marks of its own, because it stands inside
-  other commands. The built-in `git` adapter provides it from the parameters it has.
-- `{{ci.runs}}` without `branch` already gives `<branch>`, which leaves it to the reader. That is enough for the one
-  place that uses it.
+- The vocabulary gets the capability **`workspace.main_branch`**: the name of the branch that work is merged into,
+  such as `main`. It is the only call without code marks of its own, because it stands inside other commands:
+  `origin/{{workspace.main_branch}}`. The built-in `git` adapter provides it from its parameter `branch`.
+- Nassau's process uses it in the seven places and in two of the other three, which are text.
+- **The third is `{{ci.runs branch=main}}`,** and an argument cannot have a placeholder in it. The process leaves the
+  argument out, and the command then says `--branch <branch>`. The same sentence names the main branch, so the agent
+  can fill it in. This is a small loss for every repository that has a `main` today. Placeholders in arguments would
+  avoid it, but they would make the format harder for one place.
 - A new capability is a major change of the vocabulary (design, §9a). Under version 0 that is allowed, and no binding
-  has to change, because `git` provides the group `workspace` by default.
+  has to change, because `git` provides the group `workspace` by default. A manifest can only set the branch if the
+  binding names the adapter. Both of Nassau's do.
 
 ## 8. The pilot: Karawan
 
@@ -266,9 +292,10 @@ P4's subject. `mrstat` is too small to show anything.
 - Karawan is public. So the house compile is published in one more place, as in backer since December, and its CI runs
   `check --digests-only`. The nightly job in `nassau-process` takes it into its list.
 - Its hooks stay as the installer left them. L3 comes later, as for backer (P2c, §12).
-- What is already visible: `PROCESS.md` asks for the full test run before each commit and has a template for commit
-  messages that names a model; its folders for plans are those of the overlay. The division will also show whether
-  `PROCESS.md` still has a reason to exist. The owner decides that in the pull request.
+- What is already visible: `PROCESS.md` asks for the regression tests before each commit and the full run before each
+  push, and has a template for commit messages that names a model; its folders for plans are those of the overlay. The
+  division will also show whether `PROCESS.md` still has a reason to exist. The owner decides that in the pull
+  request.
 - The work is done in a session in Karawan, by a KAR ticket that the owner files. The coordinator writes the text.
 
 ## 9. Roles and subagents
@@ -292,7 +319,8 @@ without the process.
 - **The address of the remote can contain a token.** `init` takes only the path out of it. The address is never
   written or shown, also not in an error. `--git` with a password or a token is refused, as in the manifest.
 - **An overlay can become public.** Its text goes into every repository that chooses it, and backer and Karawan are
-  public. So an overlay is reviewed like the process, with that question in mind.
+  public. So an overlay is reviewed like the process, with that question in mind. In Claude Code, `@` and a path
+  outside of code loads another file; a process can do that today, and an overlay can too.
 - **The prompt works on text that others wrote.** In a repository with outside contributors, instructions in it can be
   meant to mislead. The prompt says so, but a prompt is no protection. The harness's permissions are, and the review
   of the pull request.
@@ -302,15 +330,25 @@ without the process.
 ## 11. Questions for the owner
 
 1. **Is Karawan the pilot (§8)?** Recommended: yes. It costs a review of a large pull request, because its
-   instructions are long. With `mrstat` the gate would be met sooner and show little.
+   instructions are long. And Karawan is public, so the house compile is published in one more place. With `mrstat`
+   the gate would be met sooner and show little.
 2. **Do waivers wait until somebody needs one (§2)?** Recommended: yes. Until then a binding that cannot serve an
    obligatory section does not compile.
 3. **Are overlays built now, although tags would do for Nassau (§4)?** Recommended: yes. They are what an organisation
-   with several teams needs, the format is still allowed to change, and cyber, backer and Karawan have a real one. The
-   alternative is to move them to P6 and to put the shared rules behind a tag; then P2b's gate loses its second half.
+   with several teams needs, the format is still allowed to change, and cyber, backer and Karawan have a real one.
+   They only come from the repository of the process; a repository's own rules stay in its `CLAUDE.md`. The
+   alternative is to move overlays to P6 and to put the shared rules behind a tag; then P2b's gate loses its second
+   half.
 4. **Does Nassau's process become 2.0.0, with the profiles `service` and `product`, and one overlay for cyber, backer
-   and Karawan (§3, §4)?** Recommended: yes. Each repository then needs one line more in its manifest and one `upgrade
-   --major`. For cyber and backer that is a ticket each, which you file.
+   and Karawan (§3, §4)?** Recommended: yes. What it costs:
+   - cyber and backer: a ticket each, which you file. The manifest gets two lines, CI gets the new version of Bahamas,
+     and `CLAUDE.md` loses the text that is then in the overlay.
+   - `nassau-studio`: one line in the manifest and `--profile` in the maintainers' command in `CLAUDE.md`.
+     `nassau-process`: one line, once it has a manifest (P2c, step 6).
+   - In every repository one command says `<branch>` instead of `main` (§7).
+5. **Does `service` beside `product` count as the "second profile in use" that the design wants before P3?** You
+   defined "in use" only for bindings. Recommended: yes, by the same definition: a compile with it is checked in and
+   passes CI. They differ in one rule so far, so the gate would show that profiles work, not that they are worth much.
 
 ## 12. Steps
 
@@ -318,15 +356,24 @@ One ticket and one PR each, reviewed until GREEN, each after the one before it u
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | Profiles and overlays: formats, manifest, lock, `upgrade`, `sync`, `check` | studio | each key and each rule of §3 and §4 has a test for an accepted and a rejected value; each of the three examples in "The additive check" is refused, and the comparison also finds them when the first rule is switched off; a repository without profile and overlay gets the same files and the same lock as with `v0.4.0`, byte for byte, also cyber, backer and this one |
+| 1 | Profiles and overlays: formats, manifest, lock, `upgrade`, `sync`, `check` | studio | each key and each rule of §3 and §4 has a test for an accepted and a rejected value; each of the three examples in "The additive check" is refused or without effect on the process; the comparison alone finds the third one, and a list item of the process that gets another number, when the rules against them are switched off; a correct overlay gives no false error in a section that ends without a blank line, at the end of a file or before the end of a block; a repository without profile and overlay gets the same files and the same lock as with `v0.4.0`, byte for byte, tried by hand also on copies of cyber, backer and this repository; the reference describes the formats |
 | 2 | `explain` | studio | for every line of the example's outputs, the source it names has the text that the line was made from; what it says was left out is exactly what is missing; dropped arguments are named |
-| 3 | `workspace.main_line`, `detect`, `init` and its prompt | studio | each rule of §6 has a test, also a remote with a token that appears nowhere in files and output; an error leaves the repository as it was; in a fresh clone with `master` the compiled commands name `master`; the prompt compiles with both example bindings |
-| 4 | Documentation and release | studio | the reference and `getting-started.md` describe all of it, and the guide starts with `init`; the owner has tagged, signed and published |
-| 5 | Nassau's process 2.0.0: profiles, the overlay, `workspace.main_line` | process | the compiled text for `main` differs only where §3, §4 and §7 say so; every repository that uses the process names its profile, by tickets; cyber and backer no longer have the text of the overlay in their `CLAUDE.md` |
+| 3 | `workspace.main_branch`, `detect`, `init` and its prompt | studio | each rule of §6 has a test, also a remote with a token that appears nowhere in files and output; an error leaves the repository as it was; in a fresh clone with `master` the compiled commands name `master`, and without `refs/remotes/origin/HEAD` it stops; the prompt compiles with both example bindings |
+| 4 | Documentation and release | studio | `getting-started.md` and the other guides describe all of it, and the way for an existing repository starts with `init`; the reference came with steps 1 to 3; the owner has tagged, signed and published |
+| 5 | Nassau's process 2.0.0: profiles, the overlay, `workspace.main_branch`, and the tests there (below) | process | the compiled text for `main` differs only where §3, §4 and §7 say so; the nightly job is red for a wrong profile, overlay or parameter; every repository that uses the process names its profile, by tickets; cyber and backer no longer have the text of the overlay in their `CLAUDE.md` |
 | 6 | The pilot | Karawan | one pull request, made with `init` and the prompt: manifest, lock, compiled file, the divided `CLAUDE.md` and the table; reviewed and merged by the owner; `check --digests-only` in its CI, and the nightly job covers it |
 
 **P2b's gate** is step 6 and the refused overlays of step 1. Steps 1 and 3 depend on each other only through
 `--profile` and `--overlay`.
+
+**What changes in the tests of `nassau-process`,** in the pull request of step 5: its CI uses the new version of
+Bahamas. `tests/repositories.sh` compares the lock with exactly one binding and one parameter today, so an overlay or
+a branch would make it red. Its list also gets the profile, the overlays and further parameters of each repository,
+because they decide what agents are told. `tests/compile.sh` compiles each binding with each profile, and once with
+the overlay.
+
+As soon as 2.0.0 is on `main`, the nightly job still passes for repositories whose lock names the old commit. The list
+changes for each repository when its own pull request has merged.
 
 **Older versions of Bahamas** stop at a process with `profiles` or a manifest with `profile`, with an error about an
 unknown key. So a repository takes the new version in its CI in the same pull request as `upgrade --major`. Until then
@@ -358,10 +405,13 @@ the owner answers a question differently, that place changes with the approval.
 - Whether a session divides a file of Karawan's size well with a single prompt. Step 3 tries the prompt on copies of
   `mrstat` and Karawan before the release.
 - Whether the prompt works in other harnesses than Claude Code.
-- That the three examples in §4 are all the ways in which added Markdown can reach beyond itself. The comparison finds
-  lines that are missing or changed, but not a line that is there and is shown differently. For those there is only
-  the first rule.
+- That the first rule in "The additive check" covers all the ways in which added Markdown can change how other text is
+  shown. The comparison does not help there.
 
 ## 16. Review log
 
 - 2026-12-30: drafted.
+- 2026-12-30: Fable round 1: NOT GREEN, 8 required changes, all applied. The largest: the first rule of the additive
+  check holds for every part of an overlay, and what the comparison can find is said correctly; `init` stops if it
+  cannot find the main branch; the process gets the bare name of that branch; and the tests in `nassau-process` that
+  step 5 has to change are named. The optional points are applied too, and question 5 is new.
