@@ -71,17 +71,18 @@ gh release download "$VERSION" --dir ../draft &&
 ```
 
 **Sign the checksums of your own build.** `ssh-keygen` asks for the passphrase. It would ask a running `ssh-agent`
-first, also with `-f`; without `SSH_AUTH_SOCK` it cannot.
+first, also with `-f`; without `SSH_AUTH_SOCK` it cannot. Write the path into the first line before you copy it.
 
 ```bash
-env -u SSH_AUTH_SOCK ssh-keygen -Y sign -n bahamas-release -f <private key> ../build/SHA256SUMS
+KEY=<path of the private key>
+env -u SSH_AUTH_SOCK ssh-keygen -Y sign -n bahamas-release -f "$KEY" ../build/SHA256SUMS
 ```
 
-**Verify the signature** with the public key in the tag.
+**Verify the signature** for the checksums in the draft, with the public key in the tag.
 
 ```bash
 ssh-keygen -Y verify -f release/signers -I bahamas -n bahamas-release \
-  -s ../build/SHA256SUMS.sig < ../build/SHA256SUMS
+  -s ../build/SHA256SUMS.sig < ../draft/SHA256SUMS
 ```
 
 It has to print this:
@@ -97,16 +98,27 @@ gh release upload "$VERSION" ../build/SHA256SUMS.sig &&
   gh release view "$VERSION"
 ```
 
-**Publish.**
+**Publish.** This downloads the draft once more and checks it as it is now. It publishes only if the binaries fit the
+checksums, the signature fits too, and the checksums are those of your own build.
 
 ```bash
-gh release edit "$VERSION" --draft=false --latest
+rm -rf ../last &&
+  gh release download "$VERSION" --dir ../last &&
+  (cd ../last && sha256sum --check --strict SHA256SUMS) &&
+  ssh-keygen -Y verify -f release/signers -I bahamas -n bahamas-release \
+    -s ../last/SHA256SUMS.sig < ../last/SHA256SUMS &&
+  cmp ../last/SHA256SUMS ../build/SHA256SUMS &&
+  gh release edit "$VERSION" --draft=false --latest
 ```
 
-**Then check the release as a stranger would,** with the commands in [Checking a release](#checking-a-release). They use
-the public download, so they also find a file that was exchanged in the draft after you compared it. Delete the new
-directories when you are done.
+The last line it prints has to be the address of the release. After anything else, the draft is not published.
 
+**Then check the release as a stranger would,** with the commands in [Checking a release](#checking-a-release). They use
+the public download and not your login. So they show that everybody gets the right files, and they find a file that was
+exchanged after the last check. Delete the new directories when you are done.
+
+- **If you start again** and `SHA256SUMS.sig` is already in the draft, first remove it with
+  `gh release delete-asset "$VERSION" SHA256SUMS.sig`. Otherwise `compare.sh` refuses the eighth file.
 - **If the builds differ, do not sign.** Delete neither the draft nor the tag before you know the reason: they are the
   evidence. Then fix it and release the next version.
 - **Never publish a version again with other content.** If something is wrong, fix it and release the next version.
@@ -125,7 +137,7 @@ directories when you are done.
 - **If the key is lost,** make a new one and change all these places in one pull request, before the next tag. Releases
   that are already published keep their signature, and the `release/signers` of their own tag fits it.
 - **If somebody else may have it,** do the same at once. The old signatures then prove nothing any more, so say that in
-  the notes of the releases that have one. Who wants to be sure repeats the build.
+  the notes of the releases that have one. Whoever wants to be sure repeats the build.
 - **If the key also signs [packages](reference/adapters.md#the-signature),** these need a signature by the new one, and
   each repository that uses them has to name the new one in its [manifest](reference/manifest.md#packages).
 
@@ -157,7 +169,7 @@ release. The signature is for both cases, because it needs the passphrase.
 
 Anyone can do this. It needs `git`, `curl`, OpenSSH 8.1 or newer and `sha256sum`, or `shasum -a 256` instead.
 
-`v0.1.0` to `v0.3.0` are pre-releases without a signature, and they stay so. For them you can only
+`v0.1.0` to `v0.3.0` are pre-releases without a signature, and stay unsigned. For them you can only
 [repeat the build](#repeating-the-build).
 
 ```bash
@@ -169,23 +181,19 @@ cd "$(mktemp -d)" &&
   mkdir public && cd public
 ```
 
-**The signature:**
+**The signature, and then the binaries:**
 
 ```bash
 curl -fsSL --remote-name-all "$URL/SHA256SUMS" "$URL/SHA256SUMS.sig" &&
   ssh-keygen -Y verify -f ../nassau-studio/release/signers -I bahamas -n bahamas-release \
-    -s SHA256SUMS.sig < SHA256SUMS
+    -s SHA256SUMS.sig < SHA256SUMS &&
+  for name in $(awk '{ print $2 }' SHA256SUMS); do curl -fsSLO "$URL/$name"; done &&
+  sha256sum --check --strict SHA256SUMS
 ```
 
-This has to print `Good "bahamas-release" signature for bahamas` and the fingerprint
-`SHA256:KOlXsyAwY2iomNYhtcHr2pMf3b0HWg0ZOHDUpWYBdnk`.
-
-**The binaries.** Each of the six has to be `OK`:
-
-```bash
-for name in $(awk '{ print $2 }' SHA256SUMS); do curl -fsSLO "$URL/$name"; done
-sha256sum --check --strict SHA256SUMS
-```
+This has to print `Good "bahamas-release" signature for bahamas` with the fingerprint
+`SHA256:KOlXsyAwY2iomNYhtcHr2pMf3b0HWg0ZOHDUpWYBdnk`, and then `OK` for each of the six binaries. If the signature does not
+fit, it stops before the binaries.
 
 The signature shows that the owner's key was used for these files. The key comes from the same place as the files, so
 whoever can change both can deceive you the first time. Keep the key from your first check, and compare it with the one

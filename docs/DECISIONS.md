@@ -9,9 +9,8 @@ The design has its own record: [the owner's answers](plan/01-PROCESS-STUDIO.md#1
 
 ## 2026-12-29: the release workflow stops at a draft on purpose (stated)
 
-The owner repeats the build, signs its checksums at a terminal and publishes the draft by hand. Do not let the workflow
-publish or sign. Reason: whoever can change the workflow or steal a token of the code host could then publish a release
-that looks signed. The key is not tied to the code host either, because that may change.
+The owner signs and publishes by hand, so do not let the workflow do either. The reasons are in the
+[P2c plan](plan/05-P2C-WIRING.md#6-signatures), §6.
 
 ## 2026-12-28: this repository works by a process that Bahamas compiles (stated)
 
