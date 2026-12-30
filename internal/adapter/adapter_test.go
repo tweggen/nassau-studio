@@ -77,6 +77,8 @@ func TestDefects(t *testing.T) {
 		{"unknown key", `name = "tool"`, "name = \"tool\"\nnope = 1", []string{"3: unknown key nope"}},
 		{"unknown key of a capability", "drops =", "drop =", []string{`15: unknown key ` + setState + ".drop"}},
 		{"unknown key of a variant", `when = { state = "review" }`, `if = { state = "review" }`, []string{"26: unknown key " + variant + ".if"}},
+		{"plain table for a variant", valid[strings.Index(valid, "[["):], "[" + variant + "]\nwhen = { state = \"done\" }\ncall = \"close\"\n",
+			[]string{"21: " + variant + " is a list of tables: write [[" + variant + "]], also if there is only one"}},
 		{"other format", "format = 0", "format = 3", []string{"1: format must be 0"}},
 
 		// Names outside the vocabulary
