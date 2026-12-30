@@ -21,10 +21,11 @@ curl -fsSL --remote-name-all "$URL/bahamas_${VERSION}_linux_amd64" "$URL/SHA256S
   bahamas version
 ```
 
-It prints `Good "bahamas-release" signature for bahamas`, an `OK` for the binary, and its version. If the signature or
-the checksum does not fit, it stops before it installs anything. The long line is the key of the owner of Bahamas, who
-signs each release. `ssh-keygen` is part of OpenSSH, and has to be version 8.1 or newer. If only the last command is not
-found, add `~/.local/bin` to your `PATH`.
+It prints `Good "bahamas-release" signature for bahamas` with the fingerprint
+`SHA256:KOlXsyAwY2iomNYhtcHr2pMf3b0HWg0ZOHDUpWYBdnk`, an `OK` for the binary, and its version. If the signature or the
+checksum does not fit, it stops before it installs anything. The downloaded binary is still in the directory then: delete
+it, and do not run it. The long line is the key of the owner of Bahamas, who signs each release. `ssh-keygen` is part of
+OpenSSH, and has to be version 8.1 or newer. If only the last command is not found, add `~/.local/bin` to your `PATH`.
 
 There are also files for `linux_arm64`, for macOS (`darwin_amd64`, `darwin_arm64`) and for Windows
 (`windows_amd64.exe`, `windows_arm64.exe`):

@@ -36,6 +36,7 @@ func TestReleaseKey(t *testing.T) {
 	for _, place := range []struct{ name, needs string }{
 		{".github/workflows/release.yml", public}, // the notes of the release
 		{"docs/getting-started.md", "echo '" + line + "' > signers"},
+		{"docs/getting-started.md", key.Fingerprint()},
 		{"docs/releasing.md", key.Fingerprint()},
 	} {
 		text := readRepositoryFile(t, place.name)
@@ -65,6 +66,51 @@ func TestReleaseWorkflowMakesADraft(t *testing.T) {
 	for _, publishes := range []string{"--draft=", "gh release edit"} {
 		if strings.Contains(text, publishes) {
 			t.Errorf("the workflow contains %q, which can publish a release", publishes)
+		}
+	}
+}
+
+// The notes stay as they are after the release, so they link to the guide of that release.
+func TestReleaseNotesLinkToTheTag(t *testing.T) {
+	text := readRepositoryFile(t, ".github/workflows/release.yml")
+	_, notes, ok := strings.Cut(text, "sed \"s|@TAG@|$TAG|\" > notes.md <<'NOTES'\n")
+	notes, _, end := strings.Cut(notes, "\n          NOTES\n")
+	if !ok || !end {
+		t.Fatal("the workflow does not write the notes as this test knows it")
+	}
+	const link = "(https://github.com/tweggen/nassau-studio/blob/@TAG@/docs/releasing.md#checking-a-release)"
+	if !strings.Contains(notes, link) || strings.Contains(notes, "/main/") {
+		t.Errorf("the notes have to link to the guide at the tag, with %s:\n%s", link, notes)
+	}
+	if !strings.Contains(readRepositoryFile(t, "docs/releasing.md"), "\n## Checking a release\n") {
+		t.Error("docs/releasing.md has no heading for the link in the notes")
+	}
+}
+
+// The owner copies this block as a whole. Each step has to stop the ones after it.
+func TestPublishingChecksTheDraft(t *testing.T) {
+	var block string
+	for _, b := range fence.FindAllStringSubmatch(readRepositoryFile(t, "docs/releasing.md"), -1) {
+		if strings.Contains(b[2], "--draft=false") {
+			block += b[2]
+		}
+	}
+	steps := strings.Split(strings.TrimSpace(strings.ReplaceAll(block, "\\\n", "")), " &&\n")
+	want := []string{ // what each step starts with
+		"rm -rf ../last",
+		`gh release download "$VERSION" --dir ../last`,
+		`[ "$(ls -A ../last | wc -l)" -eq 8 ]`, // six binaries, the checksums and the signature
+		"(cd ../last && sha256sum --check --strict SHA256SUMS)",
+		"ssh-keygen -Y verify ",
+		"cmp ../last/SHA256SUMS ../build/SHA256SUMS",
+		`gh release edit "$VERSION" --draft=false`,
+	}
+	if len(steps) != len(want) {
+		t.Fatalf("publishing has %d steps joined by &&, and this test knows %d:\n%s", len(steps), len(want), block)
+	}
+	for i, step := range steps {
+		if step = strings.TrimSpace(step); !strings.HasPrefix(step, want[i]) || strings.Contains(step, "\n") {
+			t.Errorf("step %d of publishing is %q and has to start with %q", i+1, step, want[i])
 		}
 	}
 }

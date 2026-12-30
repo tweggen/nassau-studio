@@ -115,15 +115,15 @@ jobs:
           fi
 
           # The notes are for the readers of the published release, so they speak of the signature. GitHub shows
-          # each line break in them.
-          cat > notes.md <<'NOTES'
+          # each line break in them. The link is to the guide at the tag, which fits this release for good.
+          sed "s|@TAG@|$TAG|" > notes.md <<'NOTES'
           `SHA256SUMS` has the checksums of the binaries. `SHA256SUMS.sig` is its signature by the owner of Bahamas, made with this key:
 
           ```
           ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFD71HB4RO5Qkz9qv+u5HEVaiujAf9fX1cl9h9txoaXa
           ```
 
-          [Checking a release](https://github.com/tweggen/nassau-studio/blob/main/docs/releasing.md#checking-a-release) says how to verify the signature and how to repeat the build. Two builds on different machines gave the same bytes.
+          [Checking a release](https://github.com/tweggen/nassau-studio/blob/@TAG@/docs/releasing.md#checking-a-release) says how to verify the signature and how to repeat the build. Two builds on different machines gave the same bytes.
 
           The formats may still change. The automatic tests run on Linux and Windows. The macOS binaries are built but not tested.
           NOTES
