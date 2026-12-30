@@ -222,10 +222,10 @@ nothing.
   - `detect = "default-branch"` is the branch that `refs/remotes/origin/HEAD` names. Many checkouts do not have that.
   - **If such a parameter cannot be found, `init` stops and names the `--param`,** also if the parameter has a
     default. Otherwise a repository with `master` would silently get commands for `main`.
-    - **If the binding does not name the adapter,** as with `git` when it is only used by default, its parameters
-      cannot be set. `init` then goes on only if the value that it finds is the default. Otherwise, also if it finds
-      none, it stops and says which lines the binding needs: `git = "builtin:git"` in `adapters` and `workspace =
-      "git"` in `bind`.
+  - **If the binding does not name the adapter,** as with `git` when it is only used by default, its parameters
+    cannot be set. `init` then goes on only if the value that it finds is the default. Otherwise, also if it finds
+    none, it stops and says which lines the binding needs: `git = "builtin:git"` in `adapters` and `workspace =
+    "git"` in `bind`.
   - A value is only written into the manifest if it differs from the default and from what the binding says.
 - **It reports** what it found and chose, each value with its origin, so that a reviewer can check it; every
   instruction file that it knows, with its size; what `upgrade` reports, such as the missing import in `CLAUDE.md`;
@@ -424,3 +424,4 @@ the owner answers a question differently, that place changes with the approval.
   step 5 has to change are named. The optional points are applied too, and question 5 is new.
 - 2026-12-30: Fable round 2: NOT GREEN, 1 required change, applied: what `init` does if the binding does not name the
   `git` adapter. The two optional points are applied too.
+- 2026-12-30: Fable round 3: GREEN.
