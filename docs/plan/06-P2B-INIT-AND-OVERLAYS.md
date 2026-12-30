@@ -1,6 +1,6 @@
 # P2b: init, overlays and profiles
 
-**Status:** draft; the questions in §11 are open. No code before the owner has approved this plan.
+**Status:** approved by the owner on 2026-12-30, with the recommended answers to all questions of §11.
 **Ticket:** STU-62. **Written against:** `7b42347` of this repository.
 **Implements:** phase P2b of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design" below, in a smaller
 cut (§2). A bare § means a section of this plan. "P2a" is [`03-P2A-MANIFEST.md`](03-P2A-MANIFEST.md) and "P2c" is
@@ -333,6 +333,8 @@ without the process.
 
 ## 11. Questions for the owner
 
+**All five were answered with yes on 2026-12-30.**
+
 1. **Is Karawan the pilot (§8)?** Recommended: yes. It costs a review of a large pull request, because its
    instructions are long. And Karawan is public, so the house compile is published in one more place. With `mrstat`
    the gate would be met sooner and show little.
@@ -391,8 +393,8 @@ is a ticket of its own, with what the pilot has shown. Whether P3 may start is t
 
 In the same PR, in `01-PROCESS-STUDIO.md`, each with a reference to this plan: waivers wait (§4, §6.1, §7, §9a); a
 profile is a set of tags without defaults, and the level is not a field (§4); overlays are in the repository of the
-process (§4); what `init` detects, and that component material moves to a file first (§5(a)); the row of P2b (§7). If
-the owner answers a question differently, that place changes with the approval.
+process (§4); what `init` detects, and that component material moves to a file first (§5(a)); the row of P2b (§7).
+With the approval, also in the same PR: what "in use" means for a profile (§7).
 
 ## 14. Risks
 
@@ -425,3 +427,5 @@ the owner answers a question differently, that place changes with the approval.
 - 2026-12-30: Fable round 2: NOT GREEN, 1 required change, applied: what `init` does if the binding does not name the
   `git` adapter. The two optional points are applied too.
 - 2026-12-30: Fable round 3: GREEN.
+- 2026-12-30: approved by the owner. The status, the answers (§11) and the meaning of "in use" in the design are
+  added. Not reviewed again.

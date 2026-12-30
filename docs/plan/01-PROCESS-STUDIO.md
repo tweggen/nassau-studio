@@ -393,6 +393,7 @@ checked in and passes CI in at least one repository. `nassau-studio` can meet th
 binding, although Nassau's own sessions there work under the house binding (§9), so the gate does
 not show the bare binding in daily use. The stricter alternative, a repository that takes ten
 tickets on the bare binding with no house tooling, was not chosen.
+The same holds for a profile (owner, 2026-12-30; [P2b plan](06-P2B-INIT-AND-OVERLAYS.md), §11).
 
 **A third binding: the code host.** The two P1 bindings differ in tracker, knowledge and hooks,
 but both use GitHub as code host and CI, so P1 never tests whether those capabilities are really
