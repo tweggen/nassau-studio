@@ -109,7 +109,8 @@ func plainTables(want reflect.Type, written any, key []string, report func(key [
 	}
 }
 
-// typeOf returns what the decoder reads the key of a table into, or nil if that can be anything.
+// typeOf returns what the decoder reads the key of a table into, or nil if that can be anything. Each
+// field needs a tag that is only the name, such as `toml:"name"`, and embedded fields are not looked into.
 func typeOf(table reflect.Type, key string) reflect.Type {
 	switch table.Kind() {
 	case reflect.Map:

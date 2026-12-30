@@ -44,7 +44,7 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
 
 - An unknown key is an error.
 - `variant` is a list of tables. Each one starts with double brackets as above, also if there is only one. With single
-  brackets it is an error.
+  brackets it is an error. An inline array, `variant = [{ … }]`, is the same list.
 - Every argument of a capability is used in a call, used in a `when` or listed in `drops`.
 - `when` cannot be empty, and neither can a value in it. Two variants that could match the same call are an error; they need an argument
   for which they name different values. A variant compares with what the source writes, so an argument
@@ -129,7 +129,8 @@ timeout = 20
 | … `timeout` | whole seconds, from 1 to 60; required, because a hook makes the user wait |
 
 - An unknown key is an error.
-- **`hook` is a list of tables.** Each one starts with `[[hook]]`, also if there is only one. `[hook]` is an error.
+- **`hook` is a list of tables.** Each one starts with `[[hook]]`, also if there is only one. `[hook]` is an error. An inline
+  array, `hook = [{ … }]`, is the same list.
 - **A file is `hooks/<file>` or `skills/<skill>/<path>`.** A path has only the letters `A` to `Z` and `a` to `z`, digits, `.`, `-`, `_`
   and `/`. No part of it starts or ends with a dot.
 - **No name can be one that Windows reserves for a device,** because nobody could check out such a file there: `con`, `prn`,

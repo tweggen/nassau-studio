@@ -78,7 +78,10 @@ func TestPlainTableForAList(t *testing.T) {
 		Name string `toml:"name"`
 	}
 	type file struct {
-		Entry []entry  `toml:"entry"`
+		Entry []entry `toml:"entry"`
+		Outer []struct {
+			Entry []entry `toml:"entry"`
+		} `toml:"outer"`
 		One   entry    `toml:"one"`
 		Words []string `toml:"words"`
 		Any   any      `toml:"any"`
@@ -97,6 +100,7 @@ func TestPlainTableForAList(t *testing.T) {
 			"f:2: group.a.entry" + message + "group.a.entry]], also if there is only one"},
 		{"group = { b.entry.name = \"a\", a.entry.name = \"a\" }\n", "f:1: group.a.entry" + message + "group.a.entry]], also if there is only one\n" +
 			"f:1: group.b.entry" + message + "group.b.entry]], also if there is only one"},
+		{"[[outer]]\n[[outer]]\n[outer.entry]\nname = \"a\"\n", "f:3: outer.entry" + message + "outer.entry]], also if there is only one"},
 
 		{"[[entry]]\nname = \"a\"\n", ""},
 		{"[[entry]]\n[[entry]]\n", ""},
