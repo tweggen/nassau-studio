@@ -40,7 +40,7 @@ tightens = "up"
 | `roles` | wording for a role that is true in any harness, for `owner`, `coordinator`, `implementer` and `reviewer`; optional |
 | `params` | values that the text uses; `tightens` is `up`, `down` or left out; optional |
 
-- An unknown key is an error.
+- An unknown key is an error. Upper and lower case count, so `Name` is an unknown key.
 - A **word** starts with a lower-case letter, followed by lower-case letters, digits, `-` and `_`. Names,
   tags, roles and section ids are words; a parameter name is words joined by dots.
 - The title, a role's wording and a parameter's value stand on one line and go into the output as they

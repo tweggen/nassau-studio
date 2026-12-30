@@ -178,6 +178,7 @@ func TestKeys(t *testing.T) {
 	tests := []test{
 		{"unknown key", `name = "tool"`, "name = \"tool\"\nnope = 1", []string{"3: unknown key nope"}},
 		{"unknown key of a hook", "timeout = 60", "timeout = 60\nshell = \"sh\"", []string{"19: unknown key hook.shell"}},
+		{"key in another case", "timeout = 60", "Timeout = 60", []string{"18: unknown key hook.Timeout: write timeout, in lower case"}},
 		{"plain table for a hook", valid[strings.Index(valid, "[[hook]]"):], "[hook]\nevent = \"SessionStart\"\nrun = \"hooks/start.sh\"\ntimeout = 5\n",
 			[]string{"14: hook is a list of tables: write [[hook]], also if there is only one"}},
 		{"no TOML", `name = "tool"`, "name =", []string{"2: "}},

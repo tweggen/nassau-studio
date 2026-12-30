@@ -1,5 +1,5 @@
 // Package tomlfile decodes the TOML files of Bahamas strictly: an unknown key is an error, and
-// every error has a line. A list of tables has to be written as one.
+// every error has a line. It is also strict where the decoder is not, see tolerated.
 package tomlfile
 
 import (
@@ -68,24 +68,26 @@ func Decode(file string, data []byte, v any) (Lines, error) {
 	default:
 		problems.Add(diag.Pos{File: file}, "%s", err)
 	}
-	if err := problems.Err(); err != nil {
-		return Lines{file: file}, err
+	if defect != nil || err != nil && unknown == nil {
+		return Lines{file: file}, problems.Err()
 	}
 	lines := locate(file, data)
 	var written any
 	if err := toml.Unmarshal(trimMark(data), &written); err != nil {
 		return lines, err // not possible, because strict has read the same data
 	}
-	plainTables(reflect.TypeOf(v), written, nil, func(key []string) {
-		name := Key(key...)
-		problems.Add(lines.Pos(key...), "%s is a list of tables: write [[%s]], also if there is only one", name, name)
+	reported := map[string]int{} // the entries of a list have the same keys, each at a line of its own
+	tolerated(reflect.TypeOf(v), written, nil, func(key []string, format string, args ...any) {
+		problems.Add(lines.Nth(reported[path(key)], key...), format, args...)
+		reported[path(key)]++
 	})
 	return lines, problems.Err()
 }
 
-// plainTables reports each table that the decoder put into a list as its only entry. It does that with
-// [x] and x.y = 1 where the type wants [[x]], and another reader of the file would not.
-func plainTables(want reflect.Type, written any, key []string, report func(key []string)) {
+// tolerated reports what the decoder accepts and another reader of the file would not:
+//   - a key that is only right without regard to upper and lower case;
+//   - a plain table, [x] or x.y = 1, where the type wants [[x]]. The decoder makes it the only entry of the list.
+func tolerated(want reflect.Type, written any, key []string, report func(key []string, format string, args ...any)) {
 	for want.Kind() == reflect.Pointer {
 		want = want.Elem()
 	}
@@ -93,37 +95,46 @@ func plainTables(want reflect.Type, written any, key []string, report func(key [
 	case []any:
 		if want.Kind() == reflect.Slice {
 			for _, entry := range written {
-				plainTables(want.Elem(), entry, key, report)
+				tolerated(want.Elem(), entry, key, report)
 			}
 		}
 	case map[string]any:
 		if want.Kind() == reflect.Slice {
-			report(key)
+			report(key, "%s is a list of tables: write [[%[1]s]], also if there is only one", Key(key...))
 			return
 		}
 		for _, name := range slices.Sorted(maps.Keys(written)) {
-			if t := typeOf(want, name); t != nil {
-				plainTables(t, written[name], append(slices.Clone(key), name), report)
+			t, known := typeOf(want, name)
+			if t == nil {
+				continue
 			}
+			full := append(slices.Clone(key), name)
+			if name != known {
+				report(full, "unknown key %s: write %s, in lower case", Key(full...), known)
+				continue // what is in it would be reported under a wrong name
+			}
+			tolerated(t, written[name], full, report)
 		}
 	}
 }
 
-// typeOf returns what the decoder reads the key of a table into, or nil if that can be anything. Each
-// field needs a tag that is only the name, such as `toml:"name"`, and embedded fields are not looked into.
-func typeOf(table reflect.Type, key string) reflect.Type {
+// typeOf returns what the decoder reads the key of a table into, and the right spelling of the key. The
+// type is nil if it can be anything or the key is unknown. Each field needs a tag that is only the name,
+// in lower case, such as `toml:"name"`, and embedded fields are not looked into.
+func typeOf(table reflect.Type, key string) (reflect.Type, string) {
 	switch table.Kind() {
 	case reflect.Map:
-		return table.Elem()
+		return table.Elem(), key
 	case reflect.Struct:
+		lower := strings.ToLower(key) // as the decoder does; strings.EqualFold differs for ſ and İ
 		for i := range table.NumField() {
 			field := table.Field(i)
-			if strings.EqualFold(field.Tag.Get("toml"), key) { // the decoder ignores the case too
-				return field.Type
+			if name := field.Tag.Get("toml"); name != "" && name == lower {
+				return field.Type, name
 			}
 		}
 	}
-	return nil
+	return nil, key
 }
 
 // CheckFormat reports a file whose key format is not want. It comes before Decode, because the

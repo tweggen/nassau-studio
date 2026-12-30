@@ -37,7 +37,7 @@ repo = "example/project"
 | `source.binding` | the [binding](bindings.md) in that repository |
 | `params.ADAPTER.NAME` | a parameter of an adapter, by the name the binding gives the adapter; wins over the binding; optional |
 
-- An unknown key is an error.
+- An unknown key is an error. Upper and lower case count, so `Targets` is an unknown key.
 - The order in `targets`, `tags` and `wiring` has no meaning. A name can only be there once. Tags are lower-case words.
 - A parameter is a text on one line and not empty, also if it is a number: `"5"`.
 - **The URL cannot contain a password or a token,** because the file is checked in. `git` gets them from its credential
