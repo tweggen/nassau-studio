@@ -244,14 +244,15 @@ OpenSSH and has to be version 8.1 or newer.
 
 ```bash
 KEY=<path of the private key>
-ssh-keygen -t ed25519 -C "beacon packages" -f "$KEY"
+ssh-keygen -t ed25519 -C "beacon packages" -f "${KEY:?}"
 ```
 
 - **Keep the private key** outside of every repository, in a directory that only you can read, and a copy offline.
 - **Do not load it into `ssh-agent`,** and do not save its passphrase in a keyring. Otherwise every program that runs
   under your account can sign, a coding agent too.
 - **Publish the public key,** the content of the `.pub` file, where your users already trust you, such as your website.
-  If it is only beside the package, whoever can exchange one can exchange both.
+  If it is only beside the package, whoever can exchange one can exchange both. The comment at its end, here
+  `beacon packages`, can stay or go.
 
 Then sign the text and put the signature into the package:
 
@@ -277,7 +278,8 @@ It has a package for claude-code: version 0.1.0, files: 1.
 This check only reads the adapter. It does not prove that a call works.
 ```
 
-The exit code is 0. Without a valid signature it is 1, so this is also the check for your CI.
+The exit code is 0. Without a valid signature it is 1, so with `--signer` this is also the check for your CI. Without
+`--signer`, the command does not look at the signature.
 
 - **The signature says** that your key was used for exactly these files, under this name, version and harness.
 - **It does not say** that the hook is harmless or that somebody has read it. So look at the files before you sign, in a

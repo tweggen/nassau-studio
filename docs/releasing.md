@@ -31,9 +31,9 @@ The workflow [`release.yml`](../.github/workflows/release.yml) then
    write to the repository see a draft.
 
 - **Give a commit only one release tag.** Go takes the highest one as the version, so the build of a lower one stops.
-- **Getting started names the version to install** ([`getting-started.md`](getting-started.md)). Change it in the last
-  pull request before the tag. Tag, sign and publish soon after the merge, because until then its download does not
-  exist.
+- **Two guides name the version:** [Getting started](getting-started.md) and [Checking a release](#checking-a-release).
+  The notes of a release link to the second one as it is at the tag. Change both in the last pull request before the tag.
+  Tag, sign and publish soon after the merge, because until then the download does not exist.
 - **If making the draft failed** for a reason outside the code, start the failed job again. It stops if there is already
   a draft or a release for the tag. A draft can be incomplete, because the upload broke off. Look at it with
   `gh release view v0.4.0`. If one of the seven files is missing, delete the draft with `gh release delete v0.4.0`,
@@ -98,12 +98,13 @@ gh release upload "$VERSION" ../build/SHA256SUMS.sig &&
   gh release view "$VERSION"
 ```
 
-**Publish.** This downloads the draft once more and checks it as it is now. It publishes only if the binaries fit the
-checksums, the signature fits too, and the checksums are those of your own build.
+**Publish.** This downloads the draft once more and checks it as it is now. It publishes only if there are exactly eight
+files, the binaries fit the checksums, the signature fits too, and the checksums are those of your own build.
 
 ```bash
 rm -rf ../last &&
   gh release download "$VERSION" --dir ../last &&
+  [ "$(ls -A ../last | wc -l)" -eq 8 ] &&
   (cd ../last && sha256sum --check --strict SHA256SUMS) &&
   ssh-keygen -Y verify -f release/signers -I bahamas -n bahamas-release \
     -s ../last/SHA256SUMS.sig < ../last/SHA256SUMS &&
@@ -111,14 +112,16 @@ rm -rf ../last &&
   gh release edit "$VERSION" --draft=false --latest
 ```
 
-The last line it prints has to be the address of the release. After anything else, the draft is not published.
+The last line it prints has to be the address of the release. After anything else, the draft is not published. If it
+prints nothing at all, the number of files is wrong.
 
 **Then check the release as a stranger would,** with the commands in [Checking a release](#checking-a-release). They use
 the public download and not your login. So they show that everybody gets the right files, and they find a file that was
 exchanged after the last check. Delete the new directories when you are done.
 
-- **If you start again** and `SHA256SUMS.sig` is already in the draft, first remove it with
-  `gh release delete-asset "$VERSION" SHA256SUMS.sig`. Otherwise `compare.sh` refuses the eighth file.
+- **If you start again,** do it from the first block, which makes a new directory. If `SHA256SUMS.sig` is already in the draft,
+  remove it after that block with `gh release delete-asset "$VERSION" SHA256SUMS.sig`. Otherwise `compare.sh` refuses the
+  eighth file.
 - **If the builds differ, do not sign.** Delete neither the draft nor the tag before you know the reason: they are the
   evidence. Then fix it and release the next version.
 - **Never publish a version again with other content.** If something is wrong, fix it and release the next version.
@@ -134,8 +137,9 @@ exchanged after the last check. Delete the new directories when you are done.
 - **The public key** is in [`release/signers`](../release/signers), in the form that `ssh-keygen` reads, in the notes
   that `release.yml` writes, and in [Getting started](getting-started.md). Its fingerprint is above. A test fails if
   they differ.
-- **If the key is lost,** make a new one and change all these places in one pull request, before the next tag. Releases
-  that are already published keep their signature, and the `release/signers` of their own tag fits it.
+- **If the key is lost,** make a new one and change all these places in one pull request, before the next tag. Say in the
+  notes of the next release that the key is a new one, and why. Releases that are already published keep their signature,
+  and the `release/signers` of their own tag fits it.
 - **If somebody else may have it,** do the same at once. The old signatures then prove nothing any more, so say that in
   the notes of the releases that have one. Whoever wants to be sure repeats the build.
 - **If the key also signs [packages](reference/adapters.md#the-signature),** these need a signature by the new one, and
@@ -196,8 +200,16 @@ This has to print `Good "bahamas-release" signature for bahamas` with the finger
 fit, it stops before the binaries.
 
 The signature shows that the owner's key was used for these files. The key comes from the same place as the files, so
-whoever can change both can deceive you the first time. Keep the key from your first check, and compare it with the one
-of each later version.
+whoever can change both can deceive you the first time. So keep a copy of `release/signers` from your first check outside
+of the clone. For each later version, compare it after the first block above, before you verify the signature. Write the
+path of your copy into the first line:
+
+```bash
+SIGNERS=<path of your copy>
+cmp "${SIGNERS:?}" ../nassau-studio/release/signers && echo "The same key."
+```
+
+If the key is another one, the notes of the release have to say why.
 
 ### Repeating the build
 
