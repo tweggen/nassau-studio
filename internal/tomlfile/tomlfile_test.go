@@ -94,7 +94,6 @@ func TestPlainTableForAList(t *testing.T) {
 		{"\n[entry]\nname = \"a\"\n", "f:2: entry" + message + "entry]], also if there is only one"},
 		{"[entry]\n", "f:1: entry" + message + "entry]], also if there is only one"},
 		{"\nentry.name = \"a\"\n", "f:2: entry" + message + "entry]], also if there is only one"},
-		{"[Entry]\n", "f:1: Entry" + message + "Entry]], also if there is only one"},
 		{"[group.a]\n\n[group.\"b.c\".entry]\nname = \"a\"\n", `f:3: group."b.c".entry` + message + `group."b.c".entry]], also if there is only one`},
 		{"[entry]\n[group.a.entry]\n", "f:1: entry" + message + "entry]], also if there is only one\n" +
 			"f:2: group.a.entry" + message + "group.a.entry]], also if there is only one"},
@@ -108,6 +107,48 @@ func TestPlainTableForAList(t *testing.T) {
 		{"entry = []\n", ""},
 		{"[[group.a.entry]]\nname = \"a\"\n", ""},
 		{"words = [\"a\"]\n[one]\nname = \"a\"\n[any]\nx = [{ y = 1 }]\n", ""},
+	} {
+		var v file
+		got := ""
+		if _, err := Decode("f", []byte(tt.text), &v); err != nil {
+			got = err.Error()
+		}
+		if got != tt.want {
+			t.Errorf("%q gives\n%s\nwant\n%s", tt.text, got, tt.want)
+		}
+	}
+}
+
+func TestKeyInAnotherCase(t *testing.T) {
+	type entry struct {
+		Name string `toml:"name"`
+	}
+	type file struct {
+		Name  string            `toml:"name"`
+		Entry []entry           `toml:"entry"`
+		One   *entry            `toml:"one"`
+		Free  map[string]string `toml:"free"`
+		Group map[string]entry  `toml:"group"`
+		Any   any               `toml:"any"`
+	}
+	for _, tt := range []struct{ text, want string }{
+		{"\nName = \"a\"\n", "f:2: unknown key Name: write name, in lower case"},
+		{"[[entry]]\n[[entry]]\nNAME = \"a\"\n", "f:3: unknown key entry.NAME: write name, in lower case"},
+		{"entry = [{ Name = \"a\" }]\n", "f:1: unknown key entry.Name: write name, in lower case"},
+		{"[[Entry]]\nname = \"a\"\n", "f:1: unknown key Entry: write entry, in lower case"},
+		{"[Entry]\n", "f:1: unknown key Entry: write entry, in lower case"},
+		{"one = { Name = \"a\" }\n", "f:1: unknown key one.Name: write name, in lower case"},
+		{"One.name = \"a\"\n", "f:1: unknown key One: write one, in lower case"},
+		{"[group.\"A.b\"]\n\"Name\" = \"a\"\n", `f:2: unknown key group."A.b".Name: write name, in lower case`},
+		{"name = \"a\"\nName = \"b\"\n", "f:2: unknown key Name: write name, in lower case"},
+		// One run reports them all, also beside a key that is not known in any case.
+		{"Name = \"a\"\nnope = 1\n[Group.a]\n[[entry]]\nNope = 1\n[any]\n[one]\nnaMe = \"a\"\n",
+			"f:1: unknown key Name: write name, in lower case\nf:2: unknown key nope\n" +
+				"f:3: unknown key Group: write group, in lower case\nf:5: unknown key entry.Nope\n" +
+				"f:8: unknown key one.naMe: write name, in lower case"},
+
+		// These names are the user's.
+		{"[free]\nName = \"a\"\nname = \"b\"\n[group.Name]\nname = \"a\"\n[any]\nName = { NAME = 1 }\n", ""},
 	} {
 		var v file
 		got := ""

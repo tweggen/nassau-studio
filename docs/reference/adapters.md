@@ -42,7 +42,7 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
 | … `notes` | notes about how the tool behaves here; optional |
 | … `variant` | another `call` for the case that all arguments in `when` have the given values; optional |
 
-- An unknown key is an error.
+- An unknown key is an error. Upper and lower case count, so `Name` is an unknown key.
 - `variant` is a list of tables. Each one starts with double brackets as above, also if there is only one. With single
   brackets it is an error. An inline array, `variant = [{ … }]`, is the same list.
 - Every argument of a capability is used in a call, used in a `when` or listed in `drops`.
@@ -128,7 +128,7 @@ timeout = 20
 | … `run` | one of `files`, below `hooks/`; it is run by `bash` |
 | … `timeout` | whole seconds, from 1 to 60; required, because a hook makes the user wait |
 
-- An unknown key is an error.
+- An unknown key is an error. Upper and lower case count, so `Name` is an unknown key.
 - **`hook` is a list of tables.** Each one starts with `[[hook]]`, also if there is only one. `[hook]` is an error. An inline
   array, `hook = [{ … }]`, is the same list.
 - **A file is `hooks/<file>` or `skills/<skill>/<path>`.** A path has only the letters `A` to `Z` and `a` to `z`, digits, `.`, `-`, `_`
