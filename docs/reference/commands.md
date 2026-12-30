@@ -113,6 +113,22 @@ of a package is missing or has a defect, it compares nothing else of that packag
 **To remove the packages,** delete `wiring` and `[signers]` in the manifest and run `upgrade`. It removes the entries and
 names the directories to delete.
 
+### Moving from an installer
+
+The installer of a tool may already have written hooks, skills and settings into the checkout, and lines into
+`.gitignore` so that nobody commits them. Do this before the first `upgrade` with `wiring`:
+
+1. **Everybody with a checkout moves private settings** from `.claude/settings.json` to `.claude/settings.local.json`,
+   without the hooks of the installer, and makes sure that Git ignores that file. **This has to be done before the next
+   pull:** if `.claude/settings.json` is ignored, Git overwrites it without a word as soon as a branch brings that file.
+2. **Remove what the installer has written:** its hooks, their entries in `.claude/settings.json`, and its skills.
+   Otherwise the hooks run twice, or `upgrade` stops at a directory without the mark of Bahamas.
+3. **Remove the lines in `.gitignore`** for `.claude/settings.json`, the hooks and the skills, or the new files are
+   missing in every other checkout. Keep the lines for files that the hooks write; `generates` of the package names
+   them.
+4. **Make sure that the installer does not write these files again,** for example with its next update. `check` reports
+   what it puts into a directory of a package, but hooks elsewhere are only counted.
+
 ## Without a manifest
 
 This form never reads a package.

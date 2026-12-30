@@ -322,15 +322,15 @@ a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefor
   the key, an SSH key only for this purpose (owner, 2026-12-29; [P2c plan](05-P2C-WIRING.md), §6). Keyless signing from
   the release workflow was not chosen, because it ties the signer's identity to the code host, and that is to
   change (§7).
-- The repository is public, so anyone can build Bahamas before signing exists. Until it does,
-  releases are marked as pre-releases for evaluation, and `go install` from source is not a
-  supported installation for adopters.
+- Releases are signed from `v0.4.0` on. The workflow makes a draft, and the owner repeats the build, signs its checksums
+  and publishes it ([`releasing.md`](../releasing.md)). The versions before are pre-releases for evaluation and stay
+  unsigned. The repository is public, so anyone can build Bahamas, but `go install` from source is not a supported
+  installation for adopters.
 - Hooks, skills and MCP configuration come only from adapter packages that are versioned, digested
   and signed **by their publisher**. Bahamas's key vouches only for what Bahamas ships. The manifest of
   the repository names the signer it accepts for each adapter, and `sync`, `upgrade` and `check` refuse a
   package signed by anyone else. The binding cannot name it, because it is in the same repository as the
-  package. An adapter that is only text needs no signature ([P2c plan](05-P2C-WIRING.md), §6). Until
-  signing exists, packages are pinned by digest only.
+  package. An adapter that is only text needs no signature ([P2c plan](05-P2C-WIRING.md), §6).
 - The lockfile pins the digests, and `bahamas check` verifies that the checked-in wiring is exactly
   what the pinned packages produce. An upgrade PR changes a pinned digest, never hook text in place.
   This check is the only guard for the checked-in copy. It protects branches that passed CI, not a
@@ -564,3 +564,4 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
   host to move to, and backer that of QBX as the pilot (§7).
 - 2026-12-29: changes from the P2c plan (STU-33), reviewed together with it: what L2 means (§4), the manifest names the
   signer (§6.4), and P2c is hooks, skills and signatures without MCP configuration (§7).
+- 2026-12-30: with `v0.4.0`, as the P2c plan says in its §13: releases and packages are signed (§6.4).

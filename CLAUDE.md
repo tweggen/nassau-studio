@@ -10,8 +10,9 @@ tool-neutral terms, into the instruction files that coding agents read in each r
 [`docs/plan/01-PROCESS-STUDIO.md`](docs/plan/01-PROCESS-STUDIO.md). Its §10 is decided; do not
 reopen it.
 
-**Status: P1, the compiler, and P2a, manifest and lock, are complete** (design §7). No later phase has an approved plan
-yet. Each needs its own plan, approved by the owner, before any code.
+**Status: P1, the compiler, and P2a, manifest and lock, are complete** (design §7). P2c, wiring, has an approved plan,
+[`docs/plan/05-P2C-WIRING.md`](docs/plan/05-P2C-WIRING.md), and is in progress. No other phase has one yet. Each needs its own
+plan, approved by the owner, before any code.
 
 ## What belongs here
 
@@ -85,7 +86,8 @@ go mod tidy -diff           # must print nothing
 - Commands exit with 0 for success and 2 for an error. 1 means the command worked and found
   something to report, such as a difference (plan 02 §1).
 - The version comes from the git tag through Go's build information. Never write one in the source.
-- Only the owner pushes release tags; [`docs/releasing.md`](docs/releasing.md) describes a release.
+- Only the owner pushes release tags, signs releases and publishes them; [`docs/releasing.md`](docs/releasing.md)
+  describes a release. An agent never uses the private key or looks for it.
 - CI runs the same commands on Linux and Windows. The job `ci` succeeds only if all of them do. macOS is
   suspended (STU-40): the code is only compiled and vetted for it, on Linux, and its tests do not run.
 - A new dependency needs a reason in its PR (plan 02 §7).

@@ -7,6 +7,11 @@ that no longer holds stays here, marked with the one that replaces it.
 The design has its own record: [the owner's answers](plan/01-PROCESS-STUDIO.md#10-the-owners-answers) and the plans in
 [`plan/`](plan/). They are not repeated here.
 
+## 2026-12-29: the release workflow stops at a draft on purpose (stated)
+
+The owner signs and publishes by hand, so do not let the workflow do either. The reasons are in the
+[P2c plan](plan/05-P2C-WIRING.md#6-signatures), §6.
+
 ## 2026-12-28: this repository works by a process that Bahamas compiles (stated)
 
 It uses the variant with GitHub only, because everybody who contributes can use those tools. Maintainers have the same

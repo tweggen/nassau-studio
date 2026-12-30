@@ -67,7 +67,10 @@ beacon = "ssh-ed25519 AAAA…"
   who starts a session in the repository. `upgrade` never writes this file.
 - **Without `wiring`,** or with an empty list, no package is read, and `[signers]` is an error.
 - Only `upgrade` takes a change of `wiring`. So the first `upgrade` with it also takes the newest commit of the process.
-- `v0.3.0` and older do not know `wiring` and stop with an error. Update Bahamas on every machine and in CI first.
+- **`wiring` needs Bahamas `v0.4.0` or newer.** Older versions stop with an error. Update it on every machine and in CI
+  first.
+- If an installer has already written hooks or skills into the repository, first read
+  [Moving from an installer](commands.md#moving-from-an-installer).
 
 ## `.bahamas.lock`
 

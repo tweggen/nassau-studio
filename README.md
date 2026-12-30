@@ -3,8 +3,8 @@
 Write your engineering process once. Give every repository a concrete version that its coding
 agents can act on.
 
-> **Status: early development.** There are [pre-releases](https://github.com/tweggen/nassau-studio/releases) for
-> evaluation. They are not signed yet, and the formats may still change.
+> **Status: early development.** The [releases](https://github.com/tweggen/nassau-studio/releases) are signed from `v0.4.0`
+> on. The formats may still change.
 
 ## The problem
 
@@ -30,13 +30,15 @@ files by hand. Replacing a tool should mean editing only the binding.
 
 Bahamas is one static binary. `bahamas sync` writes the compiled files, `bahamas upgrade` does so
 from the newest version of the process, `bahamas check` verifies them in CI, and `bahamas adapter check` checks an
-adapter. It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`.
+adapter. It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`. For Claude Code it can also bring the hooks and
+skills of your tools, from packages that their publishers sign.
 
 - [Getting started](docs/getting-started.md): from nothing to compiled files, in ten minutes
 - [Writing an adapter](docs/writing-an-adapter.md): teach it a tool, also for vendors
 - Reference: [process source](docs/reference/process-source.md), [vocabulary](docs/reference/vocabulary.md),
   [bindings](docs/reference/bindings.md), [adapters](docs/reference/adapters.md), [commands](docs/reference/commands.md),
   [manifest and lock](docs/reference/manifest.md)
+- [Checking a release](docs/releasing.md#checking-a-release): verify the signature, or repeat the build
 
 ## What is planned
 
