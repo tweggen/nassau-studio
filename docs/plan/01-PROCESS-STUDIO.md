@@ -123,21 +123,24 @@ Nassau's process and bindings are its first content, kept in a separate, private
   is then left out; a section without that mark fails the compile, unless the source gives a fallback
   text for the call in question. The binding may then declare
   a **waiver** for that section — a reason, an owner and an expiry — which `explain` and the
-  catalog show. A waiver is the only way a rule is loosened, and it is visible, not silent.
+  catalog show. A waiver is the only way a rule is loosened, and it is visible, not silent. Waivers are not
+  built yet: nobody needs one, and until then such a compile fails ([P2b plan](06-P2B-INIT-AND-OVERLAYS.md), §2).
 - **Binding parameters.** Per repository, in the manifest, under the name of the adapter, e.g.
   `[params.github]` with `repo = "tweggen/cyber"`. The compiler
   refuses a manifest missing a parameter its adapters declare required.
-- **Profile.** Per kind of repository: `service`, `frontend`, `library`, `infra`, `docs`. It
-  sets which tagged sections apply, plus defaults such as which suites to run.
+- **Profile.** Per kind of repository, such as `service`. The process defines it as a set of tags, so it
+  decides which tagged sections apply. Which suites to run stays in the repository's `CLAUDE.md` ([P2b plan](06-P2B-INIT-AND-OVERLAYS.md), §3).
 - **Overlay.** A team or repository may add to the process. An overlay is **additive**: it may
   add rules and may move a declared, ordered parameter in its tightening direction
   (`review.min_rounds` up, `plan.required_above_lines` down). It may not delete or edit source
   text; the compiler rejects that mechanically. Whether an added rule weakens the process is a
-  review question, caught by the overlay PR, not by the compiler.
+  review question, caught by the overlay PR, not by the compiler. Overlays are in the repository of the
+  process, and a repository chooses them in its manifest ([P2b plan](06-P2B-INIT-AND-OVERLAYS.md), §4).
 - **Manifest** (`.bahamas.toml` in a repository) and **lockfile** (`.bahamas.lock`): which process
-  version, binding, binding parameters, profile, adoption level and compile targets, pinned to exact
+  version, binding, binding parameters, profile, overlays and compile targets, pinned to exact
   versions and digests, a digest of each output file, and the Bahamas version that produced the
-  output. Profile and adoption level come with P2b and P2c. A monorepo declares `[[roots]]`, each with its
+  output. Profile and overlays come with P2b. The adoption level is not written down, because it follows from
+  the rest ([P2b plan](06-P2B-INIT-AND-OVERLAYS.md), §2). A monorepo declares `[[roots]]`, each with its
   own profile and binding parameters; compiled output per root uses nested instruction files.
 - **Compiled output.** The concrete files the harnesses read:
   - a `<process>.md` that `CLAUDE.md` imports with `@` (a delimited section is the fallback for
@@ -207,15 +210,16 @@ concern (§5(a), `bahamas init`), not the process's.
 ## 5. The three cases
 
 - **(a) Existing repository.** `bahamas init`:
-  1. detects the stack and any existing `CLAUDE.md`, `AGENTS.md` or Cursor rules;
+  1. detects any existing `CLAUDE.md`, `AGENTS.md` or Cursor rules, the name of the repository and its
+     main branch;
   2. proposes a manifest at L1 and writes the lock;
   3. hands the existing file to an agent session with a fixed prompt that proposes the split.
      Before P5 that session is started by whoever runs `init`; from P5, by the dispatcher.
      `init` itself is deterministic (detect, propose manifest, write lock). The split:
      - process-like rules are flagged for the process or an overlay;
      - repository facts stay;
-     - component-only material is offered to the knowledge binding (`knowledge.import_document`;
-       with thinktank, the `thinktank-extract` import).
+     - component-only material moves to a document in the repository, which is offered to the knowledge
+       binding after the merge (`knowledge.import_document`; with thinktank, the `thinktank-extract` import).
 
   The result is a PR for a human to review, never a direct push.
 - **(b) Workspace.** `bahamas workspace init` writes the workspace manifest. The workspace
@@ -254,7 +258,7 @@ concern (§5(a), `bahamas init`), not the process's.
   - `check --digests-only`: the checked-in files match the output digests in the lock. It needs no
     source, has to be asked for explicitly, and is never a silent fallback for the full check — P2a;
   - `upgrade` (bump the lock and recompile) — P2a;
-  - `init` and `explain <rule>` (where a compiled line came from: source, version, overlay, waiver,
+  - `init` and `explain <file>:<line>` (where a compiled line came from: source, version, overlay,
     dropped arguments) — P2b;
   - `workspace init` — P4;
   - `new` — P6.
@@ -360,9 +364,9 @@ process is the bare compile, for outside contributors and their agents (§9).
 | Phase | Delivers | Gate (done when) |
 |---|---|---|
 | **P0** Bootstrap | this repository on a code host, a tracker project, a knowledge scope; owner answers to §10 | Q1, Q2, Q4–Q8 answered; Q3 provisionally — **met 2026-12-27**: `tweggen/nassau-studio` and `tweggen/nassau-process` on GitHub, YouTrack project STU and its own thinktank, every question answered (§10) |
-| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `bahamas sync`, `bahamas check` and `bahamas adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2c; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers come with overlays in P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
+| **P1** Compiler | source format with capabilities, signatures, placeholders and tagged sections; adapter and binding formats, the adapter format as a published contract with a conformance check (Q5); `bahamas sync`, `bahamas check` and `bahamas adapter check` as a single Go binary (Q3); release packaging, with binaries per platform and checksums from a release workflow, used by cyber's CI (Q5); a small public example process in `nassau-studio`, as test fixture and as the documentation's example; instruction text only, since hooks, skills and MCP configuration are emitted from P2c; three targets (Q4): `<process>.md` imported by `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules/*.mdc`; documentation for adopters outside Nassau (Q5); Nassau's process rewritten as source, compiled under the Crew+thinktank binding and the bare binding (§9), with the sections the bare binding cannot serve marked `optional-if-unbound` in the source (waivers wait, see the row of P2b); the Crew and thinktank adapters that the house binding needs, written in `nassau-process` while the contract is version 0; a measurement of abstract against concrete wording on that source | cyber's checked-in `NASSAU-PROCESS.md` is compiler output; changing one binding row changes only the lines that use it; CI fails on a hand edit; Nassau's process compiles under both bindings to all three targets, and the bare output contains no name or behaviour of an adapter it does not bind (`cru_*`, Crew, thinktank, YouTrack); no literal `gh` command remains in the process source. The change to cyber is a CYB ticket that the owner files, and the gate closes when its PR merges |
 | **P2a** Manifest and lock | `.bahamas.toml`, `.bahamas.lock`, binding parameters per repository, `bahamas check` against the lock and `bahamas check --digests-only`, `upgrade` ([P2a plan](03-P2A-MANIFEST.md)) | backer at L1 by a hand-written manifest instead of its hand-made copy of the process, CI green; `nassau-studio` at L1 on the bare compile, with the digest check green in public CI and the recompile green in `nassau-process`; cyber's pins moved into its lock (a CYB ticket); one new version of the process, at least a minor one, has reached all three through `upgrade` — **met 2026-12-29** with process 1.1.0 |
-| **P2b** Init and overlays | `bahamas init` with the instruction-file split (case a), overlays with the additive check, waivers, profiles, `explain` | a repository adopted at L1 by `bahamas init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
+| **P2b** Init and overlays | `bahamas init` with the instruction-file split (case a), overlays with the additive check, profiles, `explain`; without waivers ([P2b plan](06-P2B-INIT-AND-OVERLAYS.md)) | a repository adopted at L1 by `bahamas init` in one reviewed PR; an overlay that edits or deletes source text is rejected |
 | **P2c** Wiring | hooks and skills for Claude Code (L3), from adapter packages that are signed, versioned and pinned by digest in the lock; signed releases. MCP configuration stays with the tools' installers until a server needs neither a secret nor a path of the machine. It depends on P2a, not on P2b ([P2c plan](05-P2C-WIRING.md)) | `nassau-process` is at L3, with its wiring written by `upgrade` and verified by `check`, and one new version of the package has reached it that way. cyber cannot be that repository, because its hooks are the source of what thinktank publishes ([P2a plan](03-P2A-MANIFEST.md), §9) |
 | **P3** After-merge automation | merge and deploy handlers (§6.2) through the binding | in cyber, a merge moves the ticket to Done and reports the changed paths, with no agent involved; the live revision is recorded on deploy |
 | **P4** Workspaces | workspace manifest, worktree sets, linked PRs (case b) | one ticket that touches two parts of `nassau-suite`, such as QBX and a plugin, runs end to end as one worktree set |
@@ -389,6 +393,7 @@ checked in and passes CI in at least one repository. `nassau-studio` can meet th
 binding, although Nassau's own sessions there work under the house binding (§9), so the gate does
 not show the bare binding in daily use. The stricter alternative, a repository that takes ten
 tickets on the bare binding with no house tooling, was not chosen.
+The same holds for a profile (owner, 2026-12-30; [P2b plan](06-P2B-INIT-AND-OVERLAYS.md), §11).
 
 **A third binding: the code host.** The two P1 bindings differ in tracker, knowledge and hooks,
 but both use GitHub as code host and CI, so P1 never tests whether those capabilities are really
@@ -458,7 +463,8 @@ and model roles arrive as compile targets and binding rows, not as edits to 300 
   reviewed in `nassau-studio`.
 - **Support window.** Process majors N and N-1 are supported; the catalog lists repositories
   outside the window.
-- **Exceptions.** Waivers (§4, Binding) with an expiry are the only exception path.
+- **Exceptions.** Waivers (§4, Binding) with an expiry are the only exception path. Until they are built
+  there is none.
 - **Catalog first.** The catalog is first an inventory — ownership, harness, level — before any
   rollout.
 
@@ -565,3 +571,5 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-29: changes from the P2c plan (STU-33), reviewed together with it: what L2 means (§4), the manifest names the
   signer (§6.4), and P2c is hooks, skills and signatures without MCP configuration (§7).
 - 2026-12-30: with `v0.4.0`, as the P2c plan says in its §13: releases and packages are signed (§6.4).
+- 2026-12-30: changes from the P2b plan (STU-62), reviewed together with it: waivers wait, a profile is only a set of tags, the
+  level is not written down, overlays are in the repository of the process, and what `init` detects (§4, §5, §6.1, §7, §9a).

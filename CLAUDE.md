@@ -11,8 +11,9 @@ tool-neutral terms, into the instruction files that coding agents read in each r
 reopen it.
 
 **Status: P1, the compiler, and P2a, manifest and lock, are complete** (design §7). P2c, wiring, has an approved plan,
-[`docs/plan/05-P2C-WIRING.md`](docs/plan/05-P2C-WIRING.md), and is in progress. No other phase has one yet. Each needs its own
-plan, approved by the owner, before any code.
+[`docs/plan/05-P2C-WIRING.md`](docs/plan/05-P2C-WIRING.md), and is in progress, and so has P2b,
+init and overlays, [`docs/plan/06-P2B-INIT-AND-OVERLAYS.md`](docs/plan/06-P2B-INIT-AND-OVERLAYS.md). No other phase has one yet. Each needs its
+own plan, approved by the owner, before any code.
 
 ## What belongs here
 
