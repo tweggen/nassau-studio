@@ -16,11 +16,13 @@ import (
 
 	"go.nassau-records.de/bahamas/internal/adapter"
 	"go.nassau-records.de/bahamas/internal/binding"
+	"go.nassau-records.de/bahamas/internal/claudesettings"
 	"go.nassau-records.de/bahamas/internal/gitsource"
 	"go.nassau-records.de/bahamas/internal/project"
 	"go.nassau-records.de/bahamas/internal/source"
 	"go.nassau-records.de/bahamas/internal/target"
 	"go.nassau-records.de/bahamas/internal/vocab"
+	"go.nassau-records.de/bahamas/internal/wiring"
 )
 
 // thisVersion is what a lock records. Tests replace it.
@@ -32,7 +34,7 @@ var thisVersion = func() string {
 // repository is a repository with a manifest.
 type repository struct {
 	root     string
-	settings *project.Settings
+	manifest *project.Manifest
 	lock     *project.Lock // nil if there is none yet
 	lockText string
 }
@@ -45,10 +47,10 @@ func openRepository(root, instead string) (*repository, error) {
 	}
 	r := &repository{root: root}
 	var err error
-	if r.settings, err = project.ReadManifest(root); err != nil {
+	if r.manifest, err = project.ReadManifest(root); err != nil {
 		return nil, err
 	}
-	if r.settings == nil {
+	if r.manifest == nil {
 		return nil, fmt.Errorf("%s does not exist; create it%s", filepath.ToSlash(filepath.Join(root, project.ManifestName)), instead)
 	}
 	r.lock, r.lockText, err = project.ReadLock(root)
@@ -61,25 +63,26 @@ func (r *repository) openCache() (*gitsource.Repo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("there is no directory for the cache: %w", err)
 	}
-	return gitsource.Cached(filepath.Join(dir, "bahamas", "git"), r.settings.Source.Git)
+	return gitsource.Cached(filepath.Join(dir, "bahamas", "git"), r.manifest.Source.Git)
 }
 
-// loaded is a process and a binding from one commit, and the lock that belongs to them.
+// loaded is a process, a binding and the packages from one commit, and the lock that belongs to them.
 type loaded struct {
-	process *source.Process
-	binding *binding.Binding
-	lock    project.Lock // without outputs
+	process  *source.Process
+	binding  *binding.Binding
+	packages []*wiring.Package // verified
+	lock     project.Lock      // without outputs
 }
 
 func (r *repository) load(tree *gitsource.Tree, commit string) (*loaded, error) {
 	in := func(err error) error {
 		with := ""
-		if len(r.settings.Params) > 0 {
+		if len(r.manifest.Params) > 0 {
 			with = ", with [params] of " + project.ManifestName
 		}
 		return fmt.Errorf("in commit %s of the source%s:\n%w", commit, with, err)
 	}
-	src := r.settings.Source
+	src := r.manifest.Source
 	dir, err := fs.Sub(tree, src.Process)
 	if err != nil {
 		return nil, in(err)
@@ -90,7 +93,7 @@ func (r *repository) load(tree *gitsource.Tree, commit string) (*loaded, error) 
 	if err != nil {
 		return nil, in(err)
 	}
-	b, err := binding.LoadFS(bindingFiles, src.Binding, r.settings.Overrides(), v)
+	b, err := binding.LoadFS(bindingFiles, src.Binding, r.manifest.Overrides(), v)
 	if err != nil {
 		return nil, in(err)
 	}
@@ -101,27 +104,59 @@ func (r *repository) load(tree *gitsource.Tree, commit string) (*loaded, error) 
 			adapters[name] = bindingFiles.Digests[path.Join(path.Dir(src.Binding), ref, adapter.FileName)]
 		}
 	}
-	return &loaded{p, b, project.Lock{
+	// Not from the recorder, which cannot list a directory.
+	packages, err := r.readPackages(tree, b)
+	if err != nil {
+		return nil, in(err)
+	}
+	if err := r.checkSigners(packageNames(packages)); err != nil {
+		return nil, err
+	}
+	if err := r.verify(packages); err != nil {
+		return nil, in(err)
+	}
+	digests := map[string]string{}
+	for _, p := range packages {
+		digests[p.Name] = project.Digest([]byte(p.Text()))
+	}
+	return &loaded{p, b, packages, project.Lock{
 		Bahamas:  thisVersion(),
-		Settings: *r.settings,
+		Settings: r.manifest.Settings,
 		Commit:   commit,
 		Process:  project.Process{Name: p.Name, Version: p.Version, Output: p.Output, Digest: processFiles.All()},
 		Binding:  project.Binding{Name: b.Name, Digest: bindingFiles.Digests[src.Binding]},
 		Adapters: adapters,
+		Packages: digests,
 	}}, nil
 }
 
-// outputs returns the files of the targets, what is left over from others, and the lock, which
-// comes last.
-func (r *repository) outputs(l *loaded) ([]output, []string, error) {
-	outputs, warnings, err := compileFor(l.process, l.binding, r.settings.Targets, r.settings.Tags, r.root, false)
+// compiled is everything that a repository needs, compared with what it has.
+type compiled struct {
+	outputs  []output // the lock is the last file
+	warnings []string
+	packages []*wiring.Package
+	others   []claudesettings.Entry
+}
+
+// compile returns the files of the targets, what is left over from others, the wiring, and the lock.
+func (r *repository) compile(l *loaded) (*compiled, error) {
+	outputs, warnings, err := compileFor(l.process, l.binding, r.manifest.Targets, r.manifest.Tags, r.root, false)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	next := l.lock
 	next.Outputs = map[string]string{}
 	for _, o := range outputs {
 		next.Outputs[o.Path] = project.Digest([]byte(o.Owned()))
+	}
+	wired, others, err := r.wire(l.packages, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range wired {
+		if o.packaged {
+			next.Outputs[o.Path] = project.Digest([]byte(o.Want))
+		}
 	}
 
 	if r.lock != nil {
@@ -132,23 +167,25 @@ func (r *repository) outputs(l *loaded) ([]output, []string, error) {
 			next = same
 		}
 	}
-	left, err := target.Leftovers(targetProcess(l.process, l.binding), r.settings.Targets, r.earlier(), r.read)
+	left, err := target.Leftovers(targetProcess(l.process, l.binding), r.manifest.Targets, r.earlier(), r.read)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	for _, f := range left {
 		outputs = append(outputs, output{File: f, found: true})
 	}
 	lock := target.File{Path: project.LockName, Want: next.String()}
-	return append(outputs, output{lock, r.lockText, r.lock != nil}), warnings, nil
+	outputs = append(append(outputs, wired...), newOutput(lock, r.lockText, r.lock != nil))
+	return &compiled{outputs, warnings, l.packages, others}, nil
 }
 
-// earlier returns the files that the lock knows.
+// earlier returns the files of targets that the lock knows.
 func (r *repository) earlier() []string {
 	if r.lock == nil {
 		return nil
 	}
-	return append(slices.Collect(maps.Keys(r.lock.Outputs)), r.lock.Process.Output)
+	names := append(slices.Collect(maps.Keys(r.lock.Outputs)), r.lock.Process.Output)
+	return slices.DeleteFunc(names, func(name string) bool { return strings.HasPrefix(name, claudeDir) })
 }
 
 func (r *repository) read(path string) (string, bool, error) { return target.Read(r.root, path) }
@@ -162,10 +199,20 @@ func openLocked(root string) (*repository, error) {
 	return r, err
 }
 
-// otherSource is what a command says if the manifest names another source than the lock.
-const otherSource = "[source] in " + project.ManifestName + " is not the one in " + project.LockName + "; run bahamas upgrade"
-
-func (r *repository) otherSource() bool { return r.lock.Source != r.settings.Source }
+// otherSource says that the lock was made from something else than what the manifest names, or nothing
+// if that is not so.
+func (r *repository) otherSource() string {
+	what := ""
+	switch {
+	case r.lock.Source != r.manifest.Source:
+		what = "[source]"
+	case !slices.Equal(r.lock.Wiring, r.manifest.Wiring):
+		what = "wiring"
+	default:
+		return ""
+	}
+	return fmt.Sprintf("%s in %s is not the one in %s; run bahamas upgrade", what, project.ManifestName, project.LockName)
+}
 
 // lockedTree returns the files of the commit in the lock, and the repository that has them: the clone
 // that j names, or the cache.
@@ -188,16 +235,16 @@ func (r *repository) lockedTree(j job) (*gitsource.Tree, *gitsource.Repo, error)
 }
 
 // compileLocked compiles the files of the commit in the lock.
-func (r *repository) compileLocked(tree *gitsource.Tree) ([]output, []string, error) {
+func (r *repository) compileLocked(tree *gitsource.Tree) (*compiled, error) {
 	l, err := r.load(tree, r.lock.Commit)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if changed := changedSource(*r.lock, l.lock); len(changed) > 0 {
-		return nil, nil, fmt.Errorf("the files of commit %s do not have the digests in %s: %s. Either the lock was edited, or this is not the source it was made from. Restore the lock, or run bahamas upgrade",
+		return nil, fmt.Errorf("the files of commit %s do not have the digests in %s: %s. Either the lock was edited, or this is not the source it was made from. Restore the lock, or run bahamas upgrade",
 			r.lock.Commit, project.LockName, strings.Join(changed, ", "))
 	}
-	return r.outputs(l)
+	return r.compile(l)
 }
 
 // changedSource names the parts of the source whose digests differ.
@@ -211,6 +258,9 @@ func changedSource(a, b project.Lock) []string {
 	}
 	if !maps.Equal(a.Adapters, b.Adapters) {
 		names = append(names, "adapters")
+	}
+	if !maps.Equal(a.Packages, b.Packages) {
+		names = append(names, "packages")
 	}
 	return names
 }
@@ -240,7 +290,7 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stopped(err)
 	}
-	commit, err := from.Latest(r.settings.Source.Ref)
+	commit, err := from.Latest(r.manifest.Source.Ref)
 	if err != nil {
 		return stopped(err)
 	}
@@ -256,12 +306,20 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	if newMajor && !*major {
 		return max(exitProblem, write(stdout, stderr, what+"This is a new major version, so nothing was written. Read what it changes, and then run:\n  bahamas upgrade --major\n"))
 	}
-	outputs, warnings, err := r.outputs(l)
+	c, err := r.compile(l)
 	if err != nil {
 		return stopped(err)
 	}
-	warn(stderr, warnings)
-	report, code, err := writeOutputs(*root, outputs)
+	if err := r.addIgnored(c); err != nil {
+		return stopped(err)
+	}
+	older, err := r.older(l.packages)
+	if err != nil {
+		return stopped(err)
+	}
+	what += older + describeWired(l.packages, true) + listOthers(c.others)
+	warn(stderr, c.warnings)
+	report, code, err := writeOutputs(*root, c.outputs)
 	if err != nil {
 		return stopped(err)
 	}

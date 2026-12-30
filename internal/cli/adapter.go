@@ -143,17 +143,22 @@ func checkAdapter(args []string, stdout, stderr io.Writer) int {
 // describePackage says what a package has. Its signature has been verified if there is a signer.
 func describePackage(b *strings.Builder, p *wiring.Package, signer *sshsig.Key) {
 	fmt.Fprintf(b, "It has a package for %s: version %s, files: %d.\n", p.Harness, p.Version, len(p.Files))
-	for _, h := range p.Hooks {
-		fmt.Fprintf(b, "  hook: %s runs %s\n", h.Event, h.Run)
-	}
-	for _, skill := range p.Skills() {
-		fmt.Fprintf(b, "  skill: %s\n", skill)
-	}
+	listPrograms(b, p)
 	switch {
 	case signer != nil:
 		fmt.Fprintf(b, "  %s is a valid signature by the key %s.\n", wiring.SignatureName, signer.Fingerprint())
 	case p.Signature != nil:
 		fmt.Fprintf(b, "  %s is there, but not verified. To verify it, name the key with --signer.\n", wiring.SignatureName)
+	}
+}
+
+// listPrograms lists what a harness runs or reads because of a package.
+func listPrograms(b *strings.Builder, p *wiring.Package) {
+	for _, h := range p.Hooks {
+		fmt.Fprintf(b, "  hook: %s runs %s\n", h.Event, h.Run)
+	}
+	for _, skill := range p.Skills() {
+		fmt.Fprintf(b, "  skill: %s\n", skill)
 	}
 }
 

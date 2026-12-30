@@ -24,6 +24,7 @@ type Lock struct {
 	Process  Process
 	Binding  Binding
 	Adapters map[string]string // digests, by the name the binding gives the adapter
+	Packages map[string]string // digests of the signed texts, by the name of the adapter itself
 	Outputs  map[string]string // digests, by path
 }
 
@@ -46,6 +47,7 @@ type lockFile struct {
 	Bahamas string   `toml:"bahamas"`
 	Targets []string `toml:"targets"`
 	Tags    []string `toml:"tags"`
+	Wiring  []string `toml:"wiring"`
 	Source  struct {
 		Git     string `toml:"git"`
 		Ref     string `toml:"ref"`
@@ -57,6 +59,7 @@ type lockFile struct {
 	Process  Process                      `toml:"process"`
 	Binding  Binding                      `toml:"binding"`
 	Adapters map[string]string            `toml:"adapters"`
+	Packages map[string]string            `toml:"packages"`
 	Outputs  map[string]string            `toml:"outputs"`
 }
 
@@ -91,10 +94,11 @@ func parseLock(data []byte) (*Lock, error) {
 	l := &Lock{
 		Bahamas: f.Bahamas,
 		Settings: r.settings(manifestFile{
-			Targets: f.Targets, Tags: f.Tags, Params: f.Params,
+			Targets: f.Targets, Tags: f.Tags, Wiring: f.Wiring, Params: f.Params,
 			Source: Source{src.Git, src.Ref, src.Process, src.Binding},
 		}),
-		Commit: src.Commit, Process: f.Process, Binding: f.Binding, Adapters: f.Adapters, Outputs: f.Outputs,
+		Commit: src.Commit, Process: f.Process, Binding: f.Binding,
+		Adapters: f.Adapters, Packages: f.Packages, Outputs: f.Outputs,
 	}
 
 	digest := func(s string, key ...string) {
@@ -125,6 +129,15 @@ func parseLock(data []byte) (*Lock, error) {
 		if l.Adapters[name] != Builtin {
 			digest(l.Adapters[name], "adapters", name)
 		}
+	}
+	if (len(l.Wiring) == 0) != (len(l.Packages) == 0) {
+		r.bad([]string{"packages"}, "and wiring can only be there together")
+	}
+	for _, name := range slices.Sorted(maps.Keys(l.Packages)) {
+		if !syntax.IsWord(name) { // it becomes a part of paths
+			r.bad([]string{"packages", name}, "is not named like an adapter, with a lower-case word")
+		}
+		digest(l.Packages[name], "packages", name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(l.Outputs)) {
 		path(name, "outputs", name)
@@ -161,6 +174,9 @@ func (l Lock) String() string {
 	line("bahamas", l.Bahamas)
 	list("targets", l.Targets)
 	list("tags", l.Tags)
+	if len(l.Wiring) > 0 {
+		list("wiring", l.Wiring)
+	}
 	table("source")
 	line("git", l.Source.Git)
 	line("ref", l.Source.Ref)
@@ -179,6 +195,7 @@ func (l Lock) String() string {
 	line("name", l.Binding.Name)
 	line("sha256", l.Binding.Digest)
 	entries("adapters", l.Adapters, bare)
+	entries("packages", l.Packages, bare)
 	entries("outputs", l.Outputs, syntax.Quote)
 	return b.String()
 }

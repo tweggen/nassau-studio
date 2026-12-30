@@ -28,6 +28,16 @@ The workflow [`release.yml`](../.github/workflows/release.yml) then
 Releases are pre-releases until they are signed. The version is in the binary through the tag; there is no number in
 the source to change.
 
+## Before a release: does Claude Code still run the hooks?
+
+```bash
+release/claude-code.sh
+```
+
+Run this by hand before each release, and after a new version of Claude Code that changes hooks or settings. It wires the example
+package into a throwaway project and shows that a session runs its hook in a fresh clone and in a worktree. It needs a
+`claude` that is signed in and makes two short requests to a cheap model, so it is not in CI.
+
 ## Who can create the tags
 
 A tag ruleset protects them. In the settings of the repository, under *Rules*, *Rulesets*, *New tag ruleset*:

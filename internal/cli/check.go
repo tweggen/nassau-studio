@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.nassau-records.de/bahamas/internal/claudesettings"
 	"go.nassau-records.de/bahamas/internal/project"
 	"go.nassau-records.de/bahamas/internal/target"
 )
@@ -32,12 +33,12 @@ func (j job) checkLocked() (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	if r.otherSource() {
+	if other := r.otherSource(); other != "" {
 		// The lock belongs to something else, so comparing more would say nothing.
-		return result{report: otherSource + ".\n", code: exitProblem}, nil
+		return result{report: other + ".\n", code: exitProblem}, nil
 	}
 	f := findings{}
-	if changed := r.settings.Changed(r.lock.Settings); len(changed) > 0 {
+	if changed := r.manifest.Changed(r.lock.Settings); len(changed) > 0 {
 		f.differs("%s in %s and in %s are not the same.\n\n", strings.Join(changed, " and "), project.ManifestName, project.LockName)
 	}
 
@@ -47,7 +48,7 @@ func (j job) checkLocked() (result, error) {
 			return result{}, err
 		}
 	} else {
-		ref := r.settings.Source.Ref
+		ref := r.manifest.Source.Ref
 		tree, from, err := r.lockedTree(j)
 		contained := true
 		if err == nil && !j.offline {
@@ -66,11 +67,13 @@ func (j job) checkLocked() (result, error) {
 		if !contained {
 			f.notContained(r.lock.Commit, ref, j.checkout)
 		}
-		var outputs []output
-		if outputs, warnings, err = r.compileLocked(tree); err != nil {
+		c, err := r.compileLocked(tree)
+		if err != nil {
 			return result{}, err
 		}
-		f.compare(outputs)
+		warnings = c.warnings
+		f.compare(c.outputs)
+		f.wired(c.packages, c.others)
 		if j.offline {
 			fmt.Fprintf(&f.text, "With --offline it was not tested whether %q of the source contains the commit in %s.\n", ref, project.LockName)
 		}
@@ -137,11 +140,16 @@ func (f *findings) compare(outputs []output) {
 		case o.Blocked:
 		case !o.found:
 			f.differs("%s does not exist.\n\n", o.Path)
-		case !o.Current(o.disk) && o.Path == project.LockName:
+		case !o.same && o.packaged:
+			f.differs("%s does not have the content that belongs there.\n\n", o.Path)
+		case !o.same && o.Path == claudesettings.Path:
+			f.differs("%s does not have the current entries of bahamas.\n\n", o.Path)
+		case !o.same && o.Path == project.LockName:
 			f.differs("%s is not what sync would write:\n%s\n", o.Path, o.Diff(o.disk))
-		case !o.Current(o.disk):
+		case !o.same:
 			f.differs("%s is not what the source compiles to:\n%s\n", o.Path, o.Diff(o.disk))
 			f.other = true
+		case o.packaged:
 		default:
 			f.current(o.Path)
 		}
@@ -154,7 +162,7 @@ func (f *findings) compareDigests(r *repository) error {
 	l := r.lock
 	p := target.Process{Name: l.Process.Name, Version: l.Process.Version, Output: l.Process.Output, Binding: l.Binding.Name}
 	more := maps.Clone(l.Outputs)
-	for _, name := range r.settings.Targets {
+	for _, name := range r.manifest.Targets {
 		file, err := target.Plan(name, p, false, r.read) // without a text, so only for the place and what is to do
 		if err != nil {
 			return err
@@ -181,17 +189,24 @@ func (f *findings) compareDigests(r *repository) error {
 		}
 		f.todo(file)
 	}
+	if err := f.compareInstalled(r, more); err != nil {
+		return err
+	}
 	for _, path := range slices.Sorted(maps.Keys(more)) {
 		f.differs("%s is in [outputs] of %s, but no target writes it.\n\n", path, project.LockName)
 	}
-	left, err := target.Leftovers(p, r.settings.Targets, r.earlier(), r.read)
+	left, err := target.Leftovers(p, r.manifest.Targets, r.earlier(), r.read)
 	if err != nil {
 		return err
 	}
 	for _, file := range left {
 		f.todo(file)
 	}
-	f.text.WriteString("Only the digests in the lock were compared. Whether the lock itself is right, only the check with the source finds out.\n")
+	and := ""
+	if len(l.Packages) > 0 {
+		and = " and the signatures of the packages"
+	}
+	fmt.Fprintf(&f.text, "Only the digests in the lock%s were compared. Whether the lock itself is right, only the check with the source finds out.\n", and)
 	return nil
 }
 

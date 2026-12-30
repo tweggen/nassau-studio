@@ -30,11 +30,17 @@ type job struct {
 	offline               bool // read the locked commit from the cache and contact no server
 }
 
-// output is a file of a target and what is on disk in its place.
+// output is a file that is needed and what is on disk in its place.
 type output struct {
 	target.File
-	disk  string
-	found bool
+	disk     string
+	found    bool
+	same     bool // nothing has to be written
+	packaged bool // a file of a package. Only its bytes count, and a report names it only if it is not the same
+}
+
+func newOutput(f target.File, disk string, found bool) output {
+	return output{File: f, disk: disk, found: found, same: found && f.Current(disk)}
 }
 
 func parseJob(command string, args []string) (job, error) {
@@ -170,7 +176,7 @@ func compileFor(p *source.Process, b *binding.Binding, targets, tags []string, r
 			return nil, nil, err
 		}
 		files = append(files, f)
-		outputs = append(outputs, output{f, disk, found})
+		outputs = append(outputs, newOutput(f, disk, found))
 	}
 	return outputs, append(warnings, target.Warnings(targets, files, outputsOnly)...), nil
 }
@@ -226,14 +232,21 @@ func fromLock(j job) ([]output, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if r.otherSource() {
-		return nil, nil, errors.New(otherSource)
+	if other := r.otherSource(); other != "" {
+		return nil, nil, errors.New(other)
 	}
 	tree, _, err := r.lockedTree(j)
 	if err != nil {
 		return nil, nil, err
 	}
-	return r.compileLocked(tree)
+	c, err := r.compileLocked(tree)
+	if err == nil {
+		err = r.addIgnored(c)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return c.outputs, c.warnings, nil
 }
 
 // writeOutputs writes the files that are not current, all or none, and reports what a person has to
@@ -245,8 +258,10 @@ func writeOutputs(root string, outputs []output) (string, int, error) {
 	for _, o := range outputs {
 		switch {
 		case o.Blocked:
-		case o.found && o.Current(o.disk):
-			fmt.Fprintf(&report, "%s is current.\n", o.Path)
+		case o.same:
+			if !o.packaged {
+				fmt.Fprintf(&report, "%s is current.\n", o.Path)
+			}
 		default:
 			fmt.Fprintf(&report, "%s is written.\n", o.Path)
 			stale = append(stale, o.File)

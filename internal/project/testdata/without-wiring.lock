@@ -1,0 +1,33 @@
+# Written by bahamas. Do not edit; run bahamas upgrade.
+format = 0
+bahamas = "v0.2.0"
+targets = ["claude-md", "cursor-rules"]
+tags = ["a", "b"]
+
+[source]
+git = "https://example.com/process.git"
+ref = "main"
+process = "process"
+binding = "bindings/house.toml"
+commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+[params.github]
+repo = "example/\"quoted\" ü"
+
+[process]
+name = "nassau"
+version = "1.0.0"
+output = "NASSAU.md"
+sha256 = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+
+[binding]
+name = "house"
+sha256 = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+
+[adapters]
+git = "builtin"
+notes = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+
+[outputs]
+".cursor/rules/nassau.mdc" = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+"NASSAU.md" = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"

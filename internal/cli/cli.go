@@ -24,7 +24,8 @@ const usage = `Usage: bahamas <command>
 Commands:
   upgrade             take the newest commit of the source that .bahamas.toml names, write it into
                       .bahamas.lock and compile
-  sync                compile a process and write the files of the targets
+  sync                compile a process and write the files of the targets, and with a manifest also
+                      those of the packages
   check               compile the same and compare it with the files; writes nothing
   adapter check DIR   check the adapter in a directory, and its packages, against the format
   adapter digest DIR  print the text to sign for a package of the adapter in a directory
@@ -38,7 +39,8 @@ Arguments of upgrade, and of sync and check without --process:
   --source DIR        not upgrade: read the commit from this clone of the source and use no network
   --offline           not upgrade: use only what an earlier run has fetched; check then does not test
                       whether the branch or tag of the manifest contains the commit
-  --digests-only      only check: compare with the digests in the lock, without the source
+  --digests-only      only check: compare with the digests in the lock and with the signatures of the
+                      packages, without the source
   --major             only upgrade: accept a new major version of the process
 
 Arguments of sync and check without a manifest:

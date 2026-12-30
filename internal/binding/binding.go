@@ -35,6 +35,10 @@ type Binding struct {
 	Name     string
 	Adapters map[string]string // what the binding names: a directory or a built-in adapter
 
+	// Used has the directories of the adapters that at least one row names, as in Adapters, with the name
+	// that each adapter has itself.
+	Used map[string]string
+
 	rows    map[string]*bound // by group or capability; a nil value is "unavailable"
 	targets map[string]section
 }
@@ -120,7 +124,7 @@ func read(shown string, data []byte, open opener, overrides map[string]string, v
 		return nil, err
 	}
 	r.open(open)
-	b := &Binding{Name: f.Name, Adapters: f.Adapters, rows: r.rows(), targets: f.Targets}
+	b := &Binding{Name: f.Name, Adapters: f.Adapters, Used: r.used(), rows: r.rows(), targets: f.Targets}
 	r.targets()
 	if !syntax.IsWord(f.Name) {
 		r.bad([]string{"name"}, "must be a lower-case word; digits, - and _ may follow the first letter")
@@ -239,6 +243,17 @@ func (r *reader) params(alias string, a *adapter.Adapter) map[string]string {
 		}
 	}
 	return values
+}
+
+func (r *reader) used() map[string]string {
+	used := map[string]string{}
+	for _, alias := range r.file.Bind {
+		ref := r.file.Adapters[alias]
+		if a := r.adapters[alias]; a != nil && !strings.HasPrefix(ref, adapter.BuiltinPrefix) {
+			used[ref] = a.Name
+		}
+	}
+	return used
 }
 
 // rows reads who provides what.
