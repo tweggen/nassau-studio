@@ -127,6 +127,7 @@ func TestKeyInAnotherCase(t *testing.T) {
 		Name  string            `toml:"name"`
 		Entry []entry           `toml:"entry"`
 		One   *entry            `toml:"one"`
+		List  int               `toml:"list"`
 		Free  map[string]string `toml:"free"`
 		Group map[string]entry  `toml:"group"`
 		Any   any               `toml:"any"`
@@ -141,6 +142,11 @@ func TestKeyInAnotherCase(t *testing.T) {
 		{"One.name = \"a\"\n", "f:1: unknown key One: write one, in lower case"},
 		{"[group.\"A.b\"]\n\"Name\" = \"a\"\n", `f:2: unknown key group."A.b".Name: write name, in lower case`},
 		{"name = \"a\"\nName = \"b\"\n", "f:2: unknown key Name: write name, in lower case"},
+		{"[[entry]]\nName = \"a\"\n[[entry]]\nname = \"b\"\n[[entry]]\nName = \"c\"\n",
+			"f:2: unknown key entry.Name: write name, in lower case\nf:6: unknown key entry.Name: write name, in lower case"},
+		// The decoder reads İ as i, and does not read ſ as s.
+		{"\"lİst\" = 1\n", "f:1: unknown key \"lİst\": write list, in lower case"},
+		{"\"liſt\" = 1\n", "f:1: unknown key \"liſt\""},
 		// One run reports them all, also beside a key that is not known in any case.
 		{"Name = \"a\"\nnope = 1\n[Group.a]\n[[entry]]\nNope = 1\n[any]\n[one]\nnaMe = \"a\"\n",
 			"f:1: unknown key Name: write name, in lower case\nf:2: unknown key nope\n" +

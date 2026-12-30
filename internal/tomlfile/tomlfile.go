@@ -76,8 +76,10 @@ func Decode(file string, data []byte, v any) (Lines, error) {
 	if err := toml.Unmarshal(trimMark(data), &written); err != nil {
 		return lines, err // not possible, because strict has read the same data
 	}
+	reported := map[string]int{} // the entries of a list have the same keys, each at a line of its own
 	tolerated(reflect.TypeOf(v), written, nil, func(key []string, format string, args ...any) {
-		problems.Add(lines.Pos(key...), format, args...)
+		problems.Add(lines.Nth(reported[path(key)], key...), format, args...)
+		reported[path(key)]++
 	})
 	return lines, problems.Err()
 }
@@ -124,9 +126,10 @@ func typeOf(table reflect.Type, key string) (reflect.Type, string) {
 	case reflect.Map:
 		return table.Elem(), key
 	case reflect.Struct:
+		lower := strings.ToLower(key) // as the decoder does; strings.EqualFold differs for ſ and İ
 		for i := range table.NumField() {
 			field := table.Field(i)
-			if name := field.Tag.Get("toml"); strings.EqualFold(name, key) {
+			if name := field.Tag.Get("toml"); name != "" && name == lower {
 				return field.Type, name
 			}
 		}

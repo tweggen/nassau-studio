@@ -37,9 +37,9 @@ reviewer = "a subagent with a fresh context that only reads"
 | `params.<name>` | the parameters of the adapter with that name in `adapters` |
 | `targets.<target>.roles` | wording for a role in one target: `claude-md`, `agents-md` or `cursor-rules` |
 
-- Upper and lower case count in keys, so `Name` is an unknown key.
 - An unknown key is an error. So are a parameter that the adapter does not declare, a required one that is
   missing, and a defect in any adapter of `adapters`, also in one that no row uses.
+- Upper and lower case count in keys, so `Name` is an unknown key.
 - A parameter's value and a role's wording are not blank, stand on one line and cannot contain `{{`.
 
 ## Rows
