@@ -72,3 +72,46 @@ plain = [1, 2]
 		}
 	}
 }
+
+func TestPlainTableForAList(t *testing.T) {
+	type entry struct {
+		Name string `toml:"name"`
+	}
+	type file struct {
+		Entry []entry  `toml:"entry"`
+		One   entry    `toml:"one"`
+		Words []string `toml:"words"`
+		Any   any      `toml:"any"`
+		Group map[string]*struct {
+			Entry []entry `toml:"entry"`
+		} `toml:"group"`
+	}
+	const message = " is a list of tables: write [["
+	for _, tt := range []struct{ text, want string }{
+		{"\n[entry]\nname = \"a\"\n", "f:2: entry" + message + "entry]], also if there is only one"},
+		{"[entry]\n", "f:1: entry" + message + "entry]], also if there is only one"},
+		{"\nentry.name = \"a\"\n", "f:2: entry" + message + "entry]], also if there is only one"},
+		{"[Entry]\n", "f:1: Entry" + message + "Entry]], also if there is only one"},
+		{"[group.a]\n\n[group.\"b.c\".entry]\nname = \"a\"\n", `f:3: group."b.c".entry` + message + `group."b.c".entry]], also if there is only one`},
+		{"[entry]\n[group.a.entry]\n", "f:1: entry" + message + "entry]], also if there is only one\n" +
+			"f:2: group.a.entry" + message + "group.a.entry]], also if there is only one"},
+		{"group = { b.entry.name = \"a\", a.entry.name = \"a\" }\n", "f:1: group.a.entry" + message + "group.a.entry]], also if there is only one\n" +
+			"f:1: group.b.entry" + message + "group.b.entry]], also if there is only one"},
+
+		{"[[entry]]\nname = \"a\"\n", ""},
+		{"[[entry]]\n[[entry]]\n", ""},
+		{"entry = [{ name = \"a\" }]\n", ""},
+		{"entry = []\n", ""},
+		{"[[group.a.entry]]\nname = \"a\"\n", ""},
+		{"words = [\"a\"]\n[one]\nname = \"a\"\n[any]\nx = [{ y = 1 }]\n", ""},
+	} {
+		var v file
+		got := ""
+		if _, err := Decode("f", []byte(tt.text), &v); err != nil {
+			got = err.Error()
+		}
+		if got != tt.want {
+			t.Errorf("%q gives\n%s\nwant\n%s", tt.text, got, tt.want)
+		}
+	}
+}

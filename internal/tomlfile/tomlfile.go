@@ -1,10 +1,12 @@
 // Package tomlfile decodes the TOML files of Bahamas strictly: an unknown key is an error, and
-// every error has a line.
+// every error has a line. A list of tables has to be written as one.
 package tomlfile
 
 import (
 	"bytes"
 	"errors"
+	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -69,7 +71,58 @@ func Decode(file string, data []byte, v any) (Lines, error) {
 	if err := problems.Err(); err != nil {
 		return Lines{file: file}, err
 	}
-	return locate(file, data), nil
+	lines := locate(file, data)
+	var written any
+	if err := toml.Unmarshal(trimMark(data), &written); err != nil {
+		return lines, err // not possible, because strict has read the same data
+	}
+	plainTables(reflect.TypeOf(v), written, nil, func(key []string) {
+		name := Key(key...)
+		problems.Add(lines.Pos(key...), "%s is a list of tables: write [[%s]], also if there is only one", name, name)
+	})
+	return lines, problems.Err()
+}
+
+// plainTables reports each table that the decoder put into a list as its only entry. It does that with
+// [x] and x.y = 1 where the type wants [[x]], and another reader of the file would not.
+func plainTables(want reflect.Type, written any, key []string, report func(key []string)) {
+	for want.Kind() == reflect.Pointer {
+		want = want.Elem()
+	}
+	switch written := written.(type) {
+	case []any:
+		if want.Kind() == reflect.Slice {
+			for _, entry := range written {
+				plainTables(want.Elem(), entry, key, report)
+			}
+		}
+	case map[string]any:
+		if want.Kind() == reflect.Slice {
+			report(key)
+			return
+		}
+		for _, name := range slices.Sorted(maps.Keys(written)) {
+			if t := typeOf(want, name); t != nil {
+				plainTables(t, written[name], append(slices.Clone(key), name), report)
+			}
+		}
+	}
+}
+
+// typeOf returns what the decoder reads the key of a table into, or nil if that can be anything.
+func typeOf(table reflect.Type, key string) reflect.Type {
+	switch table.Kind() {
+	case reflect.Map:
+		return table.Elem()
+	case reflect.Struct:
+		for i := range table.NumField() {
+			field := table.Field(i)
+			if strings.EqualFold(field.Tag.Get("toml"), key) { // the decoder ignores the case too
+				return field.Type
+			}
+		}
+	}
+	return nil
 }
 
 // CheckFormat reports a file whose key format is not want. It comes before Decode, because the
