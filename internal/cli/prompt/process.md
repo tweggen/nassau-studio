@@ -29,6 +29,7 @@ paragraph belongs to another class, split the paragraph.
 | a longer text about one component only | Move it to the document about that component in this repository, and leave a line that names the document. |
 | something that looks out of date | Leave it, and ask the owner if it can go. |
 
+- A file that every session loads is an instruction file of step 2 that is not limited to certain paths.
 - The process has a rule only if it says all of it. If the paragraph asks for more, it is stricter.
 - Move only from files that every session loads, and only what is longer than the line that you leave. If the document
   already says the same, remove the paragraph instead, and name the place in the table.
@@ -40,7 +41,8 @@ paragraph belongs to another class, split the paragraph.
 
 ## The table
 
-End your answer with a table for the pull request. Do not write it into a file. A reviewer compares it with your changes.
+End your answer with a table for the pull request, and with what this section asks for below it. Do not write it into a
+file. A reviewer compares it with your changes.
 
 | Column | What it says |
 |---|---|
@@ -59,7 +61,8 @@ End your answer with a table for the pull request. Do not write it into a file. 
 Below the table, name up to ten rules that you kept and that other repositories would need too. They are candidates for
 an overlay, which is an addition that several repositories share.
 
-At the end, compare your changes with the table. Each paragraph that is gone from its place needs its line.
+At the end, compare your changes with the table. Every paragraph that is gone from its file has to be in a line: its own if
+you removed it, that of its block if you moved it.
 <!-- bahamas:if tags="knowledge" -->
 
 Below the table, list the documents that got moved text. After the merge, a person has them imported into

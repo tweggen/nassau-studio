@@ -429,3 +429,8 @@ With the approval, also in the same PR: what "in use" means for a profile (§7).
 - 2026-12-30: Fable round 3: GREEN.
 - 2026-12-30: approved by the owner. The status, the answers (§11) and the meaning of "in use" in the design are
   added. Not reviewed again.
+- 2026-12-31: step 3 differs from §6 in two places, both in its pull request. If `AGENTS.md` imports `CLAUDE.md`, both
+  are targets, because whoever reads only `CLAUDE.md` would not see the process in the other. And the prompt moves less
+  than the table in §6 says, after sessions on copies of two repositories: rules about code stay where they are, only
+  longer texts about a component move, and a rule that stays needs no line in the table. An instruction in the files
+  gets a line only if it is meant for this work. Every removed paragraph still has its line.

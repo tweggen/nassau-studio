@@ -137,7 +137,7 @@ func TestInitFindsParameters(t *testing.T) {
 		"unknown parameter":           {branch: "main", command: "--param git.brunch=x", stops: true, want: "--param git.brunch: the binding bindings/named.toml has no such parameter; it has files.dir, git.branch,"},
 		"unnamed git, main":           {branch: "main", command: "--binding bindings/files.toml", not: "params.git]"},
 		"unnamed git, master":         {branch: "master", command: "--binding bindings/files.toml", stops: true, want: "git.branch has to be main: it is master, from refs/remotes/origin/HEAD. "},
-		"unnamed git, unknown branch": {branch: "main", git: noBranch, command: "--binding bindings/files.toml", stops: true, want: lines},
+		"unnamed git, unknown branch": {branch: "main", git: noBranch, command: "--binding bindings/files.toml", stops: true, want: "If it is main, say so with --param git.branch=main. "},
 		"unnamed git, --param=main":   {branch: "main", git: noBranch, command: "--binding bindings/files.toml --param git.branch=main", not: "params.git]"},
 		"unnamed git, --param":        {branch: "master", command: "--binding bindings/files.toml --param git.branch=master", stops: true, want: lines},
 		"unnamed git, lines":          {branch: "master", command: "--binding bindings/files.toml", stops: true, want: lines},
