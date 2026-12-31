@@ -51,7 +51,7 @@ repo = "example/project"
 - Paths are written with `/`, without `./` in front or `/` at the end. They cannot contain `..` or start with `-`.
 - The process, the overlays, the binding and its adapters have to be in the same repository, or built in. A symbolic link or a
   submodule on the way to one of their files is an error.
-- **`profile` and `source.overlays` need a newer Bahamas than `v0.4.0`.** Older versions stop with an error about an unknown
+- **`profile` and `source.overlays` need Bahamas `v0.5.0` or newer.** Older versions stop with an error about an unknown
   key. Update it on every machine and in CI first.
 - **Look at each change of `profile` and `source.overlays` in a pull request.** They decide which rules apply, like the binding.
 

@@ -17,8 +17,8 @@ It needs a `claude` that is signed in and makes two short requests to a cheap mo
 
 ```bash
 git fetch origin
-git tag -a v0.4.0 -m "v0.4.0" origin/main
-git push origin v0.4.0
+git tag -a v0.5.0 -m "v0.5.0" origin/main
+git push origin v0.5.0
 ```
 
 The workflow [`release.yml`](../.github/workflows/release.yml) then
@@ -36,7 +36,7 @@ The workflow [`release.yml`](../.github/workflows/release.yml) then
   Tag, sign and publish soon after the merge, because until then the download does not exist.
 - **If making the draft failed** for a reason outside the code, start the failed job again. It stops if there is already
   a draft or a release for the tag. A draft can be incomplete, because the upload broke off. Look at it with
-  `gh release view v0.4.0`. If one of the seven files is missing, delete the draft with `gh release delete v0.4.0`,
+  `gh release view v0.5.0`. If one of the seven files is missing, delete the draft with `gh release delete v0.5.0`,
   without `--cleanup-tag`, and start the job again.
 - **The tests do not run on macOS at the moment** (STU-40), neither in CI nor in this workflow. The notes of each
   release say so. If you have run `CGO_ENABLED=0 go test ./...` on a Mac at that commit, change that sentence afterwards.
@@ -49,7 +49,7 @@ terminal, and go on only if it succeeded.
 **Get the tag into a new directory.** The last line has to show the commit that you have tagged.
 
 ```bash
-VERSION=v0.4.0
+VERSION=v0.5.0
 cd "$(mktemp -d)" &&
   git clone --quiet https://github.com/tweggen/nassau-studio.git &&
   cd nassau-studio &&
@@ -164,7 +164,7 @@ release. The signature is for both cases, because it needs the passphrase.
 ## Trying the workflow
 
 - A pull request that changes `release/`, the workflow or `go.mod` runs everything except the job `draft`.
-- `gh workflow run release.yml --ref v0.4.0 -f mismatch=true` changes the second build on purpose. It needs a tag that
+- `gh workflow run release.yml --ref v0.5.0 -f mismatch=true` changes the second build on purpose. It needs a tag that
   is already released, and runs the workflow as it was at that tag. The job `verify` has to fail, and `draft` has to be
   shown as skipped, not as failed: a job that ran would fail too, because the release exists. Up to `v0.3.0` that job is
   called `publish`.
@@ -177,7 +177,7 @@ Anyone can do this. It needs `git`, `curl`, OpenSSH 8.1 or newer and `sha256sum`
 [repeat the build](#repeating-the-build).
 
 ```bash
-VERSION=v0.4.0
+VERSION=v0.5.0
 URL="https://github.com/tweggen/nassau-studio/releases/download/$VERSION"
 cd "$(mktemp -d)" &&
   git clone --quiet https://github.com/tweggen/nassau-studio.git &&

@@ -64,7 +64,7 @@ A parameter such as `branch = { default = "main", detect = "default-branch" }` c
 | `default-branch` | the branch that `refs/remotes/origin/HEAD` names. A clone has it, many other checkouts do not; `git remote set-head origin --auto` sets it |
 
 - Both only find names of ASCII letters, digits, `.`, `_`, `-` and `/`, because they become part of commands and others can have chosen them.
-- `detect` needs a newer Bahamas than `v0.4.0`. Older versions stop with an error about an unknown key.
+- `detect` needs Bahamas `v0.5.0` or newer. Older versions stop with an error about an unknown key.
 
 ## Texts
 

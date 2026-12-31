@@ -1,8 +1,11 @@
 # Getting started
 
 You write a small process, say which tools you use, and compile both into the files that coding agents read. It takes
-about ten minutes. Every file and command of steps 2 to 4, and of step 6 up to its `check`, is run by a test, exactly as
-printed here. Only the ids of commits differ.
+about ten minutes. Every file and command of steps 2 to 4, and those of steps 6 and 7 whose output is shown, are run by a
+test, exactly as printed here. Only the ids of commits differ.
+
+**If your organisation already has a process** in a repository of its own, install Bahamas (step 1) and go on with
+[step 7](#7-bring-the-process-into-an-existing-repository).
 
 ## 1. Install
 
@@ -10,7 +13,7 @@ Every [release](https://github.com/tweggen/nassau-studio/releases) has a binary 
 checksums, and a signature of that file. On Linux with an Intel or AMD processor, in an empty directory:
 
 ```bash
-VERSION=v0.4.0
+VERSION=v0.5.0
 URL="https://github.com/tweggen/nassau-studio/releases/download/$VERSION"
 echo 'bahamas namespaces="bahamas-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFD71HB4RO5Qkz9qv+u5HEVaiujAf9fX1cl9h9txoaXa' > signers
 curl -fsSL --remote-name-all "$URL/bahamas_${VERSION}_linux_amd64" "$URL/SHA256SUMS" "$URL/SHA256SUMS.sig" &&
@@ -149,12 +152,12 @@ process and the binding.
 ## 5. Check in CI
 
 Run the same `check` in CI. It fails when somebody edits a compiled file by hand, or changes the process without
-compiling it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.4.0_linux_amd64` from
+compiling it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.5.0_linux_amd64` from
 the `SHA256SUMS` that you have verified in step 1, so that nobody can exchange the binary unnoticed:
 
 ```yaml
 - run: |
-    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.4.0/bahamas_v0.4.0_linux_amd64"
+    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.5.0/bahamas_v0.5.0_linux_amd64"
     echo "<CHECKSUM>  bahamas" | sha256sum --check --strict
     chmod +x bahamas
     ./bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md
@@ -197,8 +200,7 @@ HARBOUR-PROCESS.md is current.
 ```
 
 The exit code is 0. The two files are current because step 4 has compiled the same text. The new file `.bahamas.lock` says
-exactly which commit was compiled. In a repository that has none of these files yet, the first `upgrade` writes them and
-asks for the line in `CLAUDE.md`, as `sync` did in step 4.
+exactly which commit was compiled.
 
 ```bash
 bahamas check
@@ -211,7 +213,27 @@ HARBOUR-PROCESS.md is current.
 ```
 
 The exit code is 0. Commit the manifest, the lock and the compiled files. The directories `process` and `bindings` are not
-needed here any more, but keep them until you have done step 7.
+needed here any more, but keep them until you have done step 9.
+
+Whoever wonders why a line is there, asks for its origin:
+
+```bash
+bahamas explain HARBOUR-PROCESS.md:8
+```
+
+```text
+HARBOUR-PROCESS.md:8 is in §1, tickets
+  text     process/process.md:7, harbour 1.0.0, commit 4f2a9c81d07e
+  only if  -
+  uses     {{tracker.claim}}: row tracker of bindings/github.toml, adapter github 0.3.0
+               repo: params.github of .bahamas.toml
+           {{tracker.claim.note.holder}}: row tracker of bindings/github.toml, adapter github 0.3.0
+               repo: params.github of .bahamas.toml
+  dropped  -
+```
+
+The exit code is 0. So the sentence is in `process/process.md`, its commands come from the adapter `github`, and the name of
+the repository is in your manifest. `bahamas explain` without a line lists what is not in the files, and why.
 
 From now on:
 
@@ -243,7 +265,126 @@ From now on:
 
 [The manifest and the lock](reference/manifest.md) describes both files.
 
-## 7. Replace a tool
+## 7. Bring the process into an existing repository
+
+The process of step 6 now also has to apply in `https://github.com/example/lantern`. That repository already tells its
+agents what to do, and some of it is about how work is done.
+
+`CLAUDE.md`:
+
+```markdown
+# Lantern
+
+Lantern shows the weather. Build it with `make`.
+
+Write everything that has to be done into `TODO.txt`.
+```
+
+In the root of a clone, on a new branch:
+
+```bash
+bahamas init --git https://github.com/example/process --binding bindings/github.toml
+```
+
+```text
+Instruction files:
+  CLAUDE.md: 115 bytes
+
+Chosen for .bahamas.toml:
+  targets: claude-md, because of the files above
+  source.git: https://github.com/example/process, from --git
+  source.ref: main, by default
+  source.process: process, by default
+  source.binding: bindings/github.toml, from --binding
+  git.branch: main, from refs/remotes/origin/HEAD; it applies without a line in the manifest
+  github.repo: example/lantern, from the address of the remote origin; without it, example/harbour would apply
+
+The first version here is harbour 1.0.0 (commit 4f2a9c81d07e).
+.bahamas.toml is written.
+HARBOUR-PROCESS.md is written.
+.bahamas.lock is written.
+
+To do by hand: add this line to CLAUDE.md, between blank lines and outside of code and comments, or Claude Code will not load HARBOUR-PROCESS.md:
+
+@HARBOUR-PROCESS.md
+
+The old instructions still say in their own words how work is done. This prints a prompt for an agent that divides them:
+  bahamas init --prompt
+```
+
+The exit code is 1, because something is left for you. `init` has written the manifest and then done the first `upgrade`.
+It has found the name of the repository in the address of its remote `origin`, and the target in the files that are there.
+Check these values: in a clone of a fork, for example, the name is that of the fork.
+
+Put the line into your file, as `init` says:
+
+`CLAUDE.md`:
+
+```markdown
+# Lantern
+
+@HARBOUR-PROCESS.md
+
+Lantern shows the weather. Build it with `make`.
+
+Write everything that has to be done into `TODO.txt`.
+```
+
+```bash
+bahamas check
+```
+
+```text
+HARBOUR-PROCESS.md is current.
+.bahamas.lock is current.
+```
+
+The exit code is 0.
+
+**Now the old rules have to go,** or agents read two answers to one question: here the process keeps tickets on GitHub, and
+the old text keeps them in a file. In a short file you see that yourself. For a long one, `bahamas init --prompt` prints a
+prompt. Give it to a coding agent in this repository. The agent then
+
+- leaves what is about your code, and what is stricter than the process or adds to it;
+- removes what the process already says, and moves long texts about one component into the documents about them;
+- leaves what contradicts the process, and asks you;
+- ends with a table of what was removed or moved, and of its questions. It does not commit anything.
+
+Compare the table with the changes, answer the questions, and put the table into the pull request. An agent can overlook
+a rule, and the files may contain text that others have written. So let it work with the permissions that you would give
+it for any other change.
+
+If `init` stops, it has written nothing and says why. Two cases are common:
+
+- **There is no `CLAUDE.md`, `AGENTS.md` or Cursor rule yet:** [choose a target](#which-targets) with `--target`.
+- **The main branch is not called `main`:** the binding has to name the adapter `git`, with `git = "builtin:git"` under
+  `[adapters]` and `workspace = "git"` under `[bind]`. `init` then sets the parameter `branch` of this repository. In the
+  text of the process, write `{{workspace.main_branch}}` instead of the name.
+
+[`commands.md`](reference/commands.md#starting-in-a-repository) has all arguments and rules of `init`.
+
+## 8. When repositories differ
+
+Your repositories will not all need the same. Take the first of these that fits:
+
+| What differs | Where it goes |
+|---|---|
+| a value, such as the name of the repository or of its main branch | `params` in the manifest |
+| a rule that only one repository needs | the text of that repository, in its `CLAUDE.md` or `AGENTS.md`, outside of what Bahamas writes |
+| a rule for one kind of repository, such as those that are deployed | a [profile](reference/process-source.md#profiles). The process marks the rule with a tag, and the profile sets the tag |
+| an addition that several repositories share, but not all | an [overlay](reference/overlays.md), a directory beside the process |
+
+- A repository chooses with `profile = "service"` and, under `[source]`, `overlays = ["overlays/security"]` in its
+  manifest, or with `--profile` and `--overlay` when it starts with `init`.
+- **As soon as a process has profiles, each repository has to choose one.** So the version that brings the first ones is a new
+  major version.
+- **An overlay can only add rules or make a number stricter.** It cannot delete or change what the process says. If a rule
+  does not fit a repository, change the process, for example with a profile.
+
+After a change in the manifest, run `bahamas sync`. If the change needs `bahamas upgrade`, as one under `[source]` does, it
+stops and says so.
+
+## 9. Replace a tool
 
 Suppose you give up GitHub Issues for a tool of your own that has no adapter yet. [Writing an adapter](writing-an-adapter.md)
 goes on from here, with the directories `process` and `bindings` that you still have. Only the binding changes, not the
@@ -271,4 +412,4 @@ Afterwards,
 
 [`commands.md`](reference/commands.md) has all the details.
 
-[`examples/process`](https://github.com/tweggen/nassau-studio/tree/main/examples/process) is a larger process that uses every feature.
+[`examples`](https://github.com/tweggen/nassau-studio/tree/main/examples) has a larger process, with bindings, adapters and an overlay.
