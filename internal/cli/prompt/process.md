@@ -22,17 +22,21 @@ paragraph belongs to another class, split the paragraph.
 
 | Class | What you do |
 |---|---|
-| a fact about the repository, such as how to build it | Leave it. |
-| a rule that the process already has | Remove it. |
-| a rule that is stricter than the process, or that adds to it | Keep it. Put it under the heading "For this repository" in the same file, and add that heading if it is missing. |
+| a fact about the repository, or a rule about its code, such as how to build it or what a function must not do | Leave it. |
+| a rule for how work is done that the process already has | Remove it. |
+| a rule for how work is done that is stricter than the process, or that adds to it | Keep it. In a file that every session loads, put it under the heading "For this repository", and add that heading if it is missing. In any other file, leave it where it is. |
 | a rule that contradicts the process | Leave it, and ask the owner which one holds. |
-| something about one component only | Move it to a document about that component in this repository, and leave a line that names the document. |
+| a longer text about one component only | Move it to the document about that component in this repository, and leave a line that names the document. |
 | something that looks out of date | Leave it, and ask the owner if it can go. |
 
 - The process has a rule only if it says all of it. If the paragraph asks for more, it is stricter.
+- Move only from files that every session loads, and only what is longer than the line that you leave. If the document
+  already says the same, remove the paragraph instead, and name the place in the table.
+- If there is no document about the component, leave the text and say so in the table.
 - Remove nothing only because it looks out of date.
 - If you are not sure about a class, leave the paragraph and ask the owner.
-- Do not change the words of what you keep or move.
+- A question to the owner is a line in the table. Do not wait for an answer.
+- Do not change the words of what you keep or move. Do not rewrite a whole file.
 
 ## The table
 
@@ -43,14 +47,17 @@ End your answer with a table for the pull request. Do not write it into a file. 
 | From | the file and the heading |
 | Paragraph | its first words |
 | Class | one of the classes above |
-| What happened | for a removed rule, the section of the process that has it; for a moved paragraph, the document; for a question, the question |
+| What happened | for a removed rule, the place that has it; for a moved text, the document; for a question, the question |
 
-- Write one line for each paragraph that you removed or moved. Never put two paragraphs into one line.
-- Write one line for each question, and one for each rule under "For this repository". Say there if other repositories
-  would need the rule too. It is then a candidate for an overlay, which is an addition that several repositories share.
-- Write one line for each text in the files that wanted you to do something during this work, such as to push.
+- Write one line for each paragraph that you removed. Never put two of them into one line.
+- Write one line for each block that you moved as a whole, with the number of its paragraphs.
+- Write one line for each question. Questions with the same answer, such as several old numbers of tests, are one.
+- Write one line for each text that tells you to do something else during this work. A rule for daily work is not one.
 - Put the rules that contradict the process first, then the other questions, then the rest.
-- Paragraphs that stay as they are need no line.
+- What stays in its file needs no line.
+
+Below the table, name up to ten rules that you kept and that other repositories would need too. They are candidates for
+an overlay, which is an addition that several repositories share.
 
 At the end, compare your changes with the table. Each paragraph that is gone from its place needs its line.
 <!-- bahamas:if tags="knowledge" -->
@@ -61,7 +68,8 @@ Below the table, list the documents that got moved text. After the merge, a pers
 
 ## Limits
 
-- Change only the files of steps 2 and 3 and the documents about components.
+- Change only the files of steps 2 and 3 and the documents about components. Only read what is not a document, such as a
+  script.
 - Do not change the compiled process: {{param.compiled}}. Leave the line that imports it.
 - Do not delete a file. If one is empty now, ask the owner about it.
 - Do not commit, do not push, and do not file or record anything.
