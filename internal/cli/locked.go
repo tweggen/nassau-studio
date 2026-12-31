@@ -211,9 +211,12 @@ func (r *repository) earlier() []string {
 
 func (r *repository) read(path string) (string, bool, error) { return target.Read(r.root, path) }
 
+// orArguments is what sync and check can do without a manifest.
+const orArguments = ", or name a process and a binding with --process, --binding and --target"
+
 // openLocked opens a repository with a manifest and a lock.
-func openLocked(root string) (*repository, error) {
-	r, err := openRepository(root, ", or name a process and a binding with --process, --binding and --target")
+func openLocked(root, instead string) (*repository, error) {
+	r, err := openRepository(root, instead)
 	if err == nil && r.lock == nil {
 		err = fmt.Errorf("there is no %s yet; run bahamas upgrade", project.LockName)
 	}
@@ -255,8 +258,26 @@ func (r *repository) lockedTree(j job) (*gitsource.Tree, *gitsource.Repo, error)
 	return tree, from, err
 }
 
-// compileLocked compiles the files of the commit in the lock.
-func (r *repository) compileLocked(tree *gitsource.Tree) (*compiled, error) {
+// openSource opens a repository and reads the commit in its lock. It is for commands that can do nothing if
+// the manifest names another source.
+func openSource(j job, instead string) (*repository, *loaded, error) {
+	r, err := openLocked(j.out, instead)
+	if err != nil {
+		return nil, nil, err
+	}
+	if other := r.otherSource(); other != "" {
+		return nil, nil, errors.New(other)
+	}
+	tree, _, err := r.lockedTree(j)
+	if err != nil {
+		return nil, nil, err
+	}
+	l, err := r.loadLocked(tree)
+	return r, l, err
+}
+
+// loadLocked reads the files of the commit in the lock.
+func (r *repository) loadLocked(tree *gitsource.Tree) (*loaded, error) {
 	l, err := r.load(tree, r.lock.Commit)
 	if err != nil {
 		return nil, err
@@ -265,7 +286,7 @@ func (r *repository) compileLocked(tree *gitsource.Tree) (*compiled, error) {
 		return nil, fmt.Errorf("the files of commit %s do not have the digests in %s: %s. Either the lock was edited, or this is not the source it was made from. Restore the lock, or run bahamas upgrade",
 			r.lock.Commit, project.LockName, strings.Join(changed, ", "))
 	}
-	return r.compile(l)
+	return l, nil
 }
 
 // changedSource names the parts of the source whose digests differ.

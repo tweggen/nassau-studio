@@ -19,7 +19,7 @@ import (
 	"go.nassau-records.de/bahamas/internal/vocab"
 )
 
-// job is what sync and check are asked to compile. If it names no process, the manifest and the
+// job is what sync, check and explain are asked to compile. If it names no process, the manifest and the
 // lock do.
 type job struct {
 	checkout              string // a clone to read the locked commit from
@@ -31,6 +31,8 @@ type job struct {
 	outputsOnly           bool
 	digestsOnly           bool // check: compare with the lock alone, without the source
 	offline               bool // read the locked commit from the cache and contact no server
+
+	line string // explain: such as AGENTS.md:12; empty if none is given
 }
 
 // output is a file that is needed and what is on disk in its place.
@@ -40,6 +42,8 @@ type output struct {
 	found    bool
 	same     bool // nothing has to be written
 	packaged bool // a file of a package. Only its bytes count, and a report names it only if it is not the same
+
+	origin *compile.Origin // of the text in the file of a target; otherwise nil
 }
 
 func newOutput(f target.File, disk string, found bool) output {
@@ -98,7 +102,12 @@ func parseJob(command string, args []string) (job, error) {
 		j.params[name] = value
 		return nil
 	})
-	if err := set.Parse(args); err != nil {
+	err := set.Parse(args)
+	if command == "explain" && err == nil && set.NArg() > 0 {
+		j.line = set.Arg(0)
+		err = set.Parse(set.Args()[1:]) // The line can stand before the flags.
+	}
+	if err != nil {
 		return job{}, err
 	}
 	if set.NArg() > 0 {
@@ -123,6 +132,8 @@ func parseJob(command string, args []string) (job, error) {
 		return job{}, errors.New("--offline cannot be used with --source or --digests-only, which contact no server either")
 	case other == "":
 		return j, nil
+	case command == "explain":
+		return job{}, fmt.Errorf("--%s is for a repository without a manifest, and explain needs one", other)
 	case j.checkout != "" || j.digestsOnly || j.offline:
 		return job{}, fmt.Errorf("--source, --offline and --digests-only are for a repository with a manifest and cannot be used with --%s", other)
 	case j.process == "":
@@ -215,7 +226,9 @@ func compileFor(p *source.Process, b *binding.Binding, targets, tags []string, r
 			return nil, nil, err
 		}
 		files = append(files, f)
-		outputs = append(outputs, newOutput(f, disk, found))
+		o := newOutput(f, disk, found)
+		o.origin = result.Origin
+		outputs = append(outputs, o)
 	}
 	return outputs, append(warnings, target.Warnings(targets, files, outputsOnly)...), nil
 }
@@ -227,7 +240,7 @@ type result struct {
 	warnings []string
 }
 
-// runJob does what sync and check have in common.
+// runJob does what sync, check and explain have in common.
 func runJob(name string, args []string, stdout, stderr io.Writer, stopped string, do func(job) (result, error)) int {
 	j, err := parseJob(name, args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -267,18 +280,11 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 
 // fromLock compiles the commit in the lock for sync.
 func fromLock(j job) ([]output, []string, error) {
-	r, err := openLocked(j.out)
+	r, l, err := openSource(j, orArguments)
 	if err != nil {
 		return nil, nil, err
 	}
-	if other := r.otherSource(); other != "" {
-		return nil, nil, errors.New(other)
-	}
-	tree, _, err := r.lockedTree(j)
-	if err != nil {
-		return nil, nil, err
-	}
-	c, err := r.compileLocked(tree)
+	c, err := r.compile(l)
 	if err == nil {
 		err = r.addIgnored(c)
 	}

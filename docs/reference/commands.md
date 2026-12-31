@@ -19,6 +19,7 @@ All of them compile a [process](process-source.md) with a [binding](bindings.md)
 - **Without one**, or to try something else, the arguments name everything. A manifest is then ignored. Any argument
   other than `--out`, `--source`, `--offline`, `--digests-only` and `--major` chooses this form.
 
+[`bahamas explain`](#bahamas-explain) says where a line of a compiled file comes from.
 `bahamas adapter check` and `bahamas adapter digest` are described with the [adapters](adapters.md#checking-an-adapter).
 `bahamas version` prints the version, and
 `bahamas help` a summary.
@@ -158,6 +159,34 @@ This form never reads a package.
 | 0 | all files are written or already current | all files are current |
 | 1 | the same, but something has to be done by hand; or `upgrade` found a new major version and wrote nothing | something differs, also in the lock, or has to be done by hand |
 | 2 | an error; nothing has changed | an error |
+
+## `bahamas explain`
+
+```
+bahamas explain [FILE:LINE] [--source DIR | --offline] [--out DIR]
+```
+
+It compiles the commit in the lock, like `sync`, and writes nothing. It is only for a repository with a manifest, and
+the arguments have the same meaning as [there](#with-a-manifest). **The output is for people and has no fixed format.** Do
+not let a program read it.
+
+**With a line,** such as `bahamas explain AGENTS.md:71`, it says:
+
+- in which section the line is, and in which line of the process or of an overlay its text stands;
+- which tags and capabilities decide whether the line is there;
+- what has replaced each placeholder: the row of the binding, the adapter, and where the parameters in its text are set;
+- what was dropped: arguments that the adapter lists in [`drops`](adapters.md), and notes that nobody supplies.
+
+`FILE` is written as in the messages of `sync`, relative to the root of the repository. In `AGENTS.md`, only the lines between
+the markers can be explained. Blank lines outside of code and the lines that Bahamas itself puts around the text have no source.
+
+**Without a line,** it lists what is not in the files, with the reason: each part that was left out, each line of which
+nothing is left, and each dropped argument and note. It also lists what overlays have added, and where.
+
+**If a file is not what the commit in the lock gives,** `explain` stops, because the lines would be wrong. `check` shows the
+difference. With a line, only its file is compared; without one, the files of all targets.
+
+The exit code is 0, or 2 for an error.
 
 ## Targets
 
