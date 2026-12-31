@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"go.nassau-records.de/bahamas/internal/diag"
 	"go.nassau-records.de/bahamas/internal/vocab"
@@ -59,6 +60,20 @@ func expect(t *testing.T, err error, want ...string) {
 		if p.Pos.String() != place || !strings.Contains(p.Message, message) {
 			t.Errorf("problem %d is\n  %s\nwant\n  %s", i+1, p.Error(), want[i])
 		}
+	}
+}
+
+// The time grew with the square of the number of problems: these took 13 seconds.
+func TestManyProblems(t *testing.T) {
+	const n = 100_000
+	start := time.Now()
+	_, err := load(validManifest, map[string]string{"a.md": strings.Repeat("{{tracker.nope}}\n", n)})
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("reading took %s", took)
+	}
+	var problems diag.Problems
+	if !errors.As(err, &problems) || len(problems) != n {
+		t.Errorf("%d problems, want %d", len(problems), n)
 	}
 }
 
@@ -250,6 +265,8 @@ func TestText(t *testing.T) {
 		{"closed by a shorter fence", "````\n```\n", []string{"src/a.md:1: not closed"}},
 		{"closed by the other mark", "```\n~~~\n", []string{"src/a.md:1: not closed"}},
 		{"closed by a fence with text", "```\n``` sh\n", []string{"src/a.md:1: not closed"}},
+		{"closed by a fence with a no-break space", "```\n```\u00a0\n", []string{"src/a.md:1: not closed"}},
+		{"closed by a fence with a space and a tab", "```\n``` \t\n", nil},
 		{"closed by a longer fence", "~~~ sh\n~~~~~  \n<!-- bahamas:end -->", []string{"src/a.md:3: no open block"}},
 		{"three backticks as a code span", "```a``` is text\n<!-- bahamas:end -->", []string{"src/a.md:2: no open block"}},
 		{"fence in a list item's first line", "- ```sh\n  x\n  ```", []string{"src/a.md:1: own line", "src/a.md:3: not closed"}},

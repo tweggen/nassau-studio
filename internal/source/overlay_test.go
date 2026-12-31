@@ -134,6 +134,7 @@ func TestOverlayText(t *testing.T) {
 		{"block not closed", add + "<!-- bahamas:if tags=deploys -->\nx" + end, []string{"over/o.md:1: the block that starts here is not closed"}},
 		{"block in a section not closed", own + "<!-- bahamas:if tags=deploys -->\nx", []string{"over/o.md:3: the block that starts here is not closed"}},
 		{"code not closed", add + "```\nx" + end, []string{"over/o.md:1: the block that starts here is not closed", "over/o.md:2: the code block that starts here is not closed"}},
+		{"code closed with another blank", add + "```\nx\n```\u00a0" + end, []string{"over/o.md:1: the block that starts here is not closed", "over/o.md:2: the code block that starts here is not closed"}},
 
 		// Names
 		{"id of the process", "## A\n<!-- bahamas:section id=one -->\n", []string{"over/o.md:2: section: the id one is already used at src/a.md:2"}},
@@ -244,7 +245,6 @@ func TestPartsStandAlone(t *testing.T) {
 		{"end of the code after a tab", "```\na\n\t```", 3, code},
 		{"tab in a code block", "```\n\ta\n```", 0, ""},
 		{"tab after a list marker", "a\n\n- \t[a]: /b", 3, "a tab can only stand in a code block"},
-		{"end of the code with another blank", "```\na\n```\u00a0", 1, "is not closed in this part"},
 
 		{"escape character", "a \x1b[2K", 1, control},
 		{"text in the other direction", "a \u202e b", 1, control},
@@ -275,6 +275,17 @@ func TestPartsStandAlone(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// In a compiled text, where nothing has looked for the end of code blocks before.
+func TestCodeClosedWithAnotherBlank(t *testing.T) {
+	var got []string
+	StandsAlone([]string{"```", "a", "```\u00a0"}, false, func(i int, defect string) {
+		got = append(got, strconv.Itoa(i)+": "+defect)
+	})
+	if len(got) != 1 || !strings.HasPrefix(got[0], "0: ") || !strings.Contains(got[0], "is not closed in this part") {
+		t.Errorf("got %q", got)
 	}
 }
 

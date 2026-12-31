@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"go.nassau-records.de/bahamas/internal/diag"
 	"go.nassau-records.de/bahamas/internal/source"
@@ -274,6 +275,37 @@ func TestCompileRejects(t *testing.T) {
 				if !strings.HasPrefix(p.Error(), tt.want[i]) {
 					t.Errorf("problem %d is\n  %s\nwant\n  %s", i+1, p.Error(), tt.want[i])
 				}
+			}
+		})
+	}
+}
+
+// The time grew with the cube of the depth, and for what is left out with its square: these took more than a minute
+// and 19 seconds.
+func TestDeepBlocks(t *testing.T) {
+	tests := []struct {
+		name, needs string
+		n, want     int // blocks and lines
+	}{
+		{"all there", "tracker.claim", 6000, 6000},
+		{"all left out", "knowledge.brief", 24000, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := binding()
+			b.calls["tracker.claim"], b.calls["knowledge.brief"] = "claim", "-"
+			text := strings.Repeat("<!-- bahamas:optional-if-unbound needs=\""+tt.needs+"\" -->\n- {{tracker.claim ticket=\"a\"}}\n", tt.n) +
+				strings.Repeat("<!-- bahamas:end -->\n", tt.n)
+			start := time.Now()
+			got, err := compileText(t, "Text.\n\n"+text, b)
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("compiling took %s", took)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if lines := strings.Count(got, "- claim"); lines != tt.want {
+				t.Errorf("%d lines, want %d", lines, tt.want)
 			}
 		})
 	}

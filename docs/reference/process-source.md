@@ -137,9 +137,9 @@ organisation and needs no entry in the vocabulary.
   heading. The underlined form is not recognised, so it does not end a section. The heading of a section
   cannot be empty.
 - **A code block** starts with a line of three or more backticks or tildes, which may be indented. It ends
-  at a line with at least as many of the same and nothing after them. As on a code host, a line with
-  backticks at the start and more of them later is a code span. A code block has to end in its file, and
-  cannot start on the same line as a list marker.
+  at a line with at least as many of the same and nothing after them but spaces and tabs. As on a
+  code host, a line with backticks at the start and more of them later is a code span. A code block has to
+  end in its file, and cannot start on the same line as a list marker.
 - **Indentation** is written with spaces outside code blocks. Text that a code host shows as code only
   because it is indented by four spaces is read as normal text.
 - **A list item written `1.`** starts a numbered list or continues the one at the same indentation. Blank

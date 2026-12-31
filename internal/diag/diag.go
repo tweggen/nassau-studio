@@ -41,16 +41,23 @@ func (ps Problems) Error() string {
 }
 
 // List collects problems, so that one run reports all of them. The zero value is ready to use.
+// Do not copy a list that is in use.
 type List struct {
 	problems Problems
+	known    map[Problem]bool // the same, so that a long list stays fast
 }
 
 // Add records a problem. The same problem at the same place is kept once.
 func (l *List) Add(pos Pos, format string, args ...any) {
 	p := Problem{Pos: pos, Message: fmt.Sprintf(format, args...)}
-	if !slices.Contains(l.problems, p) {
-		l.problems = append(l.problems, p)
+	if l.known[p] {
+		return
 	}
+	if l.known == nil {
+		l.known = map[Problem]bool{}
+	}
+	l.known[p] = true
+	l.problems = append(l.problems, p)
 }
 
 // Err returns nil if nothing was recorded, and otherwise a Problems value. Within a file it is
