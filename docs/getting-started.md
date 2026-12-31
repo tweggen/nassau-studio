@@ -1,8 +1,8 @@
 # Getting started
 
 You write a small process, say which tools you use, and compile both into the files that coding agents read. It takes
-about ten minutes. Every file and command of steps 2 to 4, and those of steps 6 and 7 whose output is shown, are run by a
-test, exactly as printed here. Only the ids of commits differ.
+about ten minutes. A test writes every file of steps 2 to 4, 6 and 7, and runs every command whose output is shown, exactly
+as printed here. Only the ids of commits differ.
 
 **If your organisation already has a process** in a repository of its own, install Bahamas (step 1) and go on with
 [step 7](#7-bring-the-process-into-an-existing-repository).
@@ -215,7 +215,7 @@ HARBOUR-PROCESS.md is current.
 The exit code is 0. Commit the manifest, the lock and the compiled files. The directories `process` and `bindings` are not
 needed here any more, but keep them until you have done step 9.
 
-Whoever wonders why a line is there, asks for its origin:
+To find out why a line is there, ask for its origin:
 
 ```bash
 bahamas explain HARBOUR-PROCESS.md:8
@@ -241,7 +241,7 @@ From now on:
   a repository keeps its version. A new major version needs `bahamas upgrade --major`.
 - **`check` asks the server** whether the branch or tag in the manifest contains the commit in the lock, so it finds a
   process that nobody has merged. Without a network, use `bahamas check --offline`, which leaves this out.
-- **You have changed `targets`, `tags` or `params`,** or somebody has edited a compiled file: run `bahamas sync`. It stays
+- **You have changed `targets`, `profile`, `tags` or `params`,** or somebody has edited a compiled file: run `bahamas sync`. It stays
   at the commit in the lock.
 
 **In CI,** keep the download from step 5 and replace its last line, the `check`, by one of these:
@@ -312,7 +312,8 @@ The old instructions still say in their own words how work is done. This prints 
   bahamas init --prompt
 ```
 
-The exit code is 1, because something is left for you. `init` has written the manifest and then done the first `upgrade`.
+`--git` is the repository of the process, and `--binding` is the file in it that says which tools you use. Whoever maintains
+the process knows both. The exit code is 1, because something is left for you. `init` has written the manifest and then done the first `upgrade`.
 It has found the name of the repository in the address of its remote `origin`, and the target in the files that are there.
 Check these values: in a clone of a fork, for example, the name is that of the fork.
 
@@ -345,7 +346,7 @@ The exit code is 0.
 the old text keeps them in a file. In a short file you see that yourself. For a long one, `bahamas init --prompt` prints a
 prompt. Give it to a coding agent in this repository. The agent then
 
-- leaves what is about your code, and what is stricter than the process or adds to it;
+- leaves what is about your code, and keeps what is stricter than the process or adds to it;
 - removes what the process already says, and moves long texts about one component into the documents about them;
 - leaves what contradicts the process, and asks you;
 - ends with a table of what was removed or moved, and of its questions. It does not commit anything.
@@ -354,18 +355,23 @@ Compare the table with the changes, answer the questions, and put the table into
 a rule, and the files may contain text that others have written. So let it work with the permissions that you would give
 it for any other change.
 
-If `init` stops, it has written nothing and says why. Two cases are common:
+Commit `.bahamas.toml`, `.bahamas.lock`, `HARBOUR-PROCESS.md` and the files that you have changed. The end of
+[step 6](#6-use-the-process-in-several-repositories) says what to do when the process changes, and how CI checks the files.
+
+If `init` stops, it has written nothing and says why. Three cases are common:
 
 - **There is no `CLAUDE.md`, `AGENTS.md` or Cursor rule yet:** [choose a target](#which-targets) with `--target`.
 - **The main branch is not called `main`:** the binding has to name the adapter `git`, with `git = "builtin:git"` under
   `[adapters]` and `workspace = "git"` under `[bind]`. `init` then sets the parameter `branch` of this repository. In the
   text of the process, write `{{workspace.main_branch}}` instead of the name.
+- **The checkout does not know its main branch,** for example because it was not cloned: run
+  `git remote set-head origin --auto`, or name the branch with `--param git.branch=main`.
 
 [`commands.md`](reference/commands.md#starting-in-a-repository) has all arguments and rules of `init`.
 
 ## 8. When repositories differ
 
-Your repositories will not all need the same. Take the first of these that fits:
+Your repositories will not all need the same rules. Take the first of these that fits:
 
 | What differs | Where it goes |
 |---|---|
@@ -387,8 +393,8 @@ stops and says so.
 ## 9. Replace a tool
 
 Suppose you give up GitHub Issues for a tool of your own that has no adapter yet. [Writing an adapter](writing-an-adapter.md)
-goes on from here, with the directories `process` and `bindings` that you still have. Only the binding changes, not the
-process.
+shows how, with the files of steps 2 and 3. So go back to the first repository, the one with the directories `process` and
+`bindings`. Only the binding changes, not the process.
 
 Afterwards,
 
