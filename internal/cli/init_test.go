@@ -133,10 +133,12 @@ func TestInitFindsParameters(t *testing.T) {
 		"no address":                  {branch: "main", git: noRemote, stops: true, want: "Name it with --param github.repo=VALUE", not: token},
 		"no remote":                   {branch: "main", git: "remote rename origin other", stops: true, want: "github.repo is not known: there is no remote origin."},
 		"no branch":                   {branch: "main", git: noBranch, stops: true, want: "Name it with --param git.branch=VALUE"},
+		"no branch, another --param":  {branch: "main", git: noBranch, command: "--param github.repo=a/b", stops: true, want: "git.branch is not known", not: "github.repo is not known"},
 		"unknown parameter":           {branch: "main", command: "--param git.brunch=x", stops: true, want: "--param git.brunch: the binding bindings/named.toml has no such parameter; it has files.dir, git.branch,"},
 		"unnamed git, main":           {branch: "main", command: "--binding bindings/files.toml", not: "params.git]"},
 		"unnamed git, master":         {branch: "master", command: "--binding bindings/files.toml", stops: true, want: "git.branch has to be main: it is master, from refs/remotes/origin/HEAD. "},
 		"unnamed git, unknown branch": {branch: "main", git: noBranch, command: "--binding bindings/files.toml", stops: true, want: lines},
+		"unnamed git, --param=main":   {branch: "main", git: noBranch, command: "--binding bindings/files.toml --param git.branch=main", not: "params.git]"},
 		"unnamed git, --param":        {branch: "master", command: "--binding bindings/files.toml --param git.branch=master", stops: true, want: lines},
 		"unnamed git, lines":          {branch: "master", command: "--binding bindings/files.toml", stops: true, want: lines},
 	} {
@@ -158,6 +160,27 @@ func TestInitFindsParameters(t *testing.T) {
 				t.Errorf("the manifest should have %q and not %q:\n%s", c.want, c.not, got)
 			}
 		})
+	}
+}
+
+// Outside of the markers, AGENTS.md belongs to the repository.
+func TestInitKeepsAgentsMD(t *testing.T) {
+	p := newCheckout(t, "main")
+	p.remove("CLAUDE.md")
+	const before, after = "# Ours\n\nPush after each change.\n\n", "\n\nThe end.\n"
+	edit(t, p.path("AGENTS.md"), to(before))
+	p.run(1, p.init(namesGit), "  targets: agents-md, because of the files above\n", "To do by hand: AGENTS.md has no markers")
+	if got := p.read("AGENTS.md"); got != before {
+		t.Errorf("AGENTS.md was changed:\n%s", got)
+	}
+	p.remove(".bahamas.toml")
+	p.remove(".bahamas.lock")
+
+	edit(t, p.path("AGENTS.md"), to(before+"<!-- bahamas:process-begin -->\n<!-- bahamas:process-end -->"+after))
+	p.run(0, p.init(namesGit), "AGENTS.md is written.\n")
+	got := p.read("AGENTS.md")
+	if !strings.HasPrefix(got, before+"<!-- bahamas:process-begin") || !strings.HasSuffix(got, "<!-- bahamas:process-end -->"+after) || !strings.Contains(got, "origin/main") {
+		t.Errorf("AGENTS.md is\n%s", got)
 	}
 }
 
@@ -219,6 +242,7 @@ func TestInitStops(t *testing.T) {
 	if out := p.run(1, good+" --target claude-md", "No instruction files were found.", "targets: claude-md, from --target"); strings.Contains(out, "--prompt") {
 		t.Errorf("there is nothing to divide:\n%s", out)
 	}
+	p.run(2, "init --prompt", "there are no instruction files to divide")
 
 	// Below the root, and outside of git.
 	p.remove(".bahamas.toml")

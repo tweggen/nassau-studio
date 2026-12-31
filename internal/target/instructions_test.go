@@ -21,7 +21,7 @@ func TestInstructions(t *testing.T) {
 		"agents":                  {map[string]string{"AGENTS.md": "x"}, "agents-md", 1},
 		"both":                    {map[string]string{"CLAUDE.md": "x", "AGENTS.md": "x"}, "agents-md claude-md", 2},
 		"Claude imports agents":   {map[string]string{"CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": "x"}, "agents-md", 2},
-		"agents import Claude":    {map[string]string{"CLAUDE.md": "x", "AGENTS.md": "@./CLAUDE.md\n"}, "agents-md", 2},
+		"agents import Claude":    {map[string]string{"CLAUDE.md": "x", "AGENTS.md": "@./CLAUDE.md\n"}, "agents-md claude-md", 2},
 		"Claude names agents":     {map[string]string{"CLAUDE.md": "See `@AGENTS.md`\n", "AGENTS.md": "x"}, "agents-md claude-md", 2},
 		"Claude links to agents":  {map[string]string{"AGENTS.md": "x", "CLAUDE.md": link + "AGENTS.md"}, "agents-md", 2},
 		"agents link to Claude":   {map[string]string{"CLAUDE.md": "x", "AGENTS.md": link + "CLAUDE.md"}, "agents-md", 2},

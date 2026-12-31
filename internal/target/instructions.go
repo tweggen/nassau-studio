@@ -94,7 +94,8 @@ func Choose(root string, found []Instructions) ([]string, error) {
 	return names, nil
 }
 
-// sameText reports whether CLAUDE.md and AGENTS.md are one file, or one imports the other.
+// sameText reports whether CLAUDE.md is AGENTS.md or imports it. The other way round does not count: whoever
+// reads CLAUDE.md would then not see the process in AGENTS.md.
 func sameText(root string) (bool, error) {
 	claude, err := os.Stat(filepath.Join(root, claudeFile))
 	if err != nil {
@@ -104,10 +105,6 @@ func sameText(root string) (bool, error) {
 	if err != nil || os.SameFile(claude, agents) {
 		return err == nil, err
 	}
-	for file, other := range map[string]string{claudeFile: agentsFile, agentsFile: claudeFile} {
-		if text, _, err := Read(root, file); err != nil || hasImport(text, other) {
-			return err == nil, err
-		}
-	}
-	return false, nil
+	text, _, err := Read(root, claudeFile)
+	return err == nil && hasImport(text, agentsFile), err
 }

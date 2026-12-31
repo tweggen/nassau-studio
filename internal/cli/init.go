@@ -220,6 +220,7 @@ func (j initJob) parameters(tree fs.FS, checkout *gitsource.Repo, choose func(ke
 		if !given && p.Detect == "" {
 			continue
 		}
+		var err error
 		if !given {
 			value, origin, err = detect(checkout, p.Detect)
 		}
@@ -227,7 +228,7 @@ func (j initJob) parameters(tree fs.FS, checkout *gitsource.Repo, choose func(ke
 		case p.Unnamed && (err != nil || value != p.Value):
 			what := fmt.Sprintf("it is %s, %s", value, origin)
 			if err != nil {
-				what = err.Error()
+				what = fmt.Sprintf("%s. If it is %s, say so with --param %s=%s", err, p.Value, name, p.Value)
 			}
 			defects = append(defects, fmt.Sprintf(
 				"%s has to be %s: %s. Another value cannot be set, because the binding %s does not name the adapter. It needs these lines: git = \"builtin:git\" in [adapters], and workspace = \"git\" in [bind]",

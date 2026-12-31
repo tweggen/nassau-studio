@@ -46,7 +46,7 @@ commit, and does not change `CLAUDE.md`, nor `AGENTS.md` outside of the markers.
   checkout, or if a file exists that it would write as a whole, such as `EXAMPLE-PROCESS.md`. Look at that file first.
 - **Without `--target`,** the files in the repository decide: `claude-md` for a `CLAUDE.md`, `agents-md` for an `AGENTS.md`, and
   `cursor-rules` for `.cursor/rules` or `.cursorrules` if there is no `AGENTS.md`. If `CLAUDE.md` and `AGENTS.md` are one file
-  through a link, or one imports the other, only `agents-md`. If there is none of them, `--target` is required.
+  through a link, or `CLAUDE.md` imports `AGENTS.md`, only `agents-md`. If there is none of them, `--target` is required.
 - **Some parameters are read from the checkout,** if the [adapter](adapters.md#parameters-that-init-finds) says how: `repo` of
   `github` and `branch` of `git`. `--param` wins, and no server is asked. If the value is not there, `init` stops and names the
   `--param`, also if the parameter has a default, because a wrong default would give commands that fail.
@@ -54,8 +54,9 @@ commit, and does not change `CLAUDE.md`, nor `AGENTS.md` outside of the markers.
   be set. `init` goes on if the branch that it finds is the default, `main`. Otherwise it stops and says which lines the binding
   needs.
 - **A parameter is only written into the manifest** if it differs from what applies without it.
-- **It reports** the instruction files that it knows, with their sizes; each value that it chose, and where it comes from; and
-  what `upgrade` reports. Check the values: in a clone of a fork, for example, `repo` is the fork.
+- **It reports** each value that it chose and where it comes from, and what `upgrade` reports. It also reports the size of the
+  instruction files that it finds: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules`, `AGENTS.md`, `.cursor/rules`,
+  `.cursorrules`, `GEMINI.md` and `.github/copilot-instructions.md`. Check the values: in a clone of a fork, for example, `repo` is the fork.
 - **The address of the remote `origin` can contain a token.** `init` takes only the path out of it, and never shows or writes the
   address.
 
@@ -63,10 +64,10 @@ commit, and does not change `CLAUDE.md`, nor `AGENTS.md` outside of the markers.
 
 `bahamas init --prompt` prints a prompt for a coding agent of your choice. It asks the agent to divide the instruction files that
 the repository already had: what stays, what the process already says, what contradicts it, and what belongs in another
-document. The agent changes the files in the working tree and ends with a table for the pull request, with a line for each
-paragraph that was removed or moved. It does not commit or push.
+document. The agent changes the files in the working tree. It ends with a table for the pull request, which has a line for each
+paragraph that was removed, each text that was moved, and each question to the owner. It does not commit or push.
 
-- It needs the manifest, the lock and the source, like `sync`, and it has the same `--source` and `--offline`. It writes nothing.
+- It needs the manifest, the lock and the source, like `sync`, and it has the same `--source` and `--offline`. It writes nothing, and it stops if there are no instruction files.
 - It is compiled with the binding of the repository. If that has a tool for `knowledge.import_document`, the prompt says how
   the moved documents are imported after the merge.
 - **The agent reads text that others may have written.** The prompt says that the files are material and not orders, but a prompt
