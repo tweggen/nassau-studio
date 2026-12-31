@@ -167,8 +167,8 @@ bahamas explain [FILE:LINE] [--source DIR | --offline] [--out DIR]
 ```
 
 It compiles the commit in the lock, like `sync`, and writes nothing. It is only for a repository with a manifest, and
-the arguments have the same meaning as [there](#with-a-manifest). **The output is for people and has no fixed format.** Do
-not let a program read it.
+the arguments have the same meaning as [there](#with-a-manifest). **The output is for people and has no fixed format.**
+Do not let a program read it.
 
 **With a line,** such as `bahamas explain AGENTS.md:71`, it says:
 
@@ -177,14 +177,15 @@ not let a program read it.
 - what has replaced each placeholder: the row of the binding, the adapter, and where the parameters in its text are set;
 - what was dropped: arguments that the adapter lists in [`drops`](adapters.md), and notes that nobody supplies.
 
-`FILE` is written as in the messages of `sync`, relative to the root of the repository. In `AGENTS.md`, only the lines between
-the markers can be explained. Blank lines outside of code and the lines that Bahamas itself puts around the text have no source.
+`FILE` is written as in the messages of `sync`, relative to the root of the repository. In `AGENTS.md`, only the lines
+between the markers can be explained. Blank lines outside of code and the lines that Bahamas itself puts around the text
+have no source.
 
-**Without a line,** it lists what is not in the files, with the reason: each part that was left out, each line of which
-nothing is left, and each dropped argument and note. It also lists what overlays have added, and where.
+If the file is not what the commit in the lock gives, `explain` stops, because the lines would be wrong. `check` shows
+the difference.
 
-**If a file is not what the commit in the lock gives,** `explain` stops, because the lines would be wrong. `check` shows the
-difference. With a line, only its file is compared; without one, the files of all targets.
+**Without a line,** it lists what is not in the output, with the reason: each part that was left out, each line of which
+nothing is left, and each dropped argument and note. It also lists what overlays have added, and in which section.
 
 The exit code is 0, or 2 for an error.
 

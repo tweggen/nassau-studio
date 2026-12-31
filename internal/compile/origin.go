@@ -42,7 +42,10 @@ func (c *compiler) origin(out []outLine) *Origin {
 	for _, l := range out {
 		line := Line{Part: l.part}
 		if from := l.from; from != nil {
-			line = Line{from.Line, from.part, from.in, c.sections[from.in], from.onlyIf, from.uses}
+			line = Line{
+				Source: from.Line, Part: from.part, Section: from.in, Number: c.sections[from.in],
+				OnlyIf: from.onlyIf, Uses: from.uses,
+			}
 		}
 		o.Lines = append(o.Lines, line)
 	}

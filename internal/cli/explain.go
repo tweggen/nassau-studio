@@ -32,8 +32,7 @@ func runExplain(args []string, stdout, stderr io.Writer) int {
 			return result{}, err
 		}
 		if j.line == "" {
-			report, err := e.missing()
-			return result{report: report}, err
+			return result{report: e.missing()}, nil
 		}
 		report, err := e.line(file, n)
 		return result{report: report}, err
@@ -74,17 +73,6 @@ func openExplanation(j job) (*explanation, error) {
 	return &explanation{r, l, outputs}, err
 }
 
-// current makes sure that the lines of a file are those of the compiled text.
-func current(o output) error {
-	switch {
-	case o.same:
-		return nil
-	case !o.found:
-		return fmt.Errorf("%s does not exist; run bahamas sync", o.Path)
-	}
-	return fmt.Errorf("%s is not what the commit in %s compiles to, so its lines are not those of the source. bahamas check shows the difference", o.Path, project.LockName)
-}
-
 // from names the version of the process.
 func (e *explanation) from() string {
 	return fmt.Sprintf("%s %s, commit %.12s", e.process.Name, e.process.Version, e.repository.lock.Commit)
@@ -98,11 +86,14 @@ func (e *explanation) line(file string, n int) (string, error) {
 	}
 	at := slices.Index(paths, file)
 	if at < 0 {
-		return "", fmt.Errorf("%s is not a file that is compiled here; there are %s", file, strings.Join(paths, ", "))
+		return "", fmt.Errorf("%q is not a file that is compiled here; there are %s", file, strings.Join(paths, ", "))
 	}
 	o := e.outputs[at]
-	if err := current(o); err != nil {
-		return "", err
+	switch {
+	case !o.found:
+		return "", fmt.Errorf("%s does not exist; run bahamas sync", o.Path)
+	case !o.same:
+		return "", fmt.Errorf("%s is not what the commit in %s compiles to, so its lines are not those of the source. bahamas check shows the difference", o.Path, project.LockName)
 	}
 	place := fmt.Sprintf("%s:%d", file, n)
 	i, count := n-o.Text, len(o.origin.Lines)
@@ -116,7 +107,7 @@ func (e *explanation) line(file string, n int) (string, error) {
 	}
 	l := o.origin.Lines[i]
 	if l.Source == nil {
-		return place + " is a blank line. Bahamas makes one of several, and puts one around what an overlay adds.\n", nil
+		return place + " is a blank line and has no source.\n", nil
 	}
 
 	var b strings.Builder
@@ -138,7 +129,7 @@ func (e *explanation) line(file string, n int) (string, error) {
 	list("only if", add(nil, l.OnlyIf...))
 	var uses, dropped []string
 	for _, use := range l.Uses {
-		uses = add(uses, e.uses(e.manifest.Targets[at], use)...)
+		uses = add(uses, e.uses(o.target, use)...)
 		dropped = add(dropped, e.dropped(use)...)
 	}
 	list("uses", uses)
@@ -249,8 +240,14 @@ func (e *explanation) dropped(use compile.Use) []string {
 }
 
 // missing lists what is not in the files, and what overlays have added.
-func (e *explanation) missing() (string, error) {
-	// Most of it is the same for all targets, and then it is only there once.
+func (e *explanation) missing() string {
+	var files []string // of the process, in their order
+	e.process.Root.Walk(func(n *source.Node) {
+		if n.Kind == source.Text {
+			files = add(files, n.Line.Pos.File)
+		}
+	})
+	// What is the same for all targets is only there once.
 	var leftOut, dropped, added []string
 	for _, name := range slices.Sorted(maps.Keys(e.process.Params)) {
 		if p := e.process.Params[name]; p.Overlay != "" {
@@ -258,12 +255,10 @@ func (e *explanation) missing() (string, error) {
 		}
 	}
 	for _, o := range e.outputs {
-		if err := current(o); err != nil {
-			return "", err
-		}
 		slices.SortStableFunc(o.origin.LeftOut, func(a, b compile.LeftOut) int {
 			x, y := a.Lines[0].Pos, b.Lines[0].Pos
-			return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line))
+			// Overlays are not in files, so they come first.
+			return cmp.Or(cmp.Compare(slices.Index(files, x.File), slices.Index(files, y.File)), cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line))
 		})
 		for _, l := range o.origin.LeftOut {
 			leftOut = add(leftOut, fmt.Sprintf("%s: %s\n    %s", span(l.Lines[0], l.Lines[len(l.Lines)-1]), l.Reason, strings.TrimSpace(l.Lines[0].Raw())))
@@ -282,7 +277,7 @@ func (e *explanation) missing() (string, error) {
 			for end+1 < len(lines) && lines[end+1].Part == l.Part {
 				end++
 			}
-			added = add(added, fmt.Sprintf("%s: %s:%s, in %s", span(l.Source, lines[end].Source), o.Path, numbers(o.Text+i, o.Text+end), section(l)))
+			added = add(added, fmt.Sprintf("%s: in %s", span(l.Source, lines[end].Source), section(l)))
 		}
 	}
 
@@ -297,20 +292,16 @@ func (e *explanation) missing() (string, error) {
 	list("Left out", leftOut)
 	list("Dropped from lines that are there", dropped)
 	list("Added by overlays", added)
-	return b.String(), nil
+	return b.String()
 }
 
 // span is the place of the text from one line of a source to another. A part can go on in the next file.
 func span(first, last *source.Line) string {
-	if first.Pos.File != last.Pos.File {
-		return first.Pos.String() + " to " + last.Pos.String()
+	switch {
+	case first == last:
+		return first.Pos.String()
+	case first.Pos.File == last.Pos.File:
+		return fmt.Sprintf("%s-%d", first.Pos, last.Pos.Line)
 	}
-	return first.Pos.File + ":" + numbers(first.Pos.Line, last.Pos.Line)
-}
-
-func numbers(first, last int) string {
-	if first == last {
-		return strconv.Itoa(first)
-	}
-	return fmt.Sprintf("%d-%d", first, last)
+	return first.Pos.String() + " to " + last.Pos.String()
 }

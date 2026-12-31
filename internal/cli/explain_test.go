@@ -99,7 +99,7 @@ func TestExplainExample(t *testing.T) {
 							t.Errorf("around the text of the process:\n%s", text)
 						}
 					case line == "" && at == nil:
-						if !strings.HasPrefix(text, place+" is a blank line.") {
+						if !strings.HasPrefix(text, place+" is a blank line and has no source.") {
 							t.Errorf("for a blank line:\n%s", text)
 						}
 					case at == nil:
@@ -116,11 +116,7 @@ func TestExplainExample(t *testing.T) {
 					}
 				}
 
-				report, err := e.missing()
-				if err != nil {
-					t.Fatal(err)
-				}
-				_, report, _ = strings.Cut(report, "\nLeft out:\n")
+				_, report, _ := strings.Cut(e.missing(), "\nLeft out:\n")
 				report, _, _ = strings.Cut(report, "\n\n")
 				for _, m := range leftOutAt.FindAllStringSubmatch(report, -1) {
 					first, _ := strconv.Atoi(m[2])
@@ -198,12 +194,8 @@ Dropped from lines that are there:
 
 Added by overlays:
   overlays/security/overlay.toml: the parameter review.max_days is 2
-  overlays/security/security.md:2: AGENTS.md:38, in §2, changes
-  overlays/security/security.md:8-13: AGENTS.md:71-75, in §5, security-reports
-  overlays/security/security.md:2: LIGHTHOUSE-PROCESS.md:38, in §2, changes
-  overlays/security/security.md:8-13: LIGHTHOUSE-PROCESS.md:71-75, in §5, security-reports
-  overlays/security/security.md:2: .cursor/rules/lighthouse.mdc:43, in §2, changes
-  overlays/security/security.md:8-13: .cursor/rules/lighthouse.mdc:76-80, in §5, security-reports
+  overlays/security/security.md:2: in §2, changes
+  overlays/security/security.md:8-13: in §5, security-reports
 `)
 
 	place := line("AGENTS.md", "  set `state: done`")
@@ -229,6 +221,10 @@ Added by overlays:
 		{"Every Thursday", "\n  uses     {{param.release.weekday}}: params of process/process.toml\n           {{roles.owner}}: roles of process/process.toml\n           {{ref.changes}}: the number of the section changes\n"},
 	} {
 		p.run(0, "explain "+line(lighthouse, tt.text), tt.want)
+	}
+
+	if out := p.run(0, "explain "+line(lighthouse, "Work is tracked")); strings.Contains(out, "else text") {
+		t.Errorf("a note that nobody supplies has no else text:\n%s", out)
 	}
 
 	// The other binding has what this one lacks, and words of its own for a target.
@@ -261,12 +257,18 @@ func TestExplainStops(t *testing.T) {
 	last := strings.Count(p.read(lighthouse), "\n")
 
 	state := p.state()
+	if code, _, stderr := run("explain", "", "--out", p.root); code != 2 || !strings.Contains(stderr, "FILE:LINE is empty") {
+		t.Errorf("an empty argument: %d, %s", code, stderr)
+	}
+	if code, _, stderr := run("explain", "a\nb:1", "--out", p.root); code != 2 || !strings.Contains(stderr, `"a\nb" is not a file`) {
+		t.Errorf("a file with a line break in its name: %d, %s", code, stderr)
+	}
 	for command, want := range map[string]string{
 		"explain " + lighthouse:                                `"LIGHTHOUSE-PROCESS.md" is not the line of a file; write it as FILE:LINE`,
 		"explain " + lighthouse + ":x":                         "is not the line of a file",
 		"explain " + lighthouse + ":0":                         "is not the line of a file",
 		"explain :3":                                           "is not the line of a file",
-		"explain CLAUDE.md:1":                                  "CLAUDE.md is not a file that is compiled here; there are AGENTS.md, " + lighthouse,
+		"explain CLAUDE.md:1":                                  `"CLAUDE.md" is not a file that is compiled here; there are AGENTS.md, ` + lighthouse,
 		fmt.Sprintf("explain %s:%d", lighthouse, last+1):       fmt.Sprintf("%s has only %d lines", lighthouse, last),
 		"explain AGENTS.md:1":                                  "AGENTS.md:1 is not between the markers",
 		"explain AGENTS.md:9999":                               "AGENTS.md:9999 is not between the markers",
@@ -295,7 +297,7 @@ func TestExplainStops(t *testing.T) {
 	const differs = lighthouse + " is not what the commit in .bahamas.lock compiles to"
 	p.replace(p.path(lighthouse), "Every change", "No change")
 	p.run(2, "explain --offline "+lighthouse+":9", differs, "bahamas check shows the difference")
-	p.run(2, "explain --offline", differs)
+	p.run(0, "explain --offline", "\nLeft out:\n") // it names no line of a file
 	p.run(0, "explain --offline AGENTS.md:11", want)
 	if err := os.Remove(p.path(lighthouse)); err != nil {
 		t.Fatal(err)
@@ -306,6 +308,33 @@ func TestExplainStops(t *testing.T) {
 
 	p.replace(p.path(".bahamas.toml"), "files.toml", "bare.toml")
 	p.run(2, "explain --offline", "[source] in .bahamas.toml is not the one in .bahamas.lock; run bahamas upgrade")
+}
+
+// What the example does not have: tools without a row or unavailable where a text has an else, and a part
+// that goes on in the next file.
+func TestExplainElse(t *testing.T) {
+	p := newProject(t)
+	p.change("bindings/files.toml", `ci = "unavailable"`, "\"ci.status\" = \"github\"\n\"ci.runs\" = \"unavailable\"\n\"codehost.merge_state\" = \"unavailable\"")
+	edit(t, filepath.Join(p.source, "process/process.md"), func(s string) string {
+		return s + "- {{ci.name else \"CI\"}} runs.\n<!-- bahamas:if tags=\"translations\" -->\nx\n"
+	})
+	edit(t, filepath.Join(p.source, "process/releases.md"), func(s string) string { return "y\n<!-- bahamas:end -->\n\n" + s })
+	p.git("mv", "process/releases.md", "process/a.md") // the list is in the order of the process, not of the alphabet
+	p.change("process/process.toml", "releases.md", "a.md")
+	p.commit()
+	p.run(0, "upgrade")
+	p.run(0, "explain", "\n  process/process.md:67 to process/a.md:1: tags not set: translations\n    x\n  process/a.md:24: ")
+	for text, want := range map[string]string{
+		"- CI runs.":                "{{ci.name}}: its else text, because bindings/files.toml has no row for ci\n",
+		"  set `state: done`":       "\n             and in it codehost.merge_state: row codehost.merge_state of bindings/files.toml says unavailable\n",
+		"- Do not push to a merged": "\n  uses     -\n  dropped  note {{codehost.merge_state.note.before_push}}: nobody supplies it, so its else text stands there\n",
+	} {
+		before, _, ok := strings.Cut(p.read(lighthouse), text)
+		if !ok {
+			t.Fatalf("no %q in\n%s", text, p.read(lighthouse))
+		}
+		p.run(0, fmt.Sprintf("explain %s:%d", lighthouse, strings.Count(before, "\n")+1), want)
+	}
 }
 
 // A checkout on Windows can have CRLF, which is no difference.

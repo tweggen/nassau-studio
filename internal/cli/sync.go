@@ -43,7 +43,9 @@ type output struct {
 	same     bool // nothing has to be written
 	packaged bool // a file of a package. Only its bytes count, and a report names it only if it is not the same
 
-	origin *compile.Origin // of the text in the file of a target; otherwise nil
+	// For the file of a target: its name, and where the text comes from.
+	target string
+	origin *compile.Origin
 }
 
 func newOutput(f target.File, disk string, found bool) output {
@@ -104,7 +106,9 @@ func parseJob(command string, args []string) (job, error) {
 	})
 	err := set.Parse(args)
 	if command == "explain" && err == nil && set.NArg() > 0 {
-		j.line = set.Arg(0)
+		if j.line = set.Arg(0); j.line == "" {
+			return job{}, errors.New("FILE:LINE is empty")
+		}
 		err = set.Parse(set.Args()[1:]) // The line can stand before the flags.
 	}
 	if err != nil {
@@ -227,7 +231,7 @@ func compileFor(p *source.Process, b *binding.Binding, targets, tags []string, r
 		}
 		files = append(files, f)
 		o := newOutput(f, disk, found)
-		o.origin = result.Origin
+		o.target, o.origin = name, result.Origin
 		outputs = append(outputs, o)
 	}
 	return outputs, append(warnings, target.Warnings(targets, files, outputsOnly)...), nil

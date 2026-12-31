@@ -29,6 +29,8 @@ func TestOrigin(t *testing.T) {
 			[]string{"p.md:1 §1 a tracker.claim", "p.md:3 §1 a tracker.claim", "", "o.md:3 §1 a tracker.claim, tag deploys"}, nil},
 		{"several tags", doc("a", `<!-- bahamas:if tags="deploys, has-plans" -->`, "b", "", "c", end), "", nil,
 			[]string{"p.md:1 §0"}, []string{"p.md:3 p.md:5: tags not set: deploys, has-plans"}},
+		{"only what is unavailable is a reason", doc("a", optional, "{{tracker.claim}} {{knowledge.brief}} {{tracker.name}}", end), "", nil,
+			[]string{"p.md:1 §0"}, []string{"p.md:3: unavailable: knowledge.brief"}},
 		{"what was left out in a part that is left out", doc("a", optional, ifDeploys, "b", end, "{{tracker.note.fallback}}", "{{knowledge.brief}}", end), "", nil,
 			[]string{"p.md:1 §0"}, []string{"p.md:4 p.md:6 p.md:7: unavailable: knowledge.brief"}},
 		{"additions go with their section", doc("a", `<!-- bahamas:optional-if-unbound needs="knowledge.brief" -->`, secA, "b", end),
