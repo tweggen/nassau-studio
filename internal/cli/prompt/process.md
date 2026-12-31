@@ -26,7 +26,7 @@ paragraph belongs to another class, split the paragraph.
 | a rule that the process already has | Remove it. |
 | a rule that is stricter than the process, or that adds to it | Keep it. Put it under the heading "For this repository" in the same file, and add that heading if it is missing. |
 | a rule that contradicts the process | Leave it, and ask the owner which one holds. |
-| something about one component only | Move it to a document about that component in this repository. |
+| something about one component only | Move it to a document about that component in this repository, and leave a line that names the document. |
 | something that looks out of date | Leave it, and ask the owner if it can go. |
 
 - The process has a rule only if it says all of it. If the paragraph asks for more, it is stricter.
