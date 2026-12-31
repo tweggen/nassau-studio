@@ -13,7 +13,7 @@ func TestBuiltinHasTheCapabilitiesOfTheDesign(t *testing.T) {
 		"codehost":   "open_pr merge_state delete_branch",
 		"ci":         "runs status",
 		"deployment": "live_revision",
-		"workspace":  "create_worktree remove_worktree",
+		"workspace":  "create_worktree main_branch remove_worktree",
 	}
 	v := Builtin()
 	if len(v.Groups) != len(want) {

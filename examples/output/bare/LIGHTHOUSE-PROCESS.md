@@ -1,4 +1,4 @@
-<!-- Compiled by bahamas: process lighthouse 1.2.0, binding bare. Do not edit; change the source and run bahamas sync. -->
+<!-- Compiled by bahamas: process lighthouse 1.3.0, binding bare. Do not edit; change the source and run bahamas sync. -->
 
 # How the Lighthouse team works
 
@@ -40,7 +40,7 @@ A change to the website needs a screenshot in the pull request.
 ## 3. Checks
 
 GitHub Actions runs the tests. See the result of a pull request: `gh pr checks <pr> --repo example/lighthouse`. If it is red, look first
-whether `main` is red too: `gh run list --repo example/lighthouse --branch main`.
+whether `main` is red too: `gh run list --repo example/lighthouse --branch <branch>`.
 
 ## 4. What we know
 
@@ -55,7 +55,7 @@ whether `main` is red too: `gh run list --repo example/lighthouse --branch main`
 Every Thursday, the maintainer on duty publishes a release, unless a change (§2) is
 still in review.
 
-1. Check that `main` is green: `gh run list --repo example/lighthouse --branch main`.
+1. Check that `main` is green: `gh run list --repo example/lighthouse --branch <branch>`.
 2. Decide the version number.
 3. Read `CHANGELOG.md` as a user would.
 4. Read the documentation of everything that is new.

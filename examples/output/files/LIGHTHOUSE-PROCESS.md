@@ -1,4 +1,4 @@
-<!-- Compiled by bahamas: process lighthouse 1.2.0, binding files. Do not edit; change the source and run bahamas sync. -->
+<!-- Compiled by bahamas: process lighthouse 1.3.0, binding files. Do not edit; change the source and run bahamas sync. -->
 
 # How the Lighthouse team works
 

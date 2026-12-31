@@ -137,6 +137,9 @@ about = "The checkouts on the machine an agent works on."
 about = "Create a separate checkout for one ticket."
 args = { ticket = "text", branch = "text" }
 
+[workspace.capability.main_branch]
+about = "The name of the branch that work is merged into, such as `main`. It stands inside other commands, as in `origin/{{workspace.main_branch}}`, so an adapter gives it without code marks."
+
 [workspace.capability.remove_worktree]
 about = "Remove the checkout of a finished ticket."
 args = { ticket = "text" }

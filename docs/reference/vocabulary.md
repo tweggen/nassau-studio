@@ -252,6 +252,10 @@ Create a separate checkout for one ticket.
 | `branch` | any text |
 | `ticket` | any text |
 
+### `workspace.main_branch`
+
+The name of the branch that work is merged into, such as `main`. It stands inside other commands, as in `origin/{{workspace.main_branch}}`, so an adapter gives it without code marks.
+
 ### `workspace.remove_worktree`
 
 Remove the checkout of a finished ticket.
