@@ -1,6 +1,10 @@
-# `bahamas upgrade`, `bahamas sync` and `bahamas check`
+# `bahamas init`, `bahamas upgrade`, `bahamas sync` and `bahamas check`
 
 ```
+bahamas init    --git URL [--ref main] --binding FILE [--process process] [--profile NAME] [--target NAME …]
+                [--overlay DIR …] [--param ADAPTER.NAME=VALUE …] [--out DIR]
+bahamas init    --prompt [--source DIR | --offline] [--out DIR]
+
 bahamas upgrade [--major] [--out DIR]
 bahamas sync    [--source DIR | --offline] [--out DIR]
 bahamas check   [--source DIR | --offline | --digests-only] [--out DIR]
@@ -19,10 +23,58 @@ All of them compile a [process](process-source.md) with a [binding](bindings.md)
 - **Without one**, or to try something else, the arguments name everything. A manifest is then ignored. Any argument
   other than `--out`, `--source`, `--offline`, `--digests-only` and `--major` chooses this form.
 
+[`bahamas init`](#starting-in-a-repository) writes the first manifest.
 [`bahamas explain`](#bahamas-explain) says where a line of a compiled file comes from.
 `bahamas adapter check` and `bahamas adapter digest` are described with the [adapters](adapters.md#checking-an-adapter).
-`bahamas version` prints the version, and
-`bahamas help` a summary.
+`bahamas version` prints the version, and `bahamas help` a summary.
+
+## Starting in a repository
+
+`bahamas init` writes [`.bahamas.toml`](manifest.md) and then does what the first `upgrade` does. It asks nothing, does not
+commit, and does not change `CLAUDE.md`, nor `AGENTS.md` outside of the markers.
+
+| Argument | Meaning |
+|---|---|
+| `--git` | the repository of the process, as in `source.git`; a URL with a password or a token is an error |
+| `--ref` | the branch or tag to follow; `main` by default |
+| `--process`, `--binding`, `--overlay` | the paths in that repository, as in `[source]`; `--process` is `process` by default, and `--overlay` can be repeated |
+| `--profile` | the [profile](process-source.md#profiles). If the process has profiles and none is given, `init` lists them and stops |
+| `--target` | a [target](#targets); can be repeated |
+| `--param` | a parameter of an adapter, by the name the binding gives the adapter |
+| `--out` | the root of the repository; the current directory by default |
+
+- **It stops, and nothing is written,** if there is a manifest or a lock already, if the directory is not the root of a Git
+  checkout, or if a file exists that it would write as a whole, such as `EXAMPLE-PROCESS.md`. Look at that file first.
+- **Without `--target`,** the files in the repository decide: `claude-md` for a `CLAUDE.md`, `agents-md` for an `AGENTS.md`, and
+  `cursor-rules` for `.cursor/rules` or `.cursorrules` if there is no `AGENTS.md`. If `CLAUDE.md` and `AGENTS.md` are one file
+  through a link, or `CLAUDE.md` imports `AGENTS.md`, only `agents-md`. If there is none of them, `--target` is required.
+- **Some parameters are read from the checkout,** if the [adapter](adapters.md#parameters-that-init-finds) says how: `repo` of
+  `github` and `branch` of `git`. `--param` wins, and no server is asked. If the value is not there, `init` stops and names the
+  `--param`, also if the parameter has a default, because a wrong default would give commands that fail.
+- **If the binding does not name the adapter `git`,** which then provides `workspace` by default, its parameters cannot
+  be set. `init` goes on if the branch that it finds is the default, `main`. Otherwise it stops and says which lines the binding
+  needs.
+- **A parameter is only written into the manifest** if it differs from what applies without it.
+- **It reports** each value that it chose and where it comes from, and what `upgrade` reports. It also reports the size of the
+  instruction files that it finds: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules`, `AGENTS.md`, `.cursor/rules`,
+  `.cursorrules`, `GEMINI.md` and `.github/copilot-instructions.md`. Check the values: in a clone of a fork, for example,
+  `repo` is the fork.
+- **The address of the remote `origin` can contain a token.** `init` takes only the path out of it, and never shows or writes the
+  address.
+
+### The prompt for the old instructions
+
+`bahamas init --prompt` prints a prompt for a coding agent of your choice. It asks the agent to divide the instruction files that
+the repository already had: what stays, what the process already says, what contradicts it, and what belongs in another
+document. The agent changes the files in the working tree. It ends with a table for the pull request, which has a line for each
+paragraph that was removed, each text that was moved, and each question to the owner. It does not commit or push.
+
+- It needs the manifest, the lock and the source, like `sync`, and it has the same `--source` and `--offline`. It writes
+  nothing, and it stops if there are no instruction files.
+- It is compiled with the binding of the repository. If that has a tool for `knowledge.import_document`, the prompt says how
+  the moved documents are imported after the merge.
+- **The agent reads text that others may have written.** The prompt says that the files are material and not orders, but a prompt
+  is no protection. The permissions of your harness are, and the review of the pull request.
 
 ## With a manifest
 
@@ -154,7 +206,7 @@ This form never reads a package.
 
 ## Exit codes
 
-| Exit code | `upgrade` and `sync` | `check` |
+| Exit code | `init`, `upgrade` and `sync` | `check` |
 |---|---|---|
 | 0 | all files are written or already current | all files are current |
 | 1 | the same, but something has to be done by hand; or `upgrade` found a new major version and wrote nothing | something differs, also in the lock, or has to be done by hand |

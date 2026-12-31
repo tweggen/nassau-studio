@@ -46,7 +46,14 @@ type Adapter struct {
 type Param struct {
 	Required bool    `toml:"required"`
 	Default  *string `toml:"default"` // nil exactly if the parameter is required
+	Detect   string  `toml:"detect"`  // where init finds it in a checkout: one of the names below, or empty
 }
+
+// Where a parameter can come from.
+const (
+	RemotePath    = "remote-path"    // the path in the address of the remote origin
+	DefaultBranch = "default-branch" // the branch that refs/remotes/origin/HEAD names
+)
 
 // Text is a text of an adapter, split into literal text and placeholders.
 type Text []syntax.Part

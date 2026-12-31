@@ -14,12 +14,12 @@ type Step struct {
 	Row     string           // of the binding; empty if there is none and the default applies
 	Adapter *adapter.Adapter // nil if the row says unavailable
 	Alias   string           // the name that the binding has for the adapter
-	Params  []Param          // those that the text uses
+	Params  []UsedParam      // those that the text uses
 	Drops   []string         // the given arguments that the tool cannot take, sorted
 }
 
-// Param is a parameter of an adapter, and where its value comes from.
-type Param struct {
+// UsedParam is a parameter that a text of an adapter uses, and where its value comes from.
+type UsedParam struct {
 	Name string
 	From ParamSource
 }
@@ -77,7 +77,7 @@ func (r resolver) params(a *bound, text adapter.Text) {
 	s := r.last()
 	for _, part := range text {
 		if ph := part.Placeholder; ph != nil && ph.Kind == syntax.Param {
-			if p := (Param{ph.Target, a.from[ph.Target]}); !slices.Contains(s.Params, p) {
+			if p := (UsedParam{ph.Target, a.from[ph.Target]}); !slices.Contains(s.Params, p) {
 				s.Params = append(s.Params, p)
 			}
 		}

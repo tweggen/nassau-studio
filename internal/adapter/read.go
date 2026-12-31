@@ -110,6 +110,9 @@ func (r *reader) params() {
 				r.bad(key, "%s", err)
 			}
 		}
+		if p.Detect != "" && p.Detect != RemotePath && p.Detect != DefaultBranch {
+			r.bad(append(key, "detect"), "cannot be %q; it can be %s or %s", p.Detect, RemotePath, DefaultBranch)
+		}
 	}
 }
 

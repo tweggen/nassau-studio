@@ -1,4 +1,4 @@
-<!-- bahamas:process-begin process lighthouse 1.2.0, binding files. Do not edit up to process-end; change the source and run bahamas sync. -->
+<!-- bahamas:process-begin process lighthouse 1.3.0, binding files. Do not edit up to process-end; change the source and run bahamas sync. -->
 
 # How the Lighthouse team works
 

@@ -146,6 +146,8 @@ func TestDefects(t *testing.T) {
 		{"default with a placeholder", `"example.org"`, `"{{x}}"`, []string{"4: params.host contains {{"}},
 		{"parameter name", "host = {", "Host = {", []string{"4: params.Host must have a lower-case word", "4: params.Host is not used", "7: group.tracker.name {{param.host}}: the parameter is not declared"}},
 
+		{"unknown detect", "{ required = true }", `{ required = true, detect = "remote" }`, []string{`4: params.repo.detect cannot be "remote"; it can be remote-path or default-branch`}},
+
 		{"name", `name = "tool"`, `name = "Tool"`, []string{"2: name must be"}},
 		{"reserved name", `name = "tool"`, `name = "unavailable"`, []string{"2: name must be"}},
 		{"version", "1.0.0", "1", []string{"3: version must be"}},
@@ -179,6 +181,15 @@ func TestReference(t *testing.T) {
 	example, _, _ := strings.Cut(rest, "```")
 	if _, err := load(example); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestDetect(t *testing.T) {
+	for _, where := range []string{RemotePath, DefaultBranch} {
+		a, err := load(strings.Replace(valid, "{ required = true }", `{ required = true, detect = "`+where+`" }`, 1))
+		if err != nil || a.Params["repo"].Detect != where || a.Params["host"].Detect != "" {
+			t.Errorf("%s: %+v, %v", where, a, err)
+		}
 	}
 }
 

@@ -166,7 +166,7 @@ func TestExplain(t *testing.T) {
 		}
 	}
 
-	says(p.run(0, "explain"), `lighthouse 1.2.0, commit X, with bindings/files.toml
+	says(p.run(0, "explain"), `lighthouse 1.3.0, commit X, with bindings/files.toml
 
 Left out:
   overlays/security/security.md:4: unavailable: ci.status
@@ -200,12 +200,12 @@ Added by overlays:
 
 	place := line("AGENTS.md", "  set `state: done`")
 	says(p.run(0, "explain "+place), place+` is in §2, changes
-  text     process/process.md:36, lighthouse 1.2.0, commit X
+  text     process/process.md:36, lighthouse 1.3.0, commit X
   only if  -
   uses     {{tracker.set_state}}: row tracker of bindings/files.toml, adapter files 0.1.0
                dir: default of the adapter
            {{tracker.set_state.note.merge_guard}}: row tracker of bindings/files.toml, adapter files 0.1.0
-             and in it codehost.merge_state: row codehost of bindings/files.toml, adapter github 0.2.0
+             and in it codehost.merge_state: row codehost of bindings/files.toml, adapter github 0.3.0
                repo: params.github of .bahamas.toml
   dropped  -
 `)
@@ -230,9 +230,9 @@ Added by overlays:
 	// The other binding has what this one lacks, and words of its own for a target.
 	p.replace(p.path(".bahamas.toml"), "files.toml", "bare.toml")
 	p.run(0, "upgrade")
-	p.run(0, "explain "+line(lighthouse, "2. Claim"), "\n  dropped  argument branch of tracker.claim: the adapter github 0.2.0 does not support it\n")
+	p.run(0, "explain "+line(lighthouse, "2. Claim"), "\n  dropped  argument branch of tracker.claim: the adapter github 0.3.0 does not support it\n")
 	p.run(0, "explain "+line(lighthouse, "   2. connect"), "\n  only if  tracker.link\n")
-	p.run(0, "explain "+line(lighthouse, "whether `main`"), "\n  only if  ci.name\n           ci.status\n           ci.runs\n")
+	p.run(0, "explain "+line(lighthouse, "whether `main`"), "\n  only if  ci.name\n           ci.status\n           workspace.main_branch\n           ci.runs\n")
 	p.run(0, "explain "+line(lighthouse, "- The change is"), "{{roles.reviewer}}: targets.claude-md.roles of bindings/bare.toml\n")
 	p.run(0, "explain "+line("AGENTS.md", "- The change is"), "{{roles.reviewer}}: roles of process/process.toml\n")
 	if state == p.state() {

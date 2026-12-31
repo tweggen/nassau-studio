@@ -81,13 +81,71 @@ func Load(name string, overrides map[string]string, v *vocab.Vocabulary) (*Bindi
 
 // LoadFS is Load for a binding in fsys. Its adapters have to be in fsys too, or built in.
 func LoadFS(fsys fs.FS, name string, overrides map[string]string, v *vocab.Vocabulary) (*Binding, error) {
-	data, err := fs.ReadFile(fsys, name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%s does not exist", name)
-	} else if err != nil {
+	data, err := readFile(fsys, name)
+	if err != nil {
 		return nil, err
 	}
 	return read(name, data, inside(fsys, path.Dir(name), v), overrides, v)
+}
+
+// Param is a parameter of an adapter, and what applies if a manifest does not set it.
+type Param struct {
+	Detect  string // where init finds it in a checkout, as in the adapter
+	Value   string // from the binding, or else the default; empty if there is neither
+	Unnamed bool   // the binding uses the adapter only by default, so nothing can set the parameter
+}
+
+// Params returns the parameters of all adapters of the binding in fsys, by full names such as
+// "github.repo". Load finds the defects of the binding itself.
+func Params(fsys fs.FS, name string, v *vocab.Vocabulary) (map[string]Param, error) {
+	data, err := readFile(fsys, name)
+	if err != nil {
+		return nil, err
+	}
+	f, _, err := decode(name, data)
+	if err != nil {
+		return nil, err
+	}
+	all := map[string]Param{}
+	add := func(alias, ref string, unnamed bool) error {
+		a, err := inside(fsys, path.Dir(name), v)(ref)
+		if err != nil {
+			return err
+		}
+		for param, p := range a.Params {
+			value := f.Params[alias][param]
+			if (value == "" || unnamed) && p.Default != nil {
+				value = *p.Default
+			}
+			all[alias+"."+param] = Param{p.Detect, value, unnamed}
+		}
+		return nil
+	}
+	for _, alias := range slices.Sorted(maps.Keys(f.Adapters)) {
+		if err := add(alias, f.Adapters[alias], false); err != nil {
+			return nil, err
+		}
+	}
+	if _, ok := f.Bind[defaultGroup]; !ok {
+		return all, add(strings.TrimPrefix(defaultAdapter, adapter.BuiltinPrefix), defaultAdapter, true)
+	}
+	return all, nil
+}
+
+func readFile(fsys fs.FS, name string) ([]byte, error) {
+	data, err := fs.ReadFile(fsys, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s does not exist", name)
+	}
+	return data, err
+}
+
+func decode(shown string, data []byte) (f file, lines tomlfile.Lines, err error) {
+	if err := tomlfile.CheckFormat(shown, data, Format); err != nil {
+		return f, lines, err
+	}
+	lines, err = tomlfile.Decode(shown, data, &f)
+	return f, lines, err
 }
 
 // opener reads the adapter that a binding names.
@@ -113,11 +171,7 @@ func inside(fsys fs.FS, base string, v *vocab.Vocabulary) opener {
 
 // read reads a binding and, with open, its adapters.
 func read(shown string, data []byte, open opener, overrides map[string]string, v *vocab.Vocabulary) (*Binding, error) {
-	if err := tomlfile.CheckFormat(shown, data, Format); err != nil {
-		return nil, err
-	}
-	var f file
-	lines, err := tomlfile.Decode(shown, data, &f)
+	f, lines, err := decode(shown, data)
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,8 @@ const (
 const usage = `Usage: bahamas <command>
 
 Commands:
+  init                write .bahamas.toml and do the first upgrade
+  init --prompt       print a prompt for an agent that divides the old instructions of a repository
   upgrade             take the newest commit of the source that .bahamas.toml names, write it into
                       .bahamas.lock and compile
   sync                compile a process and write the files of the targets, and with a manifest also
@@ -35,6 +37,19 @@ Commands:
   help                print this text
 
 Without --process, sync and check use the commit in .bahamas.lock.
+
+Arguments of init:
+  --git URL           the repository of the process
+  --binding FILE      the binding in that repository
+  --ref NAME          the branch or tag to follow; main by default
+  --process DIR       the process source in that repository; process by default
+  --target NAME       agents-md, claude-md or cursor-rules; can be repeated; by default those that fit
+                      the instruction files in the repository
+  --profile NAME      a profile of the process; required if the process has any
+  --overlay DIR       an overlay in that repository; can be repeated
+  --param A.NAME=X    a parameter of the adapter A; can be repeated
+  --out DIR           the root of the repository; the current directory by default
+With --prompt, only --source, --offline and --out, as for sync.
 
 Arguments of upgrade and explain, and of sync and check without --process:
   --out DIR           the root of the repository; the current directory by default
@@ -78,6 +93,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	switch args[0] {
+	case "init":
+		return runInit(args[1:], stdout, stderr)
 	case "upgrade":
 		return runUpgrade(args[1:], stdout, stderr)
 	case "sync":

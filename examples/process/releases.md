@@ -4,7 +4,7 @@
 Every {{param.release.weekday}}, {{roles.owner}} publishes a release, unless a change ({{ref.changes}}) is
 still in review.
 
-1. Check that `main` is green: {{ci.runs branch=main else "run the tests by hand"}}.
+1. Check that `{{workspace.main_branch}}` is green: {{ci.runs else "run the tests by hand"}}.
 1. Decide the version number.
 1. Read `CHANGELOG.md` as a user would.
 1. Read the documentation of everything that is new.
