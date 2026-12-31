@@ -33,6 +33,7 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
 | `name` | a word: a lower-case letter, followed by lower-case letters, digits, `-` and `_`; not `unavailable` |
 | `version` | a semantic version such as `1.0.0` or `1.0.0-rc.1`, without build metadata |
 | `params` | values that the binding sets, each either `required = true` or with a `default` that is not blank |
+| … `detect` | where `bahamas init` [finds the value](#parameters-that-init-finds): `remote-path` or `default-branch`; optional |
 | `group.<group>` | required for every group the adapter provides a capability of, and not allowed for another |
 | … `name` | how a sentence names the tool in the role of this group; required |
 | … `notes` | notes about the tool in the role of this group; optional |
@@ -51,6 +52,19 @@ call = "`gh issue close {{arg.ticket}} --repo {{param.repo}}`"
   that the source leaves out matches no variant.
 - A note appears only where a process asks for it.
 - A note key that starts with `x_` is private to an organisation. Any other has to be in the vocabulary.
+
+## Parameters that `init` finds
+
+A parameter such as `branch = { default = "main", detect = "default-branch" }` can be read from a checkout.
+[`bahamas init`](commands.md#starting-in-a-repository) does that and asks no server. Nothing else looks at `detect`.
+
+| Value | Finds |
+|---|---|
+| `remote-path` | the path in the address of the remote `origin`, without `.git`, such as `example/project`. The address has to be one with `https://` or SSH; the path can have any number of parts |
+| `default-branch` | the branch that `refs/remotes/origin/HEAD` names. A clone has it, many other checkouts do not; `git remote set-head origin --auto` sets it |
+
+- Both only find names of ASCII letters, digits, `.`, `_`, `-` and `/`, because they become part of commands and others can have chosen them.
+- `detect` needs a newer Bahamas than `v0.4.0`. Older versions stop with an error about an unknown key.
 
 ## Texts
 
@@ -234,5 +248,5 @@ field is empty, and the hash is `sha512` or `sha256`. The file has at most 4096 
 | Name | Provides | Parameters |
 |---|---|---|
 | [`bare`](../../internal/adapter/builtin/bare/adapter.toml) | `knowledge` through a Markdown file, except `brief` and `import_document` | `file`, by default `docs/DECISIONS.md` |
-| [`git`](../../internal/adapter/builtin/git/adapter.toml) | `workspace` through `git worktree` | `remote`, by default `origin`; `branch`, by default `main`; `worktree`, the directory up to the ticket, by default `../<repo>-` |
-| [`github`](../../internal/adapter/builtin/github/adapter.toml) | `tracker`, `codehost` and `ci` through the command `gh` | `repo`, required, such as `owner/name` |
+| [`git`](../../internal/adapter/builtin/git/adapter.toml) | `workspace` through `git worktree` | `remote`, by default `origin`; `branch`, the main branch, by default `main`, found by `init`; `worktree`, the directory up to the ticket, by default `../<repo>-` |
+| [`github`](../../internal/adapter/builtin/github/adapter.toml) | `tracker`, `codehost` and `ci` through the command `gh` | `repo`, required, such as `owner/name`; found by `init` |

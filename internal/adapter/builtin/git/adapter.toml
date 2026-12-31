@@ -6,7 +6,7 @@ version = "0.3.0"
 
 [params]
 remote = { default = "origin" }
-branch = { default = "main" }
+branch = { default = "main", detect = "default-branch" }
 # The directory of a checkout, up to the ticket.
 worktree = { default = "../<repo>-" }
 

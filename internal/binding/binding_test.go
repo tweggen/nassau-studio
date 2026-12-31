@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"go.nassau-records.de/bahamas/internal/compile"
 	"go.nassau-records.de/bahamas/internal/diag"
@@ -401,5 +402,51 @@ repo = "a/b"
 			t.Errorf("%s and %s have the same fallback: %s", group, other, note)
 		}
 		seen[note] = group
+	}
+}
+
+func TestParams(t *testing.T) {
+	files := func(text string) fstest.MapFS {
+		return fstest.MapFS{
+			"bindings/b.toml":                     {Data: []byte(text)},
+			"bindings/adapters/tool/adapter.toml": {Data: []byte(strings.Replace(toolAdapter, "required = true", `required = true, detect = "remote-path"`, 1))},
+			"bindings/adapters/host/adapter.toml": {Data: []byte(hostAdapter)},
+		}
+	}
+	builtin := func(branch string, unnamed bool) map[string]Param {
+		return map[string]Param{
+			"git.remote": {"", "origin", unnamed}, "git.branch": {"default-branch", branch, unnamed}, "git.worktree": {"", "../<repo>-", unnamed},
+		}
+	}
+	for name, c := range map[string]struct {
+		text string
+		repo string
+		git  map[string]Param
+	}{
+		"by default":    {validBinding, "a/b", builtin("main", true)},
+		"missing value": {edit(t, "repo = \"a/b\"\n", ""), "", builtin("main", true)},
+		"no workspace":  {edit(t, `codehost = "host"`, "codehost = \"host\"\nworkspace = \"unavailable\""), "a/b", nil},
+		"named": {strings.NewReplacer("[bind]", "git = \"builtin:git\"\n[bind]\nworkspace = \"git\"", "[params.mine]", "[params.git]\nbranch = \"trunk\"\n[params.mine]").Replace(validBinding),
+			"a/b", builtin("trunk", false)},
+		"named without a row": {strings.NewReplacer("[bind]", "git = \"builtin:git\"\n[bind]", "[params.mine]", "[params.git]\nbranch = \"trunk\"\n[params.mine]").Replace(validBinding),
+			"a/b", builtin("main", true)},
+	} {
+		want := map[string]Param{"mine.repo": {"remote-path", c.repo, false}, "mine.host": {"", "example.org", false}}
+		maps.Copy(want, c.git)
+		if got, err := Params(files(c.text), "bindings/b.toml", vocab.Builtin()); err != nil || !maps.Equal(got, want) {
+			t.Errorf("%s: got %v, %v, want %v", name, got, err, want)
+		}
+	}
+	for text, want := range map[string]string{
+		"format = 1\n":           "format must be 0",
+		"format = 0\nnope = 1\n": "unknown key nope",
+		edit(t, `host = "adapters/host"`, `host = "adapters/gone"`): "bindings/adapters/gone/adapter.toml does not exist",
+	} {
+		if _, err := Params(files(text), "bindings/b.toml", vocab.Builtin()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error is %v, want %q", err, want)
+		}
+	}
+	if _, err := Params(files(""), "gone.toml", vocab.Builtin()); err == nil || !strings.Contains(err.Error(), "gone.toml does not exist") {
+		t.Errorf("without the file: %v", err)
 	}
 }
