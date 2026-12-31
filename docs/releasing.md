@@ -63,7 +63,14 @@ cd "$(mktemp -d)" &&
 release/build.sh ../build "$VERSION"
 ```
 
-**Compare with the draft.** The last line has to be `The two builds are the same.`
+**Wait for the workflow,** which makes the draft a few minutes after the tag. This command ends when it has finished:
+
+```bash
+gh run watch --exit-status "$(gh run list --workflow release.yml --branch "$VERSION" --limit 1 --json databaseId --jq '.[0].databaseId')"
+```
+
+**Compare with the draft.** The last line has to be `The two builds are the same.` If it says `release not found`, there is no
+draft yet.
 
 ```bash
 gh release download "$VERSION" --dir ../draft &&
