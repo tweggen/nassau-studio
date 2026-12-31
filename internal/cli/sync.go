@@ -47,7 +47,7 @@ func newOutput(f target.File, disk string, found bool) output {
 }
 
 func parseJob(command string, args []string) (job, error) {
-	j := job{params: map[string]string{}}
+	var j job
 	set := flag.NewFlagSet("", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	set.StringVar(&j.process, "process", "", "")
@@ -57,26 +57,7 @@ func parseJob(command string, args []string) (job, error) {
 	set.BoolVar(&j.digestsOnly, "digests-only", false, "")
 	set.BoolVar(&j.offline, "offline", false, "")
 	set.BoolVar(&j.outputsOnly, "outputs-only", false, "")
-	named := func(what string, to func(string)) func(string) error {
-		return func(s string) error {
-			if s == "" {
-				return fmt.Errorf("it needs %s", what)
-			}
-			to(s)
-			return nil
-		}
-	}
-	set.Func("profile", "", named("a name", func(s string) { j.profile = s }))
-	set.Func("overlay", "", named("a directory", func(s string) { j.overlays = append(j.overlays, s) }))
-	set.Func("target", "", func(s string) error {
-		if !slices.Contains(target.Names, s) {
-			return fmt.Errorf("there are %s", strings.Join(target.Names, ", "))
-		}
-		if !slices.Contains(j.targets, s) {
-			j.targets = append(j.targets, s)
-		}
-		return nil
-	})
+	j.choices(set)
 	set.Func("tags", "", func(s string) error {
 		for tag := range strings.SplitSeq(s, ",") {
 			tag = strings.TrimSpace(tag)
@@ -85,17 +66,6 @@ func parseJob(command string, args []string) (job, error) {
 			}
 			j.tags = append(j.tags, tag)
 		}
-		return nil
-	})
-	set.Func("param", "", func(s string) error {
-		name, value, ok := strings.Cut(s, "=")
-		if !ok {
-			return errors.New("write it as ADAPTER.NAME=VALUE")
-		}
-		if _, twice := j.params[name]; twice {
-			return fmt.Errorf("%s is given twice", name)
-		}
-		j.params[name] = value
 		return nil
 	})
 	if err := set.Parse(args); err != nil {
@@ -134,6 +104,42 @@ func parseJob(command string, args []string) (job, error) {
 	}
 	slices.Sort(j.targets)
 	return j, nil
+}
+
+// choices defines the arguments that sync and init both have for what to compile.
+func (j *job) choices(set *flag.FlagSet) {
+	j.params = map[string]string{}
+	named := func(what string, to func(string)) func(string) error {
+		return func(s string) error {
+			if s == "" {
+				return fmt.Errorf("it needs %s", what)
+			}
+			to(s)
+			return nil
+		}
+	}
+	set.Func("profile", "", named("a name", func(s string) { j.profile = s }))
+	set.Func("overlay", "", named("a directory", func(s string) { j.overlays = append(j.overlays, s) }))
+	set.Func("target", "", func(s string) error {
+		if !slices.Contains(target.Names, s) {
+			return fmt.Errorf("there are %s", strings.Join(target.Names, ", "))
+		}
+		if !slices.Contains(j.targets, s) {
+			j.targets = append(j.targets, s)
+		}
+		return nil
+	})
+	set.Func("param", "", func(s string) error {
+		name, value, ok := strings.Cut(s, "=")
+		if !ok {
+			return errors.New("write it as ADAPTER.NAME=VALUE")
+		}
+		if _, twice := j.params[name]; twice {
+			return fmt.Errorf("%s is given twice", name)
+		}
+		j.params[name] = value
+		return nil
+	})
 }
 
 func checkRoot(dir string) error {

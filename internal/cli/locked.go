@@ -257,6 +257,15 @@ func (r *repository) lockedTree(j job) (*gitsource.Tree, *gitsource.Repo, error)
 
 // compileLocked compiles the files of the commit in the lock.
 func (r *repository) compileLocked(tree *gitsource.Tree) (*compiled, error) {
+	l, err := r.loadLocked(tree)
+	if err != nil {
+		return nil, err
+	}
+	return r.compile(l)
+}
+
+// loadLocked reads the files of the commit in the lock.
+func (r *repository) loadLocked(tree *gitsource.Tree) (*loaded, error) {
 	l, err := r.load(tree, r.lock.Commit)
 	if err != nil {
 		return nil, err
@@ -265,7 +274,7 @@ func (r *repository) compileLocked(tree *gitsource.Tree) (*compiled, error) {
 		return nil, fmt.Errorf("the files of commit %s do not have the digests in %s: %s. Either the lock was edited, or this is not the source it was made from. Restore the lock, or run bahamas upgrade",
 			r.lock.Commit, project.LockName, strings.Join(changed, ", "))
 	}
-	return r.compile(l)
+	return l, nil
 }
 
 // changedSource names the parts of the source whose digests differ.
@@ -306,19 +315,11 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	}
 
 	stopped := func(err error) int { return fail(stderr, "upgrade stopped, and nothing was written:\n"+err.Error()) }
-	r, err := openRepository(*root, "")
+	r, err := openRepository(*root, " with bahamas init")
 	if err != nil {
 		return stopped(err)
 	}
-	from, err := r.openCache()
-	if err != nil {
-		return stopped(err)
-	}
-	commit, err := from.Latest(r.manifest.Source.Ref)
-	if err != nil {
-		return stopped(err)
-	}
-	tree, err := from.Tree(commit)
+	tree, commit, err := r.newest()
 	if err != nil {
 		return stopped(err)
 	}
@@ -334,24 +335,44 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 		}
 		return max(exitProblem, write(stdout, stderr, what+"This is a new major version, so nothing was written. Read what it changes, and then run:\n  bahamas upgrade --major\n"))
 	}
-	c, err := r.compile(l)
-	if err != nil {
-		return stopped(err)
-	}
-	if err := r.addIgnored(c); err != nil {
-		return stopped(err)
-	}
-	older, err := r.older(l.packages)
-	if err != nil {
-		return stopped(err)
-	}
-	what += older + describeWired(l.packages, true) + listOthers(c.others)
-	warn(stderr, c.warnings)
-	report, code, err := writeOutputs(*root, c.outputs)
+	report, code, err := r.install(l, stderr)
 	if err != nil {
 		return stopped(err)
 	}
 	return max(code, write(stdout, stderr, what+report))
+}
+
+// newest returns the files of the newest commit of the source.
+func (r *repository) newest() (*gitsource.Tree, string, error) {
+	from, err := r.openCache()
+	if err != nil {
+		return nil, "", err
+	}
+	commit, err := from.Latest(r.manifest.Source.Ref)
+	if err != nil {
+		return nil, "", err
+	}
+	tree, err := from.Tree(commit)
+	return tree, commit, err
+}
+
+// install compiles what was loaded and writes it, after the files in first, or writes nothing. It returns
+// a report and the exit code.
+func (r *repository) install(l *loaded, stderr io.Writer, first ...output) (string, int, error) {
+	c, err := r.compile(l)
+	if err != nil {
+		return "", 0, err
+	}
+	if err := r.addIgnored(c); err != nil {
+		return "", 0, err
+	}
+	older, err := r.older(l.packages)
+	if err != nil {
+		return "", 0, err
+	}
+	warn(stderr, c.warnings)
+	report, code, err := writeOutputs(r.root, append(first, c.outputs...))
+	return older + describeWired(l.packages, true) + listOthers(c.others) + report, code, err
 }
 
 // describeUpgrade says in a sentence what the source has now, and whether it is a new major version.

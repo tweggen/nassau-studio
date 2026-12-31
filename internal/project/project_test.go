@@ -3,6 +3,7 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -59,6 +60,37 @@ func TestReadManifest(t *testing.T) {
 	}
 	if s, err := ReadManifest(t.TempDir()); s != nil || err != nil {
 		t.Errorf("without a file: %v, %v", s, err)
+	}
+}
+
+// What NewManifest writes is read as what it was given.
+func TestNewManifest(t *testing.T) {
+	for _, text := range []string{manifest, overlaid} {
+		want, err := readManifest(t, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want.Tags = nil // init has no argument for them
+		m, written, err := NewManifest(want.Settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read, err := readManifest(t, written)
+		if err != nil || !reflect.DeepEqual(read.Settings, want.Settings) || !reflect.DeepEqual(m, read) {
+			t.Errorf("%v\n%s\nis read as\n%+v\nwant\n%+v", err, written, read, want)
+		}
+	}
+	s, err := readManifest(t, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Source.Git = "https://someone:t0ken@example.com/process.git"
+	if _, _, err := NewManifest(s.Settings); err == nil || !strings.Contains(err.Error(), "source.git contains a user name, a password or a token") || strings.Contains(err.Error(), "t0ken") {
+		t.Errorf("a token in the URL: %v", err)
+	}
+	s.Source.Git, s.Source.Ref = "https://example.com/process.git", "a\x7fb\nformat = 1"
+	if _, _, err := NewManifest(s.Settings); err == nil {
+		t.Error("a control character is accepted")
 	}
 }
 

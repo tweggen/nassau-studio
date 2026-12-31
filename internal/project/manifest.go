@@ -107,6 +107,34 @@ func ReadManifest(root string) (*Manifest, error) {
 	if err != nil || !found {
 		return nil, err
 	}
+	return parseManifest(text)
+}
+
+// NewManifest returns the manifest with these settings and its text. The error is the one that reading the
+// text would give.
+func NewManifest(s Settings) (*Manifest, string, error) {
+	var t tomlText
+	fmt.Fprintf(&t, "format = %d\n", Format)
+	t.list("targets", s.Targets)
+	if s.Profile != "" {
+		t.line("profile", s.Profile)
+	}
+	t.table("source")
+	t.line("git", s.Source.Git)
+	t.line("ref", s.Source.Ref)
+	t.line("process", s.Source.Process)
+	t.line("binding", s.Source.Binding)
+	if len(s.Source.Overlays) > 0 {
+		t.list("overlays", s.Source.Overlays)
+	}
+	for _, adapter := range slices.Sorted(maps.Keys(s.Params)) {
+		t.entries("params."+adapter, s.Params[adapter], bare)
+	}
+	m, err := parseManifest(t.String())
+	return m, t.String(), err
+}
+
+func parseManifest(text string) (*Manifest, error) {
 	if sshsig.IsPrivate(text) { // before an error can repeat a part of it
 		return nil, fmt.Errorf("%s: %w", ManifestName, sshsig.ErrPrivate)
 	}

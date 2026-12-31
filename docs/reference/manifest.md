@@ -3,9 +3,9 @@
 **Format 0** for both. It may change until version 1 is declared.
 
 A repository says in `.bahamas.toml` where its process comes from. Bahamas writes into `.bahamas.lock` what exactly it
-compiled. Both stand in the root of the repository and are checked in. The commands are
-[`bahamas upgrade`, `bahamas sync` and `bahamas check`](commands.md#with-a-manifest). `check` finds out whether the
-manifest, the lock and the files still belong together.
+compiled. Both stand in the root of the repository and are checked in. [`bahamas init`](commands.md#starting-in-a-repository)
+can write the first manifest. The other commands are [`bahamas upgrade`, `bahamas sync` and
+`bahamas check`](commands.md#with-a-manifest). `check` finds out whether the manifest, the lock and the files still belong together.
 
 ## `.bahamas.toml`
 
