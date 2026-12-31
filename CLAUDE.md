@@ -10,10 +10,10 @@ tool-neutral terms, into the instruction files that coding agents read in each r
 [`docs/plan/01-PROCESS-STUDIO.md`](docs/plan/01-PROCESS-STUDIO.md). Its §10 is decided; do not
 reopen it.
 
-**Status: P1, the compiler, and P2a, manifest and lock, are complete** (design §7). P2c, wiring, has an approved plan,
-[`docs/plan/05-P2C-WIRING.md`](docs/plan/05-P2C-WIRING.md), and is in progress, and so has P2b,
-init and overlays, [`docs/plan/06-P2B-INIT-AND-OVERLAYS.md`](docs/plan/06-P2B-INIT-AND-OVERLAYS.md). No other phase has one yet. Each needs its
-own plan, approved by the owner, before any code.
+**Status: P1, the compiler, P2a, manifest and lock, and P2c, wiring, are complete** (design §7). P2b, init and
+overlays, is in progress by its approved plan,
+[`docs/plan/06-P2B-INIT-AND-OVERLAYS.md`](docs/plan/06-P2B-INIT-AND-OVERLAYS.md). No other phase has one yet. Each needs
+its own plan, approved by the owner, before any code.
 
 ## What belongs here
 

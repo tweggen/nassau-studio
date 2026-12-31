@@ -27,6 +27,7 @@ type outLine struct {
 	pos   diag.Pos     // of the line in the source
 	added bool         // it comes from an overlay
 	part  *source.Node // of the overlay
+	from  *line        // nil for a blank line outside of code
 }
 
 func join(lines []outLine) string {
@@ -48,8 +49,12 @@ func (c *compiler) substitute(lines []*line) []outLine {
 		sameAsLast := len(out) > 0 && out[len(out)-1].part == l.part
 		switch {
 		case !keep:
+			c.leaveOutLine(l)
 		case !l.Fenced && strings.TrimSpace(text) == "":
 			blank = blank || sameAsLast
+			if !l.Blank() {
+				c.leaveOutLine(l)
+			}
 		default:
 			if len(out) > 0 && (blank || !sameAsLast) {
 				between := outLine{pos: l.Pos}
@@ -59,7 +64,7 @@ func (c *compiler) substitute(lines []*line) []outLine {
 				out = append(out, between)
 			}
 			blank = false
-			out = append(out, outLine{text, l.Pos, l.Added, l.part})
+			out = append(out, outLine{text, l.Pos, l.Added, l.part, l})
 		}
 	}
 	return out
@@ -122,7 +127,8 @@ func (c *compiler) replace(l *line) (string, bool) {
 
 // checked returns the value of a placeholder, or "" after reporting a problem.
 func (c *compiler) checked(l *line, ph *syntax.Placeholder) string {
-	value, err := c.value(ph)
+	value, bound, err := c.value(ph)
+	l.uses = append(l.uses, Use{ph, bound})
 	switch {
 	case err != nil:
 		c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)

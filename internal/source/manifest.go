@@ -46,6 +46,8 @@ type Process struct {
 type Param struct {
 	Value    string `toml:"value"`
 	Tightens string `toml:"tightens"` // "up", "down" or empty
+
+	Overlay string `toml:"-"` // the file of the overlay that has set the value, or empty
 }
 
 type manifest struct {

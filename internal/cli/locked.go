@@ -211,9 +211,12 @@ func (r *repository) earlier() []string {
 
 func (r *repository) read(path string) (string, bool, error) { return target.Read(r.root, path) }
 
+// orArguments is what sync and check can do without a manifest.
+const orArguments = ", or name a process and a binding with --process, --binding and --target"
+
 // openLocked opens a repository with a manifest and a lock.
-func openLocked(root string) (*repository, error) {
-	r, err := openRepository(root, ", or name a process and a binding with --process, --binding and --target")
+func openLocked(root, instead string) (*repository, error) {
+	r, err := openRepository(root, instead)
 	if err == nil && r.lock == nil {
 		err = fmt.Errorf("there is no %s yet; run bahamas upgrade", project.LockName)
 	}
@@ -255,13 +258,22 @@ func (r *repository) lockedTree(j job) (*gitsource.Tree, *gitsource.Repo, error)
 	return tree, from, err
 }
 
-// compileLocked compiles the files of the commit in the lock.
-func (r *repository) compileLocked(tree *gitsource.Tree) (*compiled, error) {
-	l, err := r.loadLocked(tree)
+// openSource opens a repository and reads the commit in its lock. It is for commands that can do nothing if
+// the manifest names another source.
+func openSource(j job, instead string) (*repository, *loaded, error) {
+	r, err := openLocked(j.out, instead)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return r.compile(l)
+	if other := r.otherSource(); other != "" {
+		return nil, nil, errors.New(other)
+	}
+	tree, _, err := r.lockedTree(j)
+	if err != nil {
+		return nil, nil, err
+	}
+	l, err := r.loadLocked(tree)
+	return r, l, err
 }
 
 // loadLocked reads the files of the commit in the lock.

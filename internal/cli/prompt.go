@@ -3,12 +3,10 @@ package cli
 import (
 	"embed"
 	"errors"
-	"fmt"
 	"io/fs"
 	"strings"
 
 	"go.nassau-records.de/bahamas/internal/compile"
-	"go.nassau-records.de/bahamas/internal/project"
 	"go.nassau-records.de/bahamas/internal/source"
 	"go.nassau-records.de/bahamas/internal/target"
 	"go.nassau-records.de/bahamas/internal/vocab"
@@ -22,15 +20,9 @@ var promptSource embed.FS
 
 // promptFor compiles the prompt for a repository that has a manifest and a lock.
 func promptFor(j job) (string, []string, error) {
-	r, err := openRepository(j.out, " with bahamas init")
+	r, l, err := openSource(j, " with bahamas init")
 	if err != nil {
 		return "", nil, err
-	}
-	if r.lock == nil {
-		return "", nil, fmt.Errorf("there is no %s yet; run bahamas upgrade", project.LockName)
-	}
-	if other := r.otherSource(); other != "" {
-		return "", nil, errors.New(other)
 	}
 	found, err := target.FindInstructions(r.root)
 	if err != nil {
@@ -38,14 +30,6 @@ func promptFor(j job) (string, []string, error) {
 	}
 	if len(found) == 0 {
 		return "", nil, errors.New("there are no instruction files to divide")
-	}
-	tree, _, err := r.lockedTree(j)
-	if err != nil {
-		return "", nil, err
-	}
-	l, err := r.loadLocked(tree)
-	if err != nil {
-		return "", nil, err
 	}
 
 	files, err := fs.Sub(promptSource, "prompt")

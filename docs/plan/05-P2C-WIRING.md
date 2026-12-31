@@ -1,6 +1,7 @@
 # P2c: wiring
 
-**Status:** approved by the owner on 2026-12-29, with the recommended answers to all questions of §11.
+**Status:** approved by the owner on 2026-12-29, with the recommended answers to all questions of §11. Complete since
+2026-12-31 (§12).
 **Ticket:** STU-33. **Written against:** `f2e42e6` of this repository.
 **Implements:** phase P2c of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design" below, in a smaller
 cut (§2). A bare § means a section of this plan. "P2a" is [`03-P2A-MANIFEST.md`](03-P2A-MANIFEST.md); its §9 is where
@@ -428,3 +429,6 @@ holder and mechanism. They said that it was open.
 - 2026-12-29: approved by the owner. The answers (§11), where the private key is kept (§6) and the idea of presets
   (§7) are added. Not reviewed again.
 - 2026-12-30: the owner approved one more rule for §3, about names that Windows reserves (STU-59).
+- 2026-12-31: P2c's gate is met. `nassau-process` has its hooks and its skill through Bahamas (step 6), and one new
+  version of thinktank's package went through the script, the owner's signature and `upgrade`, and was used by a session
+  (step 7). The hand edits of step 6 were shown with the command that CI runs, and not by red runs in CI.

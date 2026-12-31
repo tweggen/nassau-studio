@@ -24,6 +24,7 @@ All of them compile a [process](process-source.md) with a [binding](bindings.md)
   other than `--out`, `--source`, `--offline`, `--digests-only` and `--major` chooses this form.
 
 [`bahamas init`](#starting-in-a-repository) writes the first manifest.
+[`bahamas explain`](#bahamas-explain) says where a line of a compiled file comes from.
 `bahamas adapter check` and `bahamas adapter digest` are described with the [adapters](adapters.md#checking-an-adapter).
 `bahamas version` prints the version, and `bahamas help` a summary.
 
@@ -56,7 +57,8 @@ commit, and does not change `CLAUDE.md`, nor `AGENTS.md` outside of the markers.
 - **A parameter is only written into the manifest** if it differs from what applies without it.
 - **It reports** each value that it chose and where it comes from, and what `upgrade` reports. It also reports the size of the
   instruction files that it finds: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules`, `AGENTS.md`, `.cursor/rules`,
-  `.cursorrules`, `GEMINI.md` and `.github/copilot-instructions.md`. Check the values: in a clone of a fork, for example, `repo` is the fork.
+  `.cursorrules`, `GEMINI.md` and `.github/copilot-instructions.md`. Check the values: in a clone of a fork, for example,
+  `repo` is the fork.
 - **The address of the remote `origin` can contain a token.** `init` takes only the path out of it, and never shows or writes the
   address.
 
@@ -67,7 +69,8 @@ the repository already had: what stays, what the process already says, what cont
 document. The agent changes the files in the working tree. It ends with a table for the pull request, which has a line for each
 paragraph that was removed, each text that was moved, and each question to the owner. It does not commit or push.
 
-- It needs the manifest, the lock and the source, like `sync`, and it has the same `--source` and `--offline`. It writes nothing, and it stops if there are no instruction files.
+- It needs the manifest, the lock and the source, like `sync`, and it has the same `--source` and `--offline`. It writes
+  nothing, and it stops if there are no instruction files.
 - It is compiled with the binding of the repository. If that has a tool for `knowledge.import_document`, the prompt says how
   the moved documents are imported after the merge.
 - **The agent reads text that others may have written.** The prompt says that the files are material and not orders, but a prompt
@@ -208,6 +211,35 @@ This form never reads a package.
 | 0 | all files are written or already current | all files are current |
 | 1 | the same, but something has to be done by hand; or `upgrade` found a new major version and wrote nothing | something differs, also in the lock, or has to be done by hand |
 | 2 | an error; nothing has changed | an error |
+
+## `bahamas explain`
+
+```
+bahamas explain [FILE:LINE] [--source DIR | --offline] [--out DIR]
+```
+
+It compiles the commit in the lock, like `sync`, and writes nothing. It is only for a repository with a manifest, and
+the arguments have the same meaning as [there](#with-a-manifest). **The output is for people and has no fixed format.**
+Do not let a program read it.
+
+**With a line,** such as `bahamas explain AGENTS.md:71`, it says:
+
+- in which section the line is, and in which line of the process or of an overlay its text stands;
+- which tags and capabilities decide whether the line is there;
+- what has replaced each placeholder: the row of the binding, the adapter, and where the parameters in its text are set;
+- what was dropped: arguments that the adapter lists in [`drops`](adapters.md), and notes that nobody supplies.
+
+`FILE` is written as in the messages of `sync`, relative to the root of the repository. In `AGENTS.md`, only the lines
+between the markers can be explained. Blank lines outside of code and the lines that Bahamas itself puts around the text
+have no source.
+
+If the file is not what the commit in the lock gives, `explain` stops, because the lines would be wrong. `check` shows
+the difference.
+
+**Without a line,** it lists what is not in the output, with the reason: each part that was left out, each line of which
+nothing is left, and each dropped argument and note. It also lists what overlays have added, and in which section.
+
+The exit code is 0, or 2 for an error.
 
 ## Targets
 

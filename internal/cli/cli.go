@@ -29,6 +29,8 @@ Commands:
   sync                compile a process and write the files of the targets, and with a manifest also
                       those of the packages
   check               compile the same and compare it with the files; writes nothing
+  explain [FILE:LINE] say where a line of a compiled file comes from; without a line, what is not in
+                      the files and why; writes nothing
   adapter check DIR   check the adapter in a directory, and its packages, against the format
   adapter digest DIR  print the text to sign for a package of the adapter in a directory
   version             print the version of this binary
@@ -49,7 +51,7 @@ Arguments of init:
   --out DIR           the root of the repository; the current directory by default
 With --prompt, only --source, --offline and --out, as for sync.
 
-Arguments of upgrade, and of sync and check without --process:
+Arguments of upgrade and explain, and of sync and check without --process:
   --out DIR           the root of the repository; the current directory by default
   --source DIR        not upgrade: read the commit from this clone of the source and use no network
   --offline           not upgrade: use only what an earlier run has fetched; check then does not test
@@ -99,6 +101,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSync(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
+	case "explain":
+		return runExplain(args[1:], stdout, stderr)
 	case "adapter":
 		return runAdapter(args[1:], stdout, stderr)
 	case "version", "--version":

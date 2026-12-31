@@ -14,7 +14,7 @@ import (
 // ids returns the sections of the process, without those of overlays, and where they are.
 func (p *Process) ids() map[string]diag.Pos {
 	ids := map[string]diag.Pos{}
-	p.Root.walk(func(n *Node) {
+	p.Root.Walk(func(n *Node) {
 		if n.Kind == Section {
 			ids[n.ID] = n.Pos
 		}
@@ -25,7 +25,7 @@ func (p *Process) ids() map[string]diag.Pos {
 // check resolves the names in the whole text below root, also in parts that some choice of tags drops,
 // so that a source is either valid or not. The text can refer to the sections in ids.
 func (p *Process) check(root *Node, ids map[string]diag.Pos, v *vocab.Vocabulary, problems *diag.List) {
-	root.walk(func(n *Node) {
+	root.Walk(func(n *Node) {
 		for _, tag := range n.Tags {
 			if tag != "" && !slices.Contains(p.Tags, tag) {
 				problems.Add(n.Pos, "the tag %s is not in the tags of %s", tag, ManifestName)
@@ -49,10 +49,11 @@ func (p *Process) check(root *Node, ids map[string]diag.Pos, v *vocab.Vocabulary
 	})
 }
 
-func (n *Node) walk(visit func(*Node)) {
+// Walk visits a node and everything in it, in the order of the text.
+func (n *Node) Walk(visit func(*Node)) {
 	visit(n)
 	for _, c := range n.Children {
-		c.walk(visit)
+		c.Walk(visit)
 	}
 }
 

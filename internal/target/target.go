@@ -59,6 +59,7 @@ func (p Process) Path(name string) string {
 type File struct {
 	Path string // relative to the root, with /
 	Want string // the full content
+	Text int    // the line of Want on which the compiled text starts
 	Part string // if only a part of the file belongs to Bahamas, that part, without what surrounds it
 
 	// Todo is what a person has to do because Bahamas does not edit text it does not own. If
@@ -73,10 +74,7 @@ type File struct {
 func Plan(name string, p Process, outputsOnly bool, read func(string) (string, bool, error)) (File, error) {
 	switch name {
 	case ClaudeMD:
-		f := File{
-			Path: p.Path(name),
-			Want: fmt.Sprintf("%s%s. Do not edit; change the source and run bahamas sync. -->\n\n%s", compiledMark, p.origin(), p.Text),
-		}
+		f := whole(name, p, fmt.Sprintf("%s%s. Do not edit; change the source and run bahamas sync. -->\n\n", compiledMark, p.origin()))
 		if outputsOnly {
 			return f, nil
 		}
@@ -92,15 +90,17 @@ func Plan(name string, p Process, outputsOnly bool, read func(string) (string, b
 		return f, nil
 
 	case CursorRules:
-		return File{
-			Path: p.Path(name),
-			Want: fmt.Sprintf("---\ndescription: %s\nalwaysApply: true\n---\n\n%s%s. Do not edit; change the source and run bahamas sync. -->\n\n%s", syntax.Quote(p.Title), compiledMark, p.origin(), p.Text),
-		}, nil
+		return whole(name, p, fmt.Sprintf("---\ndescription: %s\nalwaysApply: true\n---\n\n%s%s. Do not edit; change the source and run bahamas sync. -->\n\n", syntax.Quote(p.Title), compiledMark, p.origin())), nil
 
 	case AgentsMD:
 		return planAgents(p, read)
 	}
 	return File{}, fmt.Errorf("unknown target %s", name)
+}
+
+// whole is a file that belongs to Bahamas from its first line, which head starts.
+func whole(name string, p Process, head string) File {
+	return File{Path: p.Path(name), Want: head + p.Text, Text: 1 + strings.Count(head, "\n")}
 }
 
 const (
@@ -117,8 +117,9 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 			return File{}, fmt.Errorf("the compiled text has the line %q, which would end the marked part of %s", strings.TrimSpace(line), agentsFile)
 		}
 	}
-	part := fmt.Sprintf("%s %s. Do not edit up to process-end; change the source and run bahamas sync. -->\n\n%s\n%s\n",
-		beginMark, p.origin(), p.Text, endMark)
+	head := fmt.Sprintf("%s %s. Do not edit up to process-end; change the source and run bahamas sync. -->\n\n", beginMark, p.origin())
+	part := head + p.Text + "\n" + endMark + "\n"
+	first := 1 + strings.Count(head, "\n") // of the text in part
 
 	own := strings.TrimSuffix(part, "\n")
 	text, found, err := read(agentsFile)
@@ -126,7 +127,7 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 		return File{}, err
 	}
 	if !found {
-		return File{Path: agentsFile, Want: part, Part: own}, nil
+		return File{Path: agentsFile, Want: part, Text: first, Part: own}, nil
 	}
 	lines := strings.SplitAfter(text, "\n")
 	begin, end, markers := findPart(lines)
@@ -149,7 +150,7 @@ func planAgents(p Process, read func(string) (string, bool, error)) (File, error
 	if strings.HasPrefix(lines[begin], mark) {
 		part = mark + part
 	}
-	return File{Path: agentsFile, Part: own, Want: strings.Join(lines[:begin], "") + part + strings.Join(lines[end+1:], "")}, nil
+	return File{Path: agentsFile, Text: begin + first, Part: own, Want: strings.Join(lines[:begin], "") + part + strings.Join(lines[end+1:], "")}, nil
 }
 
 // findPart returns the lines with the two markers, or -1 if there is not exactly one pair, and how many

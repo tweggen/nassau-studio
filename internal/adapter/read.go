@@ -124,7 +124,7 @@ func (r *reader) capability(key []string, c fileCapability, known *vocab.Capabil
 		broken = broken || text == nil
 		return text
 	}
-	result := Capability{Notes: r.notes(append(key, "notes"), c.Notes, known.Notes)}
+	result := Capability{Notes: r.notes(append(key, "notes"), c.Notes, known.Notes), Drops: c.Drops}
 	if c.Call == "" {
 		r.bad(append(key, "call"), "is missing")
 	} else {

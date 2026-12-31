@@ -29,7 +29,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 
 // checkLocked compares a repository with its manifest and its lock.
 func (j job) checkLocked() (result, error) {
-	r, err := openLocked(j.out)
+	r, err := openLocked(j.out, orArguments)
 	if err != nil {
 		return result{}, err
 	}
@@ -67,7 +67,11 @@ func (j job) checkLocked() (result, error) {
 		if !contained {
 			f.notContained(r.lock.Commit, ref, j.checkout)
 		}
-		c, err := r.compileLocked(tree)
+		l, err := r.loadLocked(tree)
+		if err != nil {
+			return result{}, err
+		}
+		c, err := r.compile(l)
 		if err != nil {
 			return result{}, err
 		}

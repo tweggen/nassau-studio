@@ -14,7 +14,7 @@ import (
 func (n *Node) checkAlone(problems *diag.List) {
 	var texts []string
 	var places []diag.Pos
-	n.walk(func(n *Node) {
+	n.Walk(func(n *Node) {
 		if n.Kind != Text {
 			return
 		}

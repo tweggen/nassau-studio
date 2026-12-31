@@ -12,12 +12,13 @@ import (
 
 // For returns the binding as the compiler sees it for one of target.Names.
 func (b *Binding) For(target string) compile.Binding {
-	return resolver{b, b.targets[target].Roles}
+	return resolver{b, b.targets[target].Roles, nil}
 }
 
 type resolver struct {
 	*Binding
 	roles map[string]string
+	steps *[]Step // where Steps wants to know them
 }
 
 func (r resolver) Role(role string) (string, bool) {
@@ -33,6 +34,7 @@ func (r resolver) Available(capability string) (bool, error) {
 // provider returns the adapter for a capability, or nil if it is unavailable.
 func (r resolver) provider(capability string) (*bound, error) {
 	if a, ok := r.rows[capability]; ok {
+		r.step(capability, capability, a)
 		return a, nil
 	}
 	group, _, _ := strings.Cut(capability, ".")
@@ -41,6 +43,7 @@ func (r resolver) provider(capability string) (*bound, error) {
 		return nil, fmt.Errorf("no row of the binding %s covers %s; bind it, or write %s if that is meant",
 			r.Binding.Name, capability, adapter.Unavailable)
 	}
+	r.step(capability, group, a)
 	if a == nil {
 		return nil, nil
 	}
@@ -54,6 +57,7 @@ func (r resolver) provider(capability string) (*bound, error) {
 // speaker returns the adapter that speaks for a group, or nil if the group is unavailable.
 func (r resolver) speaker(group string) (*bound, error) {
 	if a, ok := r.rows[group]; ok {
+		r.step(group, group, a)
 		return a, nil
 	}
 	for name := range r.rows {
@@ -89,6 +93,7 @@ func (r resolver) Call(capability string, args map[string]string) (string, error
 			call = v.Call
 		}
 	}
+	r.drops(c, args)
 	text, err := r.render(a, call, args)
 	if errors.Is(err, errNothing) {
 		// The capability is there, so this is a defect. It must not look like one that is unavailable,
@@ -146,6 +151,7 @@ var errNothing = errors.New("unavailable in this binding")
 
 // render puts a text of an adapter together.
 func (r resolver) render(a *bound, text adapter.Text, args map[string]string) (string, error) {
+	r.params(a, text)
 	var b strings.Builder
 	for _, part := range text {
 		ph := part.Placeholder
