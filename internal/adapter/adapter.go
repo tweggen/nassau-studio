@@ -62,6 +62,7 @@ type Capability struct {
 	Call     Text
 	Variants []Variant
 	Notes    map[string]Text
+	Drops    []string // the arguments that the tool cannot take
 }
 
 // Variant replaces the call when all the given arguments have the given values.

@@ -26,7 +26,7 @@ func overlaid(t *testing.T, process string, overlays ...string) *source.Process 
 	t.Helper()
 	v := vocab.Builtin()
 	p, err := source.Load(fstest.MapFS{
-		"process.toml": {Data: []byte("format = 0\nname = \"p\"\nversion = \"1.0.0\"\ntitle = \"P\"\noutput = \"P.md\"\nfiles = [\"p.md\"]\ntags = [\"deploys\"]\n[params.days]\nvalue = \"3\"\ntightens = \"down\"\n")},
+		"process.toml": {Data: []byte("format = 0\nname = \"p\"\nversion = \"1.0.0\"\ntitle = \"P\"\noutput = \"P.md\"\nfiles = [\"p.md\"]\ntags = [\"deploys\", \"has-plans\"]\n[params.days]\nvalue = \"3\"\ntightens = \"down\"\n")},
 		"p.md":         {Data: []byte(process)},
 	}, "src", v)
 	if err != nil {

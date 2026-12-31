@@ -48,6 +48,8 @@ type bound struct {
 	*adapter.Adapter
 	alias  string // the binding's name for it
 	params map[string]string
+	from   map[string]ParamSource
+	noRow  bool // no row names it; it provides the default group
 }
 
 type file struct {
@@ -119,7 +121,7 @@ func read(shown string, data []byte, open opener, overrides map[string]string, v
 	if err != nil {
 		return nil, err
 	}
-	r := &reader{file: f, lines: lines, vocabulary: v, adapters: map[string]*bound{}}
+	r := &reader{file: f, lines: lines, vocabulary: v, adapters: map[string]*bound{}, overrides: overrides}
 	if err := r.override(overrides); err != nil {
 		return nil, err
 	}
@@ -142,6 +144,7 @@ type reader struct {
 	problems   diag.List
 	adapters   map[string]*bound // by the name the binding gives them
 	hasParams  map[string]bool   // which of them have a table of parameters in the file
+	overrides  map[string]string // by full name
 }
 
 func (r *reader) bad(key []string, format string, args ...any) {
@@ -208,7 +211,8 @@ func (r *reader) open(open opener) {
 			r.bad(key, "cannot be read: %s", err)
 			continue
 		}
-		r.adapters[alias] = &bound{Adapter: a, alias: alias, params: r.params(alias, a)}
+		params, from := r.params(alias, a)
+		r.adapters[alias] = &bound{Adapter: a, alias: alias, params: params, from: from}
 	}
 	for _, alias := range slices.Sorted(maps.Keys(r.file.Params)) {
 		if _, ok := r.file.Adapters[alias]; !ok {
@@ -217,7 +221,8 @@ func (r *reader) open(open opener) {
 	}
 }
 
-func (r *reader) params(alias string, a *adapter.Adapter) map[string]string {
+// params returns the parameters of an adapter, and where each value comes from.
+func (r *reader) params(alias string, a *adapter.Adapter) (map[string]string, map[string]ParamSource) {
 	given := r.file.Params[alias]
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		key := []string{"params", alias, name}
@@ -227,12 +232,15 @@ func (r *reader) params(alias string, a *adapter.Adapter) map[string]string {
 			r.bad(key, "%s", err)
 		}
 	}
-	values := map[string]string{}
+	values, from := map[string]string{}, map[string]ParamSource{}
 	for _, name := range slices.Sorted(maps.Keys(a.Params)) {
 		if value, ok := given[name]; ok {
-			values[name] = value
+			values[name], from[name] = value, FromBinding
+			if _, ok := r.overrides[alias+"."+name]; ok {
+				from[name] = FromOverride
+			}
 		} else if p := a.Params[name]; p.Default != nil {
-			values[name] = *p.Default
+			values[name], from[name] = *p.Default, FromDefault
 		} else {
 			key := []string{"params", alias, name}
 			pos := r.lines.Pos("adapters", alias)
@@ -242,7 +250,7 @@ func (r *reader) params(alias string, a *adapter.Adapter) map[string]string {
 			r.badAt(pos, key, "is missing; the adapter %s requires it", a.Name)
 		}
 	}
-	return values
+	return values, from
 }
 
 func (r *reader) used() map[string]string {
@@ -291,7 +299,8 @@ func (r *reader) rows() map[string]*bound {
 		if err != nil {
 			panic(err) // The adapter is part of the binary, and a test reads it.
 		}
-		rows[defaultGroup] = &bound{Adapter: a, alias: a.Name, params: r.params("", a)}
+		params, from := r.params("", a)
+		rows[defaultGroup] = &bound{Adapter: a, alias: a.Name, params: params, from: from, noRow: true}
 	}
 	return rows
 }

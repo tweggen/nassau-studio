@@ -180,7 +180,7 @@ func (p *Process) With(overlays []*Overlay) (*Process, error) {
 		}
 		for name, value := range o.Params {
 			if param := with.Params[name]; stricter(value, param) {
-				param.Value = value
+				param.Value, param.Overlay = value, o.file
 				with.Params[name] = param
 			}
 		}

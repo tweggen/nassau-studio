@@ -44,6 +44,7 @@ var ErrNoSpeaker = errors.New("only single capabilities of this group are bound,
 type Result struct {
 	Text     string // starts with a line that is not blank and ends with one line end
 	Warnings diag.Problems
+	Origin   *Origin
 }
 
 // Compile compiles the process, with what overlays add to it, for the given tags. The error is a
@@ -55,8 +56,11 @@ func Compile(p *source.Process, b Binding, tags []string) (Result, error) {
 		}
 	}
 	if len(p.Additions) == 0 && len(p.Sections) == 0 {
-		out, warnings, err := compile(p, b, tags)
-		return Result{join(out), warnings}, err
+		out, c, err := compile(p, b, tags)
+		if err != nil {
+			return Result{}, err
+		}
+		return c.result(out), nil
 	}
 
 	// The process has to compile without the added text, and that text cannot change what this gives.
@@ -66,7 +70,7 @@ func Compile(p *source.Process, b Binding, tags []string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	out, warnings, err := compile(p, b, tags)
+	out, c, err := compile(p, b, tags)
 	if err == nil {
 		err = checkParts(out)
 	}
@@ -76,10 +80,11 @@ func Compile(p *source.Process, b Binding, tags []string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{join(out), warnings}, nil
+	return c.result(out), nil
 }
 
-func compile(p *source.Process, b Binding, tags []string) ([]outLine, diag.Problems, error) {
+// compile returns the lines of the output, and the compiler with what else it found.
+func compile(p *source.Process, b Binding, tags []string) ([]outLine, *compiler, error) {
 	c := &compiler{process: p, binding: b, tags: tags, sections: map[string]int{}}
 	lines := c.chooseAll()
 	c.numberHeadings(lines)
@@ -88,7 +93,11 @@ func compile(p *source.Process, b Binding, tags []string) ([]outLine, diag.Probl
 	if err := c.problems.Err(); err != nil {
 		return nil, nil, err
 	}
-	return out, c.warnings.Problems(), nil
+	return out, c, nil
+}
+
+func (c *compiler) result(out []outLine) Result {
+	return Result{join(out), c.warnings.Problems(), c.origin(out)}
 }
 
 type compiler struct {
@@ -98,6 +107,7 @@ type compiler struct {
 	sections map[string]int // id to number, for the sections that are in the output
 	problems diag.List
 	warnings diag.List
+	leftOut  []LeftOut
 }
 
 // line is a source line on its way to the output.
@@ -107,6 +117,12 @@ type line struct {
 	indent  int          // spaces to add in front, because a list marker above became wider
 	lead    string       // the text of the first part, as changed by numbering
 	part    *source.Node // of an overlay; nil for the text of the process
+
+	// For Origin.
+	in       string   // the id of the section that the line is in
+	onlyIf   []string // the tags and capabilities that decide whether the line is there
+	optional bool     // it is in an optional part
+	uses     []Use
 }
 
 // chooseAll returns the lines that apply. The sections of overlays stand after the last numbered section
@@ -143,11 +159,17 @@ func (c *compiler) choose(n, part *source.Node) []*line {
 	if n.Kind == source.Text {
 		return []*line{{Line: n.Line, lead: n.Line.Parts[0].Text, part: part}}
 	}
+	var unset []string
 	for _, tag := range n.Tags {
 		if !slices.Contains(c.tags, tag) {
-			return nil
+			unset = append(unset, tag)
 		}
 	}
+	if len(unset) > 0 {
+		c.leaveOut(n, "tags not set: "+strings.Join(unset, ", "))
+		return nil
+	}
+	before := len(c.leftOut)
 	var lines []*line
 	for _, child := range n.Children {
 		lines = append(lines, c.choose(child, part)...)
@@ -157,28 +179,52 @@ func (c *compiler) choose(n, part *source.Node) []*line {
 			lines = append(lines, c.choose(addition, addition)...)
 		}
 	}
-	if n.Optional && !c.served(n, part, lines) {
-		for _, l := range lines {
-			if l.part != part && !l.Blank() {
-				c.warnings.Add(l.part.Pos, "this addition is left out with the section %s, because something that the section or a block around it needs is unavailable", l.part.ID)
+	var onlyIf []string
+	for _, tag := range n.Tags {
+		onlyIf = append(onlyIf, "tag "+tag)
+	}
+	if n.Optional {
+		needed, missing := c.needed(n, part, lines)
+		if len(missing) > 0 {
+			for _, l := range lines {
+				if l.part != part && !l.Blank() {
+					c.warnings.Add(l.part.Pos, "this addition is left out with the section %s, because something that the section or a block around it needs is unavailable", l.part.ID)
+				}
 			}
+			c.leftOut = c.leftOut[:before] // it is all in this part
+			c.leaveOut(n, "unavailable: "+strings.Join(missing, ", "))
+			return nil
 		}
-		return nil
+		onlyIf = append(onlyIf, needed...)
 	}
 	if n.Kind == source.Section {
 		lines[0].section = n.ID
 	}
+	for _, l := range lines {
+		l.onlyIf = append(slices.Clone(onlyIf), l.onlyIf...)
+		l.optional = l.optional || n.Optional
+		if n.Kind == source.Section {
+			l.in = n.ID
+		}
+	}
 	return lines
 }
 
-// served reports whether everything is available that an optional part depends on. Its inner
+// needed returns what an optional part depends on, and what of that is unavailable. Its inner
 // parts are already chosen, so what they dropped does not count. A capability that nobody has decided
 // about is reported here, because after dropping the part nothing asks for it again. Lines that an overlay
 // adds to a part of the process are only asked about for that reason: what they need never counts.
-func (c *compiler) served(n, part *source.Node, lines []*line) bool {
-	served := true
+func (c *compiler) needed(n, part *source.Node, lines []*line) (all, missing []string) {
+	add := func(name string, ok bool) {
+		if !slices.Contains(all, name) {
+			all = append(all, name)
+			if !ok {
+				missing = append(missing, name)
+			}
+		}
+	}
 	for _, name := range n.Needs {
-		served = c.available(n.Pos, "needs: "+name, name) && served
+		add(name, c.available(n.Pos, "needs: "+name, name))
 	}
 	for _, l := range lines {
 		own := l.part == part
@@ -207,10 +253,13 @@ func (c *compiler) served(n, part *source.Node, lines []*line) bool {
 				c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)
 				ok = true
 			}
-			served = (ok || ph.Else != nil || !own) && served
+			// What an inner optional part needs decides only about that part, and it is there.
+			if own && !l.optional && ph.Else == nil && (ph.Kind == syntax.Call || ph.Kind == syntax.GroupName) {
+				add(ph.Name, ok)
+			}
 		}
 	}
-	return served
+	return all, missing
 }
 
 // available treats a capability without an answer as available, so that the only complaint is the
@@ -235,25 +284,25 @@ func present(text string, err error) (string, error) {
 	return text, err
 }
 
-// value returns what replaces a placeholder.
-func (c *compiler) value(ph *syntax.Placeholder) (string, error) {
-	otherwise := func(err error) (string, error) {
+// value returns what replaces a placeholder, and whether that is an answer of the binding.
+func (c *compiler) value(ph *syntax.Placeholder) (text string, bound bool, err error) {
+	otherwise := func(err error) (string, bool, error) {
 		if ph.Else != nil {
-			return *ph.Else, nil
+			return *ph.Else, false, nil
 		}
-		return "", err
+		return "", false, err
 	}
 	switch ph.Kind {
 	case syntax.Call:
 		ok, err := c.binding.Available(ph.Target)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if !ok {
 			return otherwise(errNothing)
 		}
-		text, err := c.binding.Call(ph.Target, ph.Args)
-		return present(text, err)
+		text, err := present(c.binding.Call(ph.Target, ph.Args))
+		return text, true, err
 	case syntax.GroupName:
 		text, ok, err := c.binding.Name(ph.Target)
 		if errors.Is(err, ErrNoSpeaker) {
@@ -262,28 +311,29 @@ func (c *compiler) value(ph *syntax.Placeholder) (string, error) {
 		if err == nil && !ok {
 			return otherwise(errNothing)
 		}
-		return present(text, err)
+		text, err = present(text, err)
+		return text, true, err
 	case syntax.Note:
 		text, ok, err := c.binding.Note(ph.Target, ph.Key)
 		if err == nil && !ok {
 			return otherwise(nil)
 		}
-		return text, err
+		return text, true, err
 	case syntax.Role:
 		if text, ok := c.binding.Role(ph.Target); ok {
-			return text, nil
+			return text, true, nil
 		}
 		if text, ok := c.process.Roles[ph.Target]; ok {
-			return text, nil
+			return text, false, nil
 		}
-		return "", fmt.Errorf("neither the binding nor %s has a wording for this role", source.ManifestName)
+		return "", false, fmt.Errorf("neither the binding nor %s has a wording for this role", source.ManifestName)
 	case syntax.Param:
-		return c.process.Params[ph.Target].Value, nil
+		return c.process.Params[ph.Target].Value, false, nil
 	case syntax.SectionRef:
 		if n, ok := c.sections[ph.Target]; ok {
-			return fmt.Sprintf("§%d", n), nil
+			return fmt.Sprintf("§%d", n), false, nil
 		}
-		return "", errors.New("this section was dropped, but the text that refers to it was not")
+		return "", false, errors.New("this section was dropped, but the text that refers to it was not")
 	}
 	panic("unknown kind of placeholder")
 }

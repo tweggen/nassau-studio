@@ -82,6 +82,7 @@ func TestManifest(t *testing.T) {
 		{"byte order mark", "\ufeff" + validManifest, nil},
 		{"no format", replace("format = 0\n", ""), []string{"src/process.toml: format must be 0"}},
 		{"unknown key", replace(`value = "1"`, "value = \"1\"\nnope = 1"), []string{"src/process.toml:14: unknown key params.\"review.min_rounds\".nope"}},
+		{"key that only Bahamas sets", replace(`value = "1"`, "value = \"1\"\noverlay = \"x\"\n\"-\" = \"x\""), []string{"src/process.toml:14: unknown key params.\"review.min_rounds\".overlay", "src/process.toml:15: unknown key params.\"review.min_rounds\".-"}},
 		{"wrong type", replace(`value = "1"`, "value = 1"), []string{"src/process.toml:13: params.\"review.min_rounds\".value has the wrong type: integer"}},
 		{"not TOML", replace(`"Example"`, `"Example`), []string{"src/process.toml:4: "}},
 		{"name", replace(`"example"`, `"Example 1"`), []string{"src/process.toml:2: name must be"}},
