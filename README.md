@@ -28,12 +28,23 @@ files by hand. Replacing a tool should mean editing only the binding.
 
 ## Start here
 
-Bahamas is one static binary. `bahamas sync` writes the compiled files, `bahamas upgrade` does so
-from the newest version of the process, `bahamas check` verifies them in CI, and `bahamas adapter check` checks an
-adapter. It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`. For Claude Code it can also bring the hooks and
-skills of your tools, from packages that their publishers sign.
+Bahamas is one static binary.
 
-- [Getting started](docs/getting-started.md): from nothing to compiled files, in ten minutes
+| Command | What it does |
+|---|---|
+| `bahamas init` | brings a process into an existing repository, with a prompt for an agent that divides the old instructions |
+| `bahamas upgrade` | compiles the newest version of the process |
+| `bahamas sync` | writes the compiled files again |
+| `bahamas check` | verifies them, also in CI |
+| `bahamas explain` | says where a line comes from, and what was left out |
+| `bahamas adapter check` | checks an adapter |
+
+It writes for `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/*.mdc`. Repositories can differ, by a profile of the process or by
+an overlay that adds rules. For Claude Code it can also bring the hooks and skills of your tools, from packages that their
+publishers sign.
+
+- [Getting started](docs/getting-started.md): from nothing to compiled files, in ten minutes, or
+  [with a process that you already have](docs/getting-started.md#7-bring-the-process-into-an-existing-repository)
 - [Writing an adapter](docs/writing-an-adapter.md): teach it a tool, also for vendors
 - Reference: [process source](docs/reference/process-source.md), [vocabulary](docs/reference/vocabulary.md),
   [overlays](docs/reference/overlays.md), [bindings](docs/reference/bindings.md), [adapters](docs/reference/adapters.md), [commands](docs/reference/commands.md),
@@ -42,7 +53,7 @@ skills of your tools, from packages that their publishers sign.
 
 ## What is planned
 
-Later phases add a guided start for existing repositories, multi-repository workspaces and automation after a merge.
+Later phases add workspaces with several repositories, and automation after a merge.
 
 Bahamas ships no process of its own, and it is not a tracker, a knowledge store or a chat client.
 

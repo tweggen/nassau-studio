@@ -153,6 +153,10 @@ func TestGuides(t *testing.T) {
 	if !ok {
 		t.Fatal("the guide has no step 6")
 	}
+	shared, existing, ok := strings.Cut(shared, "\n## 7. ")
+	if !ok {
+		t.Fatal("the guide has no step 7")
+	}
 	guide(t, start, signer{}, 4, 2)
 
 	// In step 6 the process gets a repository of its own. git finds it on the server of this test.
@@ -165,10 +169,21 @@ func TestGuides(t *testing.T) {
 	if !ok {
 		t.Fatal("the guide has no step 5")
 	}
-	guide(t, shared, signer{}, 1, 2)
+	guide(t, shared, signer{}, 1, 3)
+	first, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lantern := t.TempDir()
+	shares.git("init", "--quiet", "--initial-branch=main", lantern)
+	shares.git("-C", lantern, "remote", "add", "origin", "https://github.com/example/lantern")
+	shares.git("-C", lantern, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	t.Chdir(lantern)
+	guide(t, existing, signer{}, 2, 2)
+	t.Chdir(first)
 	guide(t, adapter, signer{}, 3, 3)
 
-	// Step 7 says how the new adapter gets into the repository of the process.
+	// Step 9 says how the new adapter gets into the repository of the process.
 	if code, _, _ := run("check"); code != 1 {
 		t.Errorf("check with the old lock: exit code %d", code)
 	}
