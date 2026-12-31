@@ -49,6 +49,7 @@ func TestHasImport(t *testing.T) {
 		{"in a code block", "```\n@P.md\n```", false},
 		{"in a block with another fence in it", "````\n```\n@P.md\n````", false},
 		{"in a block with tildes", "~~~ text\n@P.md\n~~~", false},
+		{"in a block that a no-break space keeps open", "```\nx\n```\u00a0\n@P.md\n", false},
 		{"in a block that is not closed", "```\n@P.md", false},
 		{"in an indented block", "a\n\n    @P.md\n", false},
 		{"in the second line of one", "\tx\n\t@P.md\n", false},

@@ -20,7 +20,7 @@ type Line struct {
 	Part    *source.Node // the part of an overlay that it is in, or nil
 	Section string       // the id of the section that it is in, or empty
 	Number  int          // of that section
-	OnlyIf  []string     // the tags and capabilities that decide whether it is there
+	OnlyIf  []string     // the tags and capabilities that decide whether it is there, each once; shared, so only read it
 	Uses    []Use        // its placeholders
 }
 

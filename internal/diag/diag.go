@@ -41,6 +41,7 @@ func (ps Problems) Error() string {
 }
 
 // List collects problems, so that one run reports all of them. The zero value is ready to use.
+// Do not copy a list that is in use.
 type List struct {
 	problems Problems
 	known    map[Problem]bool // the same, so that a long list stays fast

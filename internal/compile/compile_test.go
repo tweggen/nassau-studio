@@ -280,22 +280,22 @@ func TestCompileRejects(t *testing.T) {
 	}
 }
 
-// The time grew with the cube of the depth: the first of these took more than a minute.
+// The time grew with the cube of the depth, and for what is left out with its square: these took more than a minute
+// and 19 seconds.
 func TestDeepBlocks(t *testing.T) {
-	const n = 6000
 	tests := []struct {
 		name, needs string
-		want        int // lines
+		n, want     int // blocks and lines
 	}{
-		{"all there", "tracker.claim", n},
-		{"all left out", "knowledge.brief", 0},
+		{"all there", "tracker.claim", 6000, 6000},
+		{"all left out", "knowledge.brief", 24000, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := binding()
 			b.calls["tracker.claim"], b.calls["knowledge.brief"] = "claim", "-"
-			text := strings.Repeat("<!-- bahamas:optional-if-unbound needs=\""+tt.needs+"\" -->\n- {{tracker.claim ticket=\"a\"}}\n", n) +
-				strings.Repeat("<!-- bahamas:end -->\n", n)
+			text := strings.Repeat("<!-- bahamas:optional-if-unbound needs=\""+tt.needs+"\" -->\n- {{tracker.claim ticket=\"a\"}}\n", tt.n) +
+				strings.Repeat("<!-- bahamas:end -->\n", tt.n)
 			start := time.Now()
 			got, err := compileText(t, "Text.\n\n"+text, b)
 			if took := time.Since(start); took > 5*time.Second {

@@ -23,6 +23,8 @@ func TestOrigin(t *testing.T) {
 			[]string{"p.md:1 §0", "p.md:4 §0 tag deploys, tracker.claim, tracker.set_state, tracker.name", "p.md:6 §0 tag deploys"}, nil},
 		{"an inner optional part decides only about itself", doc(optional, "{{tracker.claim}}", optional, "{{knowledge.ask}}", end, end), "", nil,
 			[]string{"p.md:2 §0 tracker.claim", "p.md:4 §0 tracker.claim, knowledge.ask"}, nil},
+		{"the same on two levels", doc(ifDeploys, optional, "{{tracker.claim}}", ifDeploys, deploysOptional, "b", end, end, end, end), "", []string{"deploys"},
+			[]string{"p.md:3 §0 tag deploys, tracker.claim", "p.md:6 §0 tag deploys, tracker.claim"}, nil},
 		{"sections, and blank lines", doc("# T", "", "", secA, "", "```", "", "```", secB, "b"), "", nil,
 			[]string{"p.md:1 §0", "", "p.md:4 §1 a", "", "p.md:7 §1 a", "p.md:8 §1 a", "p.md:9 §1 a", "p.md:10 §2 b", "p.md:12 §2 b"}, nil},
 		{"an addition depends on its section", doc("## A\n<!-- bahamas:section id=a optional-if-unbound -->", "{{tracker.claim}}"), doc(toA, ifDeploys, "x", end, end), []string{"deploys"},
