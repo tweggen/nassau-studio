@@ -1,5 +1,5 @@
 # The process of an invented team that maintains a small open-source library. It shows every
-# feature of the format; it is not a recommendation.
+# feature of the format except profiles; it is not a recommendation.
 format = 0
 name = "lighthouse"
 version = "1.2.0"

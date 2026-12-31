@@ -23,6 +23,7 @@ type Lock struct {
 	Commit   string
 	Process  Process
 	Binding  Binding
+	Overlays map[string]string // digests, by path in the source
 	Adapters map[string]string // digests, by the name the binding gives the adapter
 	Packages map[string]string // digests of the signed texts, by the name of the adapter itself
 	Outputs  map[string]string // digests, by path
@@ -46,18 +47,21 @@ type lockFile struct {
 	Format  int      `toml:"format"`
 	Bahamas string   `toml:"bahamas"`
 	Targets []string `toml:"targets"`
+	Profile string   `toml:"profile"`
 	Tags    []string `toml:"tags"`
 	Wiring  []string `toml:"wiring"`
 	Source  struct {
-		Git     string `toml:"git"`
-		Ref     string `toml:"ref"`
-		Process string `toml:"process"`
-		Binding string `toml:"binding"`
-		Commit  string `toml:"commit"`
+		Git      string   `toml:"git"`
+		Ref      string   `toml:"ref"`
+		Process  string   `toml:"process"`
+		Binding  string   `toml:"binding"`
+		Overlays []string `toml:"overlays"`
+		Commit   string   `toml:"commit"`
 	} `toml:"source"`
 	Params   map[string]map[string]string `toml:"params"`
 	Process  Process                      `toml:"process"`
 	Binding  Binding                      `toml:"binding"`
+	Overlays map[string]string            `toml:"overlays"`
 	Adapters map[string]string            `toml:"adapters"`
 	Packages map[string]string            `toml:"packages"`
 	Outputs  map[string]string            `toml:"outputs"`
@@ -94,11 +98,11 @@ func parseLock(data []byte) (*Lock, error) {
 	l := &Lock{
 		Bahamas: f.Bahamas,
 		Settings: r.settings(manifestFile{
-			Targets: f.Targets, Tags: f.Tags, Wiring: f.Wiring, Params: f.Params,
-			Source: Source{src.Git, src.Ref, src.Process, src.Binding},
+			Targets: f.Targets, Profile: f.Profile, Tags: f.Tags, Wiring: f.Wiring, Params: f.Params,
+			Source: Source{src.Git, src.Ref, src.Process, src.Binding, src.Overlays},
 		}),
 		Commit: src.Commit, Process: f.Process, Binding: f.Binding,
-		Adapters: f.Adapters, Packages: f.Packages, Outputs: f.Outputs,
+		Overlays: f.Overlays, Adapters: f.Adapters, Packages: f.Packages, Outputs: f.Outputs,
 	}
 
 	digest := func(s string, key ...string) {
@@ -125,6 +129,12 @@ func parseLock(data []byte) (*Lock, error) {
 	digest(l.Process.Digest, "process", "sha256")
 	r.text(l.Binding.Name, "binding", "name")
 	digest(l.Binding.Digest, "binding", "sha256")
+	if !slices.Equal(slices.Sorted(maps.Keys(l.Overlays)), l.Source.Overlays) {
+		r.bad([]string{"overlays"}, "does not have the same overlays as source.overlays")
+	}
+	for _, name := range slices.Sorted(maps.Keys(l.Overlays)) {
+		digest(l.Overlays[name], "overlays", name)
+	}
 	for _, name := range slices.Sorted(maps.Keys(l.Adapters)) {
 		if l.Adapters[name] != Builtin {
 			digest(l.Adapters[name], "adapters", name)
@@ -173,6 +183,9 @@ func (l Lock) String() string {
 	fmt.Fprintf(&b, "format = %d\n", Format)
 	line("bahamas", l.Bahamas)
 	list("targets", l.Targets)
+	if l.Profile != "" {
+		line("profile", l.Profile)
+	}
 	list("tags", l.Tags)
 	if len(l.Wiring) > 0 {
 		list("wiring", l.Wiring)
@@ -182,6 +195,9 @@ func (l Lock) String() string {
 	line("ref", l.Source.Ref)
 	line("process", l.Source.Process)
 	line("binding", l.Source.Binding)
+	if len(l.Source.Overlays) > 0 {
+		list("overlays", l.Source.Overlays)
+	}
 	line("commit", l.Commit)
 	for _, adapter := range slices.Sorted(maps.Keys(l.Params)) {
 		entries("params."+adapter, l.Params[adapter], bare)
@@ -194,6 +210,7 @@ func (l Lock) String() string {
 	table("binding")
 	line("name", l.Binding.Name)
 	line("sha256", l.Binding.Digest)
+	entries("overlays", l.Overlays, syntax.Quote)
 	entries("adapters", l.Adapters, bare)
 	entries("packages", l.Packages, bare)
 	entries("outputs", l.Outputs, syntax.Quote)

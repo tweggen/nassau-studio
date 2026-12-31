@@ -11,16 +11,21 @@ import (
 	"go.nassau-records.de/bahamas/internal/vocab"
 )
 
-// check resolves the names in the whole text, also in parts that some choice of tags drops, so
-// that a source is either valid or not.
-func (p *Process) check(v *vocab.Vocabulary, problems *diag.List) {
-	ids := map[string]bool{}
+// ids returns the sections of the process, without those of overlays, and where they are.
+func (p *Process) ids() map[string]diag.Pos {
+	ids := map[string]diag.Pos{}
 	p.Root.walk(func(n *Node) {
 		if n.Kind == Section {
-			ids[n.ID] = true
+			ids[n.ID] = n.Pos
 		}
 	})
-	p.Root.walk(func(n *Node) {
+	return ids
+}
+
+// check resolves the names in the whole text below root, also in parts that some choice of tags drops,
+// so that a source is either valid or not. The text can refer to the sections in ids.
+func (p *Process) check(root *Node, ids map[string]diag.Pos, v *vocab.Vocabulary, problems *diag.List) {
+	root.walk(func(n *Node) {
 		for _, tag := range n.Tags {
 			if tag != "" && !slices.Contains(p.Tags, tag) {
 				problems.Add(n.Pos, "the tag %s is not in the tags of %s", tag, ManifestName)
@@ -52,7 +57,7 @@ func (n *Node) walk(visit func(*Node)) {
 }
 
 // resolve finds out what the name of a placeholder means and checks the rest against it.
-func (p *Process) resolve(ph *syntax.Placeholder, v *vocab.Vocabulary, ids map[string]bool) error {
+func (p *Process) resolve(ph *syntax.Placeholder, v *vocab.Vocabulary, ids map[string]diag.Pos) error {
 	first, rest, _ := strings.Cut(ph.Name, ".")
 	switch first {
 	case "roles":
@@ -69,7 +74,7 @@ func (p *Process) resolve(ph *syntax.Placeholder, v *vocab.Vocabulary, ids map[s
 		return ph.TakesNothing()
 	case "ref":
 		ph.Kind, ph.Target = syntax.SectionRef, rest
-		if !ids[rest] {
+		if _, ok := ids[rest]; !ok {
 			return errors.New("no section has this id")
 		}
 		return ph.TakesNothing()

@@ -6,12 +6,13 @@ bahamas sync    [--source DIR | --offline] [--out DIR]
 bahamas check   [--source DIR | --offline | --digests-only] [--out DIR]
 
 bahamas sync  --process DIR --binding FILE --target NAME [--target NAME …]
-              [--tags A,B] [--param ADAPTER.NAME=VALUE …] [--out DIR] [--outputs-only]
+              [--profile NAME] [--tags A,B] [--overlay DIR …] [--param ADAPTER.NAME=VALUE …]
+              [--out DIR] [--outputs-only]
 bahamas check (the same arguments as the second form of sync)
 ```
 
-All of them compile a [process](process-source.md) with a [binding](bindings.md) for the targets. `upgrade` and `sync`
-write the files. `check` compares them with the result, writes nothing, and is meant for CI.
+All of them compile a [process](process-source.md) with a [binding](bindings.md) for the targets, and with
+[overlays](overlays.md) if any are chosen. `upgrade` and `sync` write the files. `check` compares them with the result, writes nothing, and is meant for CI.
 
 - **With a [manifest](manifest.md)**, a repository says itself where its process comes from. `upgrade` takes the newest
   commit and writes it into the lock; `sync` and `check` compile the commit in the lock.
@@ -33,19 +34,23 @@ write the files. `check` compares them with the result, writes nothing, and is m
 | `--major` | `upgrade` only: accept a new major version of the process |
 
 - **`upgrade`** looks up `ref`, compiles that commit, and writes the files and the lock. It prints the old and the new
-  version and commit. It is the only command that changes the commit in the lock.
+  version and commit, and names each overlay that is new, has changed or is not used any more. It is the only command that
+  changes the commit in the lock.
   The first `upgrade` creates the lock; without one, `sync` stops.
 - **A new major version** needs `--major`. Without it, `upgrade` writes nothing and exits with 1. An older version is
-  accepted and named. If the name of the process changes too, the versions are not compared.
-- **`sync`** compiles the commit in the lock again, for example after an output was edited or after `targets`, `tags` or
-  `params` changed in the manifest. If `[source]` or `wiring` changed, it stops and asks for `upgrade`.
+  accepted and named. If the name of the process changes too, the versions are not compared. If the new version has
+  [profiles](process-source.md#profiles) and the manifest does not choose one of them, `upgrade` lists them, with and without
+  `--major`.
+- **`sync`** compiles the commit in the lock again, for example after an output was edited or after `targets`,
+  `profile`, `tags` or `params` changed in the manifest. If `[source]`, which includes the overlays, or `wiring` changed,
+  it stops and asks for `upgrade`.
 - **`sync` stops if the files of the commit do not have the digests in the lock.** Then the lock was edited, or
   `--source` is not the source that the lock was made from.
 - **What is left over** from a target that is no longer chosen is reported and never deleted. The exit code is then 1. A
   file under an earlier name of the process or its output is only reported by the run that changes the name in the lock.
 - **`check`** does the same as `sync` and compares the result with the files and the lock instead of writing them. It
-  also exits with 1 if `[source]`, `wiring`, `targets`, `tags` or `params` in the manifest are not those in the lock. If
-  `[source]` or `wiring` differs, it compares nothing else.
+  also exits with 1 if `[source]`, `wiring`, `targets`, `profile`, `tags` or `params` in the manifest are not those in the
+  lock. If `[source]` or `wiring` differs, it compares nothing else.
 - **`check` also asks whether `ref` contains the commit in the lock,** that is, whether it is the newest commit of `ref`
   or one before it. If it does not, `check` says so, compares the rest and exits with 1. Somebody has then compiled a
   commit that is not merged, or the history of the source was rewritten. Merge the commit in the source, or run
@@ -61,7 +66,8 @@ write the files. `check` compares them with the result, writes nothing, and is m
   So do not use it in CI. Bahamas never does this by itself.
 - **`check --digests-only`** needs neither the source nor `git` nor a network. It is for a repository whose CI cannot
   read the source. It believes the lock: it does not find another commit there, merged or not, nor an
-  output that was changed together with its digest. Run the full `check` somewhere else as well.
+  output that was changed together with its digest. It does not look at overlays either. Run the
+  full `check` somewhere else as well.
 - **If an output has another content,** `check` names its own version of Bahamas and the one that wrote the lock. Another version can
   compile the same source differently.
 - **`--digests-only` gives no warnings,** neither about overlapping targets nor about the size of `AGENTS.md`.
@@ -138,7 +144,9 @@ This form never reads a package.
 | `--process` | the directory of the process source |
 | `--binding` | the binding |
 | `--target` | `agents-md`, `claude-md` or `cursor-rules`; at least one |
-| `--tags` | the tags that apply, separated by commas; each has to be in the `tags` of the process |
+| `--profile` | the [profile](process-source.md#profiles); required if the process has profiles, otherwise an error |
+| `--tags` | the tags that apply besides those of the profile, separated by commas; each has to be in the `tags` of the process |
+| `--overlay` | the directory of an [overlay](overlays.md); can be repeated, and the order has no meaning |
 | `--param` | a parameter of an adapter, by the name the binding gives the adapter; wins over the binding |
 | `--out` | the root of the repository, which has to exist; the current directory by default |
 | `--outputs-only` | the directory is not the root of a repository, such as a collection of outputs: nothing has to import the output, and targets that overlap are fine |

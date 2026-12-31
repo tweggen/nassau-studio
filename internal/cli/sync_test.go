@@ -120,6 +120,9 @@ func TestErrorChangesNothing(t *testing.T) {
 	}{
 		"a directory in the way": {example("sync", "bare", dir, "--target", "agents-md", "--target", "claude-md"), "LIGHTHOUSE-PROCESS.md"},
 		"unknown tag":            {example("sync", "bare", dir, "--target", "agents-md", "--tags", "nope"), "has no tag nope"},
+		"a profile too much":     {example("sync", "bare", dir, "--target", "agents-md", "--profile", "x"), `the process lighthouse has no profiles, but the profile "x" is chosen`},
+		"missing overlay":        {example("sync", "bare", dir, "--target", "agents-md", "--overlay", dir), "/overlay.toml: the file does not exist"},
+		"the same overlay twice": {example("sync", "bare", dir, "--target", "agents-md", "--overlay", examples+"overlays/security", "--overlay", examples+"overlays/security/"), "has the same name, security"},
 		"unknown parameter":      {example("sync", "bare", dir, "--target", "agents-md", "--param", "github.nope=x"), "params.github.nope is not a parameter"},
 		"missing binding":        {example("sync", "nope", dir, "--target", "agents-md"), "nope.toml does not exist"},
 		"missing process":        {[]string{"sync", "--process", dir, "--binding", examples + "bindings/bare.toml", "--out", dir, "--target", "agents-md"}, "process.toml"},
@@ -176,6 +179,12 @@ func TestSyncArguments(t *testing.T) {
 		"extra argument": {example("sync", "bare", dir, "--target", "claude-md", "x"), `unexpected argument "x"`},
 		"empty tag":      {example("sync", "bare", dir, "--target", "claude-md", "--tags", "a,"), "a tag is empty"},
 		"bad parameter":  {example("sync", "bare", dir, "--param", "x"), "ADAPTER.NAME=VALUE"},
+		"profile":        {[]string{"sync", "--profile", "x"}, "--process DIR is missing"},
+		"no profile":     {example("sync", "bare", dir, "--target", "claude-md", "--profile", ""), "it needs a name"},
+		"profile, clone": {[]string{"check", "--profile", "x", "--source", "y"}, "cannot be used with --profile"},
+		"overlay":        {[]string{"sync", "--overlay", "x"}, "--process DIR is missing"},
+		"no overlay":     {example("sync", "bare", dir, "--target", "claude-md", "--overlay="), "it needs a directory"},
+		"upgrade, too":   {[]string{"upgrade", "--overlay", "x"}, "-overlay"},
 		"twice":          {example("sync", "bare", dir, "--param", "a.b=1", "--param", "a.b=2"), "a.b is given twice"},
 	} {
 		if code, stdout, stderr := run(tt.args...); code != 2 || stdout != "" || !strings.Contains(stderr, tt.want) {

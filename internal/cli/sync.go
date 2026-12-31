@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,6 +25,8 @@ type job struct {
 	checkout              string // a clone to read the locked commit from
 	process, binding, out string
 	targets, tags         []string
+	profile               string
+	overlays              []string // directories
 	params                map[string]string
 	outputsOnly           bool
 	digestsOnly           bool // check: compare with the lock alone, without the source
@@ -54,6 +57,17 @@ func parseJob(command string, args []string) (job, error) {
 	set.BoolVar(&j.digestsOnly, "digests-only", false, "")
 	set.BoolVar(&j.offline, "offline", false, "")
 	set.BoolVar(&j.outputsOnly, "outputs-only", false, "")
+	named := func(what string, to func(string)) func(string) error {
+		return func(s string) error {
+			if s == "" {
+				return fmt.Errorf("it needs %s", what)
+			}
+			to(s)
+			return nil
+		}
+	}
+	set.Func("profile", "", named("a name", func(s string) { j.profile = s }))
+	set.Func("overlay", "", named("a directory", func(s string) { j.overlays = append(j.overlays, s) }))
 	set.Func("target", "", func(s string) error {
 		if !slices.Contains(target.Names, s) {
 			return fmt.Errorf("there are %s", strings.Join(target.Names, ", "))
@@ -90,11 +104,11 @@ func parseJob(command string, args []string) (job, error) {
 	if set.NArg() > 0 {
 		return job{}, fmt.Errorf("unexpected argument %q", set.Arg(0))
 	}
-	named := "" // an argument that belongs to the form without a manifest
+	other := "" // an argument that belongs to the form without a manifest
 	noSource := false
 	set.Visit(func(f *flag.Flag) {
 		if !slices.Contains([]string{"out", "source", "digests-only", "offline"}, f.Name) {
-			named = f.Name
+			other = f.Name
 		}
 		noSource = noSource || f.Name == "source" && j.checkout == ""
 	})
@@ -107,10 +121,10 @@ func parseJob(command string, args []string) (job, error) {
 		return job{}, errors.New("--digests-only reads no source, so it cannot be used with --source")
 	case j.offline && (j.checkout != "" || j.digestsOnly):
 		return job{}, errors.New("--offline cannot be used with --source or --digests-only, which contact no server either")
-	case named == "":
+	case other == "":
 		return j, nil
 	case j.checkout != "" || j.digestsOnly || j.offline:
-		return job{}, fmt.Errorf("--source, --offline and --digests-only are for a repository with a manifest and cannot be used with --%s", named)
+		return job{}, fmt.Errorf("--source, --offline and --digests-only are for a repository with a manifest and cannot be used with --%s", other)
 	case j.process == "":
 		return job{}, errors.New("--process DIR is missing")
 	case j.binding == "":
@@ -137,7 +151,17 @@ func (j job) compile() ([]output, []string, error) {
 		return nil, nil, err
 	}
 	v := vocab.Builtin()
-	p, err := source.Load(os.DirFS(j.process), filepath.ToSlash(filepath.Clean(j.process)), v)
+	onDisk := func(dir string) (fs.FS, string) { return os.DirFS(dir), filepath.ToSlash(filepath.Clean(dir)) }
+	files, dir := onDisk(j.process)
+	p, err := source.Load(files, dir, v)
+	if err != nil {
+		return nil, nil, err
+	}
+	p, err = withOverlays(p, j.overlays, onDisk, v)
+	if err != nil {
+		return nil, nil, err
+	}
+	tags, err := p.ProfileTags(j.profile, j.tags)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -145,7 +169,22 @@ func (j job) compile() ([]output, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return compileFor(p, b, j.targets, j.tags, j.out, j.outputsOnly)
+	return compileFor(p, b, j.targets, tags, j.out, j.outputsOnly)
+}
+
+// withOverlays adds the overlays in some directories to a process. open returns the files of a directory,
+// and how errors name it.
+func withOverlays(p *source.Process, dirs []string, open func(string) (fs.FS, string), v *vocab.Vocabulary) (*source.Process, error) {
+	var overlays []*source.Overlay
+	for _, dir := range dirs {
+		files, name := open(dir)
+		o, err := source.LoadOverlay(files, name, p, v)
+		if err != nil {
+			return nil, err
+		}
+		overlays = append(overlays, o)
+	}
+	return p.With(overlays)
 }
 
 func targetProcess(p *source.Process, b *binding.Binding) target.Process {

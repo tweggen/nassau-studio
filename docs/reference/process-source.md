@@ -3,7 +3,8 @@
 **Format 0.** It may change until version 1 is declared. The capabilities, their arguments and the
 note keys are in the [vocabulary](vocabulary.md). What replaces a placeholder
 comes from [adapters](adapters.md), which a [binding](bindings.md) chooses.
-[`examples/process`](../../examples/process) uses everything on this page.
+[`examples/process`](../../examples/process) uses everything on this page except profiles.
+[Overlays](overlays.md) can add to a process.
 
 A process source is a directory with a `process.toml` and the Markdown files it lists. Everything on
 this page is checked for the whole source, also for parts that the chosen tags leave out. An error
@@ -26,6 +27,14 @@ reviewer = "a fresh session or subagent that did not write the change"
 [params."review.min_rounds"]
 value = "1"
 tightens = "up"
+
+[profiles.service]
+about = "Something runs after the merge."
+tags = ["deploys"]
+
+[profiles.library]
+about = "People get a version of it. Nothing is deployed."
+tags = []
 ```
 
 | Key | Meaning |
@@ -38,14 +47,28 @@ tightens = "up"
 | `files` | the Markdown files, joined in this order with a blank line between them; paths of `.md` files inside the directory, written with `/` |
 | `tags` | every tag that the source may use; optional |
 | `roles` | wording for a role that is true in any harness, for `owner`, `coordinator`, `implementer` and `reviewer`; optional |
-| `params` | values that the text uses; `tightens` is `up`, `down` or left out; optional |
+| `params` | values that the text uses; `tightens` is `up`, `down` or left out, and says in which direction an [overlay](overlays.md) can change the value; optional |
+| `profiles` | [kinds of repositories](#profiles), each with an `about` on one line and the `tags` that apply to it; optional |
 
 - An unknown key is an error. Upper and lower case count, so `Name` is an unknown key.
 - A **word** starts with a lower-case letter, followed by lower-case letters, digits, `-` and `_`. Names,
-  tags, roles and section ids are words; a parameter name is words joined by dots.
+  tags, roles, profiles and section ids are words; a parameter name is words joined by dots.
 - The title, a role's wording and a parameter's value stand on one line and go into the output as they
-  are. Reading `process.toml` rejects a line break or another control
-  character in them, a blank text, and a `{{`, because nothing would replace it.
+  are. The `about` of a profile only appears in messages, and the same rules hold for it. Reading `process.toml`
+  rejects a line break or another control character in them, a blank text, and a `{{`, because nothing would replace it.
+
+### Profiles
+
+A profile is a name for a set of tags, so that a repository says what it is and not which rules it wants.
+
+- A repository chooses one with `profile` in its [manifest](manifest.md), or with `--profile`. The tags of the profile
+  apply, and those that the repository names itself. It cannot remove a tag of its profile, but it can choose another
+  profile.
+- **If a process has profiles, a repository has to choose one.** Otherwise a rule that moves behind a tag would silently
+  disappear from every repository that has not chosen yet. The error lists the profiles with their `about`. So the first
+  version with profiles is a new major version.
+- A profile that the process does not have is an error, also if it has none at all.
+- The `tags` of a profile have to be in the `tags` of the process. Without `tags`, the profile has none.
 
 ## Placeholders
 
@@ -98,9 +121,9 @@ organisation and needs no entry in the vocabulary.
 - **`if`** keeps its content when all its `tags` are set.
 - **`optional-if-unbound`** drops its content when something it depends on is unavailable: a capability in
   `needs`, or a call or a tool's name in it that has no `else`. A note does not count. Blocks inside are
-  resolved first, so what they dropped does not count either. If the reason is a tool's name and the
-  binding has rows for single capabilities of that group but none for the group, compiling warns, because
-  nobody decided that.
+  resolved first, so what they dropped does not count either. Neither does what an
+  [overlay](overlays.md) adds. If the reason is a tool's name and the binding has rows for single capabilities of
+  that group but none for the group, compiling warns, because nobody decided that.
 - **`section`** stands on the line after a level 2 heading. `id` is required and unique. `tags` and
   `optional-if-unbound` work as for a block, and `needs` requires `optional-if-unbound`.
 - Blocks, sections and numbered lists can go on in the next file.
@@ -128,7 +151,8 @@ organisation and needs no entry in the vocabulary.
 In this order:
 
 1. The files are joined. A byte order mark is removed, and all line ends become LF.
-2. Blocks and sections that do not apply are dropped, then the directives are removed.
+2. Blocks and sections that do not apply are dropped, then the directives are removed. [Overlays](overlays.md) add their
+   text here.
 3. Sections are numbered, as in `## 3. Title`. Headings without a `section` directive keep their text.
 4. List items written `1.` are counted. From item 10 on, the marker is wider, so all further lines of the
    item get one more space, including the lists and the code blocks in it.

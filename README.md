@@ -36,7 +36,7 @@ skills of your tools, from packages that their publishers sign.
 - [Getting started](docs/getting-started.md): from nothing to compiled files, in ten minutes
 - [Writing an adapter](docs/writing-an-adapter.md): teach it a tool, also for vendors
 - Reference: [process source](docs/reference/process-source.md), [vocabulary](docs/reference/vocabulary.md),
-  [bindings](docs/reference/bindings.md), [adapters](docs/reference/adapters.md), [commands](docs/reference/commands.md),
+  [overlays](docs/reference/overlays.md), [bindings](docs/reference/bindings.md), [adapters](docs/reference/adapters.md), [commands](docs/reference/commands.md),
   [manifest and lock](docs/reference/manifest.md)
 - [Checking a release](docs/releasing.md#checking-a-release): verify the signature, or repeat the build
 

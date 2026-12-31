@@ -47,7 +47,9 @@ Arguments of sync and check without a manifest:
   --process DIR       the process source
   --binding FILE      the binding
   --target NAME       agents-md, claude-md or cursor-rules; can be repeated
-  --tags A,B          the tags that apply
+  --profile NAME      a profile of the process; required if the process has any
+  --tags A,B          the tags that apply, besides those of the profile
+  --overlay DIR       an overlay of the process; can be repeated
   --param A.NAME=X    a parameter of the adapter A, instead of the one in the binding;
                       can be repeated
   --out DIR           the root of the repository; the current directory by default

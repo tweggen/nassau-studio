@@ -46,23 +46,49 @@ type Result struct {
 	Warnings diag.Problems
 }
 
-// Compile compiles the process for the given tags. The error is a diag.Problems value unless a tag
-// is unknown.
+// Compile compiles the process, with what overlays add to it, for the given tags. The error is a
+// diag.Problems value unless a tag is unknown.
 func Compile(p *source.Process, b Binding, tags []string) (Result, error) {
 	for _, tag := range tags {
 		if !slices.Contains(p.Tags, tag) {
 			return Result{}, fmt.Errorf("the process %s has no tag %s", p.Name, tag)
 		}
 	}
-	c := &compiler{process: p, binding: b, tags: tags, sections: map[string]int{}}
-	lines := c.choose(p.Root)
-	c.numberHeadings(lines)
-	numberLists(lines)
-	text := c.substitute(lines)
-	if err := c.problems.Err(); err != nil {
+	if len(p.Additions) == 0 && len(p.Sections) == 0 {
+		out, warnings, err := compile(p, b, tags)
+		return Result{join(out), warnings}, err
+	}
+
+	// The process has to compile without the added text, and that text cannot change what this gives.
+	plain := *p
+	plain.Additions, plain.Sections = nil, nil
+	want, _, err := compile(&plain, b, tags)
+	if err != nil {
 		return Result{}, err
 	}
-	return Result{Text: text, Warnings: c.warnings.Problems()}, nil
+	out, warnings, err := compile(p, b, tags)
+	if err == nil {
+		err = checkParts(out)
+	}
+	if err == nil {
+		err = checkUnchanged(want, out)
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{join(out), warnings}, nil
+}
+
+func compile(p *source.Process, b Binding, tags []string) ([]outLine, diag.Problems, error) {
+	c := &compiler{process: p, binding: b, tags: tags, sections: map[string]int{}}
+	lines := c.chooseAll()
+	c.numberHeadings(lines)
+	numberLists(lines)
+	out := c.substitute(lines)
+	if err := c.problems.Err(); err != nil {
+		return nil, nil, err
+	}
+	return out, c.warnings.Problems(), nil
 }
 
 type compiler struct {
@@ -77,15 +103,45 @@ type compiler struct {
 // line is a source line on its way to the output.
 type line struct {
 	*source.Line
-	section string // for a numbered heading, the id of its section
-	indent  int    // spaces to add in front, because a list marker above became wider
-	lead    string // the text of the first part, as changed by numbering
+	section string       // for a numbered heading, the id of its section
+	indent  int          // spaces to add in front, because a list marker above became wider
+	lead    string       // the text of the first part, as changed by numbering
+	part    *source.Node // of an overlay; nil for the text of the process
 }
 
-// choose returns the lines of a node without the parts that do not apply.
-func (c *compiler) choose(n *source.Node) []*line {
+// chooseAll returns the lines that apply. The sections of overlays stand after the last numbered section
+// of the process and the block around it, where a heading ends its text or where all text ends.
+func (c *compiler) chooseAll() []*line {
+	var lines []*line
+	after := -1 // the number of lines up to there
+	for _, child := range c.process.Root.Children {
+		lines = append(lines, c.choose(child, nil)...)
+		if hasSection(child) {
+			after = len(lines)
+		}
+	}
+	if after < 0 {
+		after = len(lines)
+	}
+	for after < len(lines) && (lines[after].Level() == 0 || lines[after].Level() > 2) {
+		after++
+	}
+	var added []*line
+	for _, section := range c.process.Sections {
+		added = append(added, c.choose(section, section)...)
+	}
+	return slices.Insert(lines, after, added...)
+}
+
+func hasSection(n *source.Node) bool {
+	return n.Kind == source.Section || slices.ContainsFunc(n.Children, hasSection)
+}
+
+// choose returns the lines of a node without the parts that do not apply. part is the part of an overlay
+// that the node is in, or nil.
+func (c *compiler) choose(n, part *source.Node) []*line {
 	if n.Kind == source.Text {
-		return []*line{{Line: n.Line, lead: n.Line.Parts[0].Text}}
+		return []*line{{Line: n.Line, lead: n.Line.Parts[0].Text, part: part}}
 	}
 	for _, tag := range n.Tags {
 		if !slices.Contains(c.tags, tag) {
@@ -94,9 +150,19 @@ func (c *compiler) choose(n *source.Node) []*line {
 	}
 	var lines []*line
 	for _, child := range n.Children {
-		lines = append(lines, c.choose(child)...)
+		lines = append(lines, c.choose(child, part)...)
 	}
-	if n.Optional && !c.served(n, lines) {
+	if n.Kind == source.Section && part == nil {
+		for _, addition := range c.process.Additions[n.ID] {
+			lines = append(lines, c.choose(addition, addition)...)
+		}
+	}
+	if n.Optional && !c.served(n, part, lines) {
+		for _, l := range lines {
+			if l.part != part && !l.Blank() {
+				c.warnings.Add(l.part.Pos, "this addition is left out with the section %s, because something that the section or a block around it needs is unavailable", l.part.ID)
+			}
+		}
 		return nil
 	}
 	if n.Kind == source.Section {
@@ -107,15 +173,17 @@ func (c *compiler) choose(n *source.Node) []*line {
 
 // served reports whether everything is available that an optional part depends on. Its inner
 // parts are already chosen, so what they dropped does not count. A capability that nobody has decided
-// about is reported here, because after dropping the part nothing asks for it again.
-func (c *compiler) served(n *source.Node, lines []*line) bool {
+// about is reported here, because after dropping the part nothing asks for it again. Lines that an overlay
+// adds to a part of the process are only asked about for that reason: what they need never counts.
+func (c *compiler) served(n, part *source.Node, lines []*line) bool {
 	served := true
 	for _, name := range n.Needs {
 		served = c.available(n.Pos, "needs: "+name, name) && served
 	}
 	for _, l := range lines {
-		for _, part := range l.Parts {
-			ph := part.Placeholder
+		own := l.part == part
+		for _, text := range l.Parts {
+			ph := text.Placeholder
 			if ph == nil {
 				continue
 			}
@@ -128,7 +196,7 @@ func (c *compiler) served(n *source.Node, lines []*line) bool {
 				_, ok, err = c.binding.Name(ph.Target)
 				if errors.Is(err, ErrNoSpeaker) {
 					err = nil
-					if ph.Else == nil {
+					if ph.Else == nil && own {
 						c.warnings.Add(n.Pos, "this part is dropped, because it uses {{%s}}: %s", ph.Name, ErrNoSpeaker)
 					}
 				}
@@ -139,7 +207,7 @@ func (c *compiler) served(n *source.Node, lines []*line) bool {
 				c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)
 				ok = true
 			}
-			served = (ok || ph.Else != nil) && served
+			served = (ok || ph.Else != nil || !own) && served
 		}
 	}
 	return served

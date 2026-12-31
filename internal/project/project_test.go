@@ -157,6 +157,64 @@ func TestManifestDefects(t *testing.T) {
 	}
 }
 
+// overlaid is the manifest with a profile and two overlays.
+var overlaid = strings.Replace(strings.Replace(manifest, "\ntags", "\nprofile = \"service\"\ntags", 1),
+	"house.toml\"\n", "house.toml\"\noverlays = [\"overlays/b\", \"overlays/a\"]\n", 1)
+
+func TestManifestWithProfileAndOverlays(t *testing.T) {
+	m, err := readManifest(t, overlaid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Profile != "service" || !slices.Equal(m.Source.Overlays, []string{"overlays/a", "overlays/b"}) {
+		t.Errorf("got %q and %q", m.Profile, m.Source.Overlays)
+	}
+	if m, err := readManifest(t, strings.Replace(manifest, "[source]", "[source]\noverlays = []", 1)); err != nil || len(m.Source.Overlays) != 0 {
+		t.Errorf("an empty list: %v, %v", m, err)
+	}
+	for _, c := range [][3]string{
+		{`"service"`, `"Service"`, ":3: profile is not a lower-case word"},
+		{`"service"`, `""`, ":3: profile is not a lower-case word"},
+		{`"service"`, `["service"]`, ":3: profile has the wrong type"},
+		{`["overlays/b", "overlays/a"]`, `"overlays/a"`, ":11: source.overlays has the wrong type"},
+		{`"overlays/b"`, `"overlays/a"`, ":11: source.overlays lists overlays/a twice"},
+		{`"overlays/b"`, `"../b"`, `:11: source.overlays contains "../b", which has to be a path inside the source repository`},
+		{`"overlays/b"`, `"/b"`, `:11: source.overlays contains "/b", which has to be a path`},
+		{`"overlays/b"`, `"overlays/b/"`, `:11: source.overlays contains "overlays/b/", which has to be a path`},
+		{`"overlays/b"`, `"-b"`, `:11: source.overlays contains "-b", which starts with -`},
+		{`"overlays/b"`, `""`, `:11: source.overlays contains "", which has to be a path`},
+		{`"overlays/b"`, `"a\u001bb"`, "which contains a control character"},
+	} {
+		if _, err := readManifest(t, replaced(t, overlaid, [2]string{c[0], c[1]})); err == nil || !strings.Contains(err.Error(), c[2]) {
+			t.Errorf("%q: got error %v, want one with %q", c[1], err, c[2])
+		}
+	}
+}
+
+func TestChanged(t *testing.T) {
+	read := func(text string) Settings {
+		t.Helper()
+		m, err := readManifest(t, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.Settings
+	}
+	a := read(overlaid)
+	if changed := a.Changed(read(strings.Replace(overlaid, "service", "library", 1))); !slices.Equal(changed, []string{"profile"}) {
+		t.Errorf("another profile: %v", changed)
+	}
+	if !a.Source.Equal(read(strings.Replace(overlaid, `"overlays/b", "overlays/a"`, `"overlays/a", "overlays/b"`, 1)).Source) {
+		t.Error("the order of the overlays has a meaning")
+	}
+	for _, change := range [][2]string{{`"overlays/b", `, ""}, {`"overlays/b"`, `"overlays/c"`}, {"process.git", "other.git"}, {`"main"`, `"v1"`}, {`"process"`, `"p"`}, {"house", "home"}} {
+		b := read(replaced(t, overlaid, change))
+		if a.Source.Equal(b.Source) || len(a.Changed(b)) != 0 {
+			t.Errorf("%v: the source is the same, or more changed: %v", change, a.Changed(b))
+		}
+	}
+}
+
 func exampleLock(t *testing.T) Lock {
 	t.Helper()
 	s, err := readManifest(t, manifest)
@@ -185,8 +243,43 @@ func wiredLock(t *testing.T) Lock {
 	return l
 }
 
-// The file was written by the code before there was wiring. Without wiring, the lock may not change, or
-// every repository would have to write a new one.
+func overlaidLock(t *testing.T) Lock {
+	t.Helper()
+	m, err := readManifest(t, overlaid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := exampleLock(t)
+	l.Settings = m.Settings
+	l.Overlays = map[string]string{"overlays/b": Digest([]byte("x")), "overlays/a": Digest([]byte("y"))}
+	return l
+}
+
+func TestLockWithProfileAndOverlays(t *testing.T) {
+	text := overlaidLock(t).String()
+	x, y := Digest([]byte("x")), Digest([]byte("y"))
+	table := "[overlays]\n\"overlays/a\" = \"" + y + "\"\n\"overlays/b\" = \"" + x + "\"\n"
+	for _, s := range []string{"]\nprofile = \"service\"\ntags = [", "\"\noverlays = [\"overlays/a\", \"overlays/b\"]\ncommit = ", "\n\n" + table + "\n[adapters]\n"} {
+		if !strings.Contains(text, s) {
+			t.Errorf("no %q in\n%s", s, text)
+		}
+	}
+	for _, c := range [][3]string{
+		{`"service"`, `"Service"`, "profile is not a lower-case word"},
+		{table, "", "overlays does not have the same overlays as source.overlays"},
+		{`["overlays/a", "overlays/b"]`, `["overlays/a"]`, "overlays does not have the same overlays as source.overlays"},
+		{`["overlays/a", "overlays/b"]`, `["overlays/a", "overlays/c"]`, "overlays does not have the same overlays as source.overlays"},
+		{`["overlays/a", "overlays/b"]`, `["overlays/a", "../b"]`, "which has to be a path inside the source"},
+		{`"overlays/a" = "` + y, `"overlays/a" = "`, `overlays."overlays/a" is not a SHA-256 digest`},
+	} {
+		if _, err := parseLock([]byte(replaced(t, text, [2]string{c[0], c[1]}))); err == nil || !strings.Contains(err.Error(), c[2]) {
+			t.Errorf("%q: got error %v, want one with %q", c[1], err, c[2])
+		}
+	}
+}
+
+// The file was written by the code before there was wiring. Without wiring, a profile and overlays, the lock
+// may not change, or every repository would have to write a new one.
 func TestLockWithoutWiring(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join("testdata", "without-wiring.lock"))
 	if err != nil {
@@ -198,6 +291,7 @@ func TestLockWithoutWiring(t *testing.T) {
 			t.Errorf("got\n%s\nwant\n%s", l, want)
 		}
 		l.Wiring, l.Packages = []string{}, map[string]string{}
+		l.Source.Overlays, l.Overlays = []string{}, map[string]string{}
 	}
 }
 
@@ -230,7 +324,7 @@ func TestLockWithWiring(t *testing.T) {
 func TestLockIsReadAsItWasWritten(t *testing.T) {
 	bare := exampleLock(t)
 	bare.Tags, bare.Params, bare.Adapters = nil, nil, nil
-	for _, l := range []Lock{exampleLock(t), bare, wiredLock(t)} {
+	for _, l := range []Lock{exampleLock(t), bare, wiredLock(t), overlaidLock(t)} {
 		text := l.String()
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, LockName), []byte(text), 0o644); err != nil {

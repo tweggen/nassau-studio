@@ -34,6 +34,12 @@ type Process struct {
 	Roles   map[string]string
 	Params  map[string]Param
 	Root    *Node // the joined files
+
+	Profiles map[string]Profile
+
+	// What With adds. The text of the process itself does not change.
+	Additions map[string][]*Node // by the id of their section, in the order of the overlays
+	Sections  []*Node            // of the overlays, in their order
 }
 
 // Param is a value that the process sets and its text uses.
@@ -52,6 +58,8 @@ type manifest struct {
 	Tags    []string          `toml:"tags"`
 	Roles   map[string]string `toml:"roles"`
 	Params  map[string]Param  `toml:"params"`
+
+	Profiles map[string]Profile `toml:"profiles"`
 }
 
 var isOutput = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.md$`).MatchString
@@ -93,10 +101,10 @@ func Load(fsys fs.FS, dir string, v *vocab.Vocabulary) (*Process, error) {
 	}
 	p := &Process{
 		Name: m.Name, Version: m.Version, Title: m.Title, Output: m.Output,
-		Tags: m.Tags, Roles: m.Roles, Params: m.Params,
-		Root: parse(all, &problems),
+		Tags: m.Tags, Roles: m.Roles, Params: m.Params, Profiles: m.Profiles,
+		Root: parse(all, map[string]diag.Pos{}, false, &problems),
 	}
-	p.check(v, &problems)
+	p.check(p.Root, p.ids(), v, &problems)
 	if err := problems.Err(); err != nil {
 		return nil, err
 	}
@@ -112,6 +120,16 @@ func reason(err error) string {
 
 func isFile(name string) bool {
 	return fs.ValidPath(name) && !strings.Contains(name, `\`) && strings.HasSuffix(name, ".md")
+}
+
+func checkFiles(files []string, bad func(key []string, format string, args ...any)) {
+	for i, name := range files {
+		if !isFile(name) {
+			bad([]string{"files"}, "contains %q, which is not the path of an .md file inside the source, written with /", name)
+		} else if slices.Contains(files[:i], name) {
+			bad([]string{"files"}, "lists %s twice", name)
+		}
+	}
 }
 
 func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *diag.List) {
@@ -139,13 +157,7 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 	if len(m.Files) == 0 {
 		bad([]string{"files"}, "must list at least one file")
 	}
-	for i, name := range m.Files {
-		if !isFile(name) {
-			bad([]string{"files"}, "contains %q, which is not the path of an .md file inside the source, written with /", name)
-		} else if slices.Contains(m.Files[:i], name) {
-			bad([]string{"files"}, "lists %s twice", name)
-		}
-	}
+	checkFiles(m.Files, bad)
 	for i, tag := range m.Tags {
 		if !syntax.IsWord(tag) {
 			bad([]string{"tags"}, "contains %q, which is not a lower-case word", tag)
@@ -175,6 +187,8 @@ func (m *manifest) check(lines tomlfile.Lines, v *vocab.Vocabulary, problems *di
 			bad(append(key, "tightens"), `must be "up" or "down"`)
 		}
 	}
+
+	checkProfiles(m.Profiles, m.Tags, bad)
 
 	plain := func(text string, key ...string) {
 		if err := syntax.CheckPlain(text); err != nil {
