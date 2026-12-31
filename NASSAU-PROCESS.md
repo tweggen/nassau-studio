@@ -1,4 +1,4 @@
-<!-- Compiled by bahamas: process nassau 1.2.0, binding bare. Do not edit; change the source and run bahamas sync. -->
+<!-- Compiled by bahamas: process nassau 2.0.0, binding bare. Do not edit; change the source and run bahamas sync. -->
 
 # Nassau Process
 
@@ -37,7 +37,9 @@ conversation is lost at the next context compaction.
 - **Reviewer.** A fresh session or subagent that did not write the change. It is read-only. It returns **GREEN**, or
   numbered required changes, each with a file and line, a reason and a fix, plus optional nits
   kept apart. It proves tests have teeth by sabotaging the code on a scratch copy outside the
-  worktree. Review repeats until GREEN.
+  worktree. Review repeats until GREEN. Asked instead for an unanchored reading of a plan
+  (§3), it returns its own answer and the claims about the system that answer rests
+  on, each with its file — not a verdict.
 
 ## 3. Ticket lifecycle
 
@@ -62,6 +64,23 @@ conversation is lost at the next context compaction.
    date. It cites files and the `origin/main` commit it was written against, not line numbers, and
    carries no effort estimates. Split it into step tickets, each with gates that say when it is
    done.
+   - **A plan document lists the premises it rests on:** every claim about how the system behaves
+     today that the plan is built on, each with how it was checked — what was read or run — or the
+     words *not verified*. A premise marked *not verified* becomes an open question for the owner,
+     or a step whose gate verifies it before anything depends on it. The first round on the
+     document re-checks every premise, and a claim about current behaviour that the plan relies on
+     but does not list is a required change.
+   - **A plan document gets one unanchored reading,** before the first round on the document and
+     before it goes to the owner. A reviewer that has not seen the plan gets the question and the
+     code at the `origin/main` commit the plan cites — not the plan, not its branch, and not the
+     coordinator's findings on the ticket, which it is neither given nor looks up; here
+     §7's consult-first rule does not apply. The question states the goal or the symptom, never the
+     diagnosis, and the plan quotes it verbatim: a question that states one of the plan's premises
+     voids the reading. This reading is not one of the three rounds. The plan records its answer
+     and every difference from the plan's own premises with how each was settled, citing code; a
+     difference that cannot be settled by pointing at code is an open question for the owner, not
+     the plan author's call. A reviewer handed the conclusion mostly checks the document against
+     itself.
 6. **Implement, then review.** Run the suites the repository's `CLAUDE.md` names, against the
    current `origin/main`. Review until GREEN is required for code, migrations, CI, installers,
    hooks, and any plan this repository will implement. For documentation, parked seeds and
@@ -100,8 +119,6 @@ description, and move them all to Done once the PR has merged.
 - **Remove the worktree and its local branch.** First check that it is clean and that its work
   is in `origin/main`: `gh pr view <pr> --repo tweggen/nassau-studio --json state,mergedAt,mergeCommit`, then
   `git merge-base --is-ancestor <mergeCommit> origin/main`.
-- **Before saying a fix is live,** compare the deployed build's revision with the merge commit
-  (`git merge-base --is-ancestor`). A merged PR and a built image do not make a deployed fix.
 
 ## 6. Safety
 
@@ -141,7 +158,7 @@ status reports short. The owner reads the first lines.
   instead. Use `gh api` if `gh issue` fails. Use `gh api` if `gh pr` fails. A failure that keeps recurring gets one ticket, not a
   note every time.
 - **CI is red in jobs the branch did not touch:** check whether `main` is red too
-  (`gh run list --repo tweggen/nassau-studio --branch main`), and whether the jobs ran at all. Use `gh api` if `gh run` or `gh pr checks` fails. Record the finding in the PR.
+  (`gh run list --repo tweggen/nassau-studio --branch <branch>`), and whether the jobs ran at all. Use `gh api` if `gh run` or `gh pr checks` fails. Record the finding in the PR.
   Do not re-push to retrigger.
 
 ## Changing this file
@@ -150,7 +167,7 @@ This text is compiled. Change its source in the repository `nassau-process`, by 
 file, and record the reason in `docs/DECISIONS.md`. A rule that is specific
 to one repository goes in that repository's `CLAUDE.md`, not here.
 
-**Whoever reviews a pull request that changes `.bahamas.toml` checks the source, the binding and the
-repository name in it,** and that no other parameter was added without a reason. These values decide
+**Whoever reviews a pull request that changes `.bahamas.toml` checks the source, the binding, the profile, the
+overlays and the repository name in it,** and that no other parameter was added without a reason. These values decide
 what agents are told, and parameters are copied into this text. A green check only shows that the
 text fits them, not that they are right.
