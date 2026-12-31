@@ -61,7 +61,7 @@ To write the local file, or to bring it up to date, in the main checkout with `.
 ```bash
 mkdir -p .bahamas-local
 bahamas sync --process ../nassau-process/process --binding ../nassau-process/bindings/house.toml \
-  --target claude-md --param github.repo=tweggen/nassau-studio --outputs-only --out .bahamas-local
+  --profile product --target claude-md --param github.repo=tweggen/nassau-studio --outputs-only --out .bahamas-local
 ```
 
 The same command with `check` in place of `sync` says whether the local file is current. `CLAUDE.local.md` needs the line

@@ -1,7 +1,8 @@
 # Written by bahamas. Do not edit; run bahamas upgrade.
 format = 0
-bahamas = "v0.3.0"
+bahamas = "v0.5.0"
 targets = ["agents-md", "claude-md"]
+profile = "product"
 tags = []
 
 [source]
@@ -9,16 +10,16 @@ git = "https://github.com/tweggen/nassau-process"
 ref = "main"
 process = "process"
 binding = "bindings/bare.toml"
-commit = "8891e9fea03c672024799d3fd3c299c0af1b452a"
+commit = "3d5793da2cd24ece9e831c330e4841b9545c4209"
 
 [params.github]
 repo = "tweggen/nassau-studio"
 
 [process]
 name = "nassau"
-version = "1.2.0"
+version = "2.0.0"
 output = "NASSAU-PROCESS.md"
-sha256 = "75485d64e2b23dce8f2145b77f8c32e701021c84ff05b33b83833b541521f191"
+sha256 = "0e14a9c886c16e7675a873e284f757dfd4c7ffc894a13c22d6c4d9f7754c436b"
 
 [binding]
 name = "bare"
@@ -30,5 +31,5 @@ github = "builtin"
 notes = "builtin"
 
 [outputs]
-"AGENTS.md" = "5c5effbfec343be0e3e987dfa97d4bca587382b4b24b6b26691ea132351d3730"
-"NASSAU-PROCESS.md" = "9a40bd2e42db34b8ae568d48e487929d095c1383fe638f90f650982163365178"
+"AGENTS.md" = "1cbcb5542ace553552dd552ab8943b721615047d9d8c841df22657bc880b402b"
+"NASSAU-PROCESS.md" = "b4f022c15dfef6a562df78108ae082d97ab4a221f01e692bc99da0bc8de167d5"

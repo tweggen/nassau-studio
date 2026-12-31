@@ -1,6 +1,7 @@
 # Where the process of this repository comes from: docs/reference/manifest.md
 format = 0
 targets = ["agents-md", "claude-md"]
+profile = "product"
 
 [source]
 git = "https://github.com/tweggen/nassau-process"
