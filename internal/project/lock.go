@@ -156,63 +156,71 @@ func parseLock(data []byte) (*Lock, error) {
 	return l, r.problems.Err()
 }
 
+// tomlText is a file on its way to being written.
+type tomlText struct{ strings.Builder }
+
+func (t *tomlText) line(key, value string) { fmt.Fprintf(t, "%s = %s\n", key, syntax.Quote(value)) }
+
+func (t *tomlText) list(key string, items []string) {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = syntax.Quote(s)
+	}
+	fmt.Fprintf(t, "%s = [%s]\n", key, strings.Join(quoted, ", "))
+}
+
+func (t *tomlText) table(name string) { fmt.Fprintf(t, "\n[%s]\n", name) }
+
+// entries writes a table, unless it is empty.
+func (t *tomlText) entries(name string, m map[string]string, key func(string) string) {
+	if len(m) == 0 {
+		return
+	}
+	t.table(name)
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		t.line(key(k), m[k])
+	}
+}
+
+func bare(s string) string { return s } // for keys that are words, which need no quotes
+
 // String returns the text of the lock. The same lock always has the same text.
 func (l Lock) String() string {
-	var b strings.Builder
-	line := func(key, value string) { fmt.Fprintf(&b, "%s = %s\n", key, syntax.Quote(value)) }
-	list := func(key string, items []string) {
-		quoted := make([]string, len(items))
-		for i, s := range items {
-			quoted[i] = syntax.Quote(s)
-		}
-		fmt.Fprintf(&b, "%s = [%s]\n", key, strings.Join(quoted, ", "))
-	}
-	table := func(name string) { fmt.Fprintf(&b, "\n[%s]\n", name) }
-	entries := func(name string, m map[string]string, key func(string) string) {
-		if len(m) == 0 {
-			return
-		}
-		table(name)
-		for _, k := range slices.Sorted(maps.Keys(m)) {
-			line(key(k), m[k])
-		}
-	}
-	bare := func(s string) string { return s } // these are words, which need no quotes
-
-	b.WriteString("# Written by bahamas. Do not edit; run bahamas upgrade.\n")
-	fmt.Fprintf(&b, "format = %d\n", Format)
-	line("bahamas", l.Bahamas)
-	list("targets", l.Targets)
+	var t tomlText
+	t.WriteString("# Written by bahamas. Do not edit; run bahamas upgrade.\n")
+	fmt.Fprintf(&t, "format = %d\n", Format)
+	t.line("bahamas", l.Bahamas)
+	t.list("targets", l.Targets)
 	if l.Profile != "" {
-		line("profile", l.Profile)
+		t.line("profile", l.Profile)
 	}
-	list("tags", l.Tags)
+	t.list("tags", l.Tags)
 	if len(l.Wiring) > 0 {
-		list("wiring", l.Wiring)
+		t.list("wiring", l.Wiring)
 	}
-	table("source")
-	line("git", l.Source.Git)
-	line("ref", l.Source.Ref)
-	line("process", l.Source.Process)
-	line("binding", l.Source.Binding)
+	t.table("source")
+	t.line("git", l.Source.Git)
+	t.line("ref", l.Source.Ref)
+	t.line("process", l.Source.Process)
+	t.line("binding", l.Source.Binding)
 	if len(l.Source.Overlays) > 0 {
-		list("overlays", l.Source.Overlays)
+		t.list("overlays", l.Source.Overlays)
 	}
-	line("commit", l.Commit)
+	t.line("commit", l.Commit)
 	for _, adapter := range slices.Sorted(maps.Keys(l.Params)) {
-		entries("params."+adapter, l.Params[adapter], bare)
+		t.entries("params."+adapter, l.Params[adapter], bare)
 	}
-	table("process")
-	line("name", l.Process.Name)
-	line("version", l.Process.Version)
-	line("output", l.Process.Output)
-	line("sha256", l.Process.Digest)
-	table("binding")
-	line("name", l.Binding.Name)
-	line("sha256", l.Binding.Digest)
-	entries("overlays", l.Overlays, syntax.Quote)
-	entries("adapters", l.Adapters, bare)
-	entries("packages", l.Packages, bare)
-	entries("outputs", l.Outputs, syntax.Quote)
-	return b.String()
+	t.table("process")
+	t.line("name", l.Process.Name)
+	t.line("version", l.Process.Version)
+	t.line("output", l.Process.Output)
+	t.line("sha256", l.Process.Digest)
+	t.table("binding")
+	t.line("name", l.Binding.Name)
+	t.line("sha256", l.Binding.Digest)
+	t.entries("overlays", l.Overlays, syntax.Quote)
+	t.entries("adapters", l.Adapters, bare)
+	t.entries("packages", l.Packages, bare)
+	t.entries("outputs", l.Outputs, syntax.Quote)
+	return t.String()
 }

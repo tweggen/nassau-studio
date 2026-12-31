@@ -1,0 +1,14 @@
+# The prompt that bahamas init --prompt prints. It is compiled with the binding of the repository.
+format = 0
+name = "division"
+version = "1.0.0"
+title = "Divide the old instructions of a repository"
+output = "PROMPT.md"
+files = ["process.md"]
+tags = ["knowledge"]
+
+# init fills these in.
+[params]
+process = { value = "where the agent reads the process" }
+compiled = { value = "everything that was compiled" }
+files = { value = "the instruction files" }

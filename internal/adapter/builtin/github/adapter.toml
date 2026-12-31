@@ -4,8 +4,8 @@
 # still has to shape has the label triage. The labels have to exist in the repository.
 format = 0
 name = "github"
-version = "0.2.0"
-params = { repo = { required = true } }
+version = "0.3.0"
+params = { repo = { required = true, detect = "remote-path" } }
 
 [group.tracker]
 name = "GitHub Issues"

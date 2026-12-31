@@ -51,7 +51,7 @@ Compare the live site with the merge commit before you call it published.
 <!-- bahamas:section id=checks optional-if-unbound -->
 
 {{ci.name}} runs the tests. See the result of a pull request: {{ci.status}}. If it is red, look first
-whether `main` is red too: {{ci.runs branch=main}}.
+whether `{{workspace.main_branch}}` is red too: {{ci.runs}}.
 
 ## What we know
 <!-- bahamas:section id=knowledge -->

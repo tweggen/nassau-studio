@@ -44,13 +44,13 @@ func (p Process) origin() string {
 	return fmt.Sprintf("process %s %s, binding %s", p.Name, p.Version, p.Binding)
 }
 
-// path returns the file of a target.
-func (p Process) path(name string) string {
+// Path returns the file of a target.
+func (p Process) Path(name string) string {
 	switch name {
 	case ClaudeMD:
 		return p.Output
 	case CursorRules:
-		return ".cursor/rules/" + p.Name + ".mdc"
+		return cursorDir + "/" + p.Name + ".mdc"
 	}
 	return agentsFile
 }
@@ -74,7 +74,7 @@ func Plan(name string, p Process, outputsOnly bool, read func(string) (string, b
 	switch name {
 	case ClaudeMD:
 		f := File{
-			Path: p.path(name),
+			Path: p.Path(name),
 			Want: fmt.Sprintf("%s%s. Do not edit; change the source and run bahamas sync. -->\n\n%s", compiledMark, p.origin(), p.Text),
 		}
 		if outputsOnly {
@@ -93,7 +93,7 @@ func Plan(name string, p Process, outputsOnly bool, read func(string) (string, b
 
 	case CursorRules:
 		return File{
-			Path: p.path(name),
+			Path: p.Path(name),
 			Want: fmt.Sprintf("---\ndescription: %s\nalwaysApply: true\n---\n\n%s%s. Do not edit; change the source and run bahamas sync. -->\n\n%s", syntax.Quote(p.Title), compiledMark, p.origin(), p.Text),
 		}, nil
 
@@ -189,12 +189,12 @@ func Leftovers(p Process, names, earlier []string, read func(string) (string, bo
 		places[path] = true
 	}
 	for _, name := range Names {
-		places[p.path(name)] = true
+		places[p.Path(name)] = true
 	}
 	for _, name := range names {
 		for path := range places {
 			// Where upper and lower case are the same, this is the file that is needed.
-			if strings.EqualFold(path, p.path(name)) {
+			if strings.EqualFold(path, p.Path(name)) {
 				delete(places, path)
 			}
 		}
