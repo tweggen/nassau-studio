@@ -107,7 +107,7 @@ type compiler struct {
 	sections map[string]int // id to number, for the sections that are in the output
 	problems diag.List
 	warnings diag.List
-	leftOut  []LeftOut
+	leftOut  []leftOut
 }
 
 // line is a source line on its way to the output.
@@ -119,10 +119,34 @@ type line struct {
 	part    *source.Node // of an overlay; nil for the text of the process
 
 	// For Origin.
-	in       string   // the id of the section that the line is in
-	onlyIf   []string // the tags and capabilities that decide whether the line is there
-	optional bool     // it is in an optional part
+	in       string      // the id of the section that the line is in
+	onlyIf   *conditions // of the innermost part that the line is in; nil if it is always there
+	optional bool        // it is in an optional part
 	uses     []Use
+}
+
+// conditions are the tags and capabilities that decide whether a part is there. All its lines share them,
+// because a copy for each line at each level takes too long when blocks are nested deeply.
+type conditions struct {
+	outer *conditions // of the part around it, or nil
+	own   []string    // complete when the part is chosen
+	all   []string    // see list
+}
+
+// list returns the conditions from the outermost to the innermost, each of them once.
+func (c *conditions) list() []string {
+	if c == nil {
+		return nil
+	}
+	if c.all == nil {
+		c.all = append([]string{}, c.outer.list()...)
+		for _, name := range c.own {
+			if !slices.Contains(c.all, name) {
+				c.all = append(c.all, name)
+			}
+		}
+	}
+	return c.all
 }
 
 // chooseAll returns the lines that apply. The sections of overlays stand after the last numbered section
@@ -131,7 +155,7 @@ func (c *compiler) chooseAll() []*line {
 	var lines []*line
 	after := -1 // the number of lines up to there
 	for _, child := range c.process.Root.Children {
-		lines = append(lines, c.choose(child, nil)...)
+		lines = append(lines, c.choose(child, nil, nil)...)
 		if hasSection(child) {
 			after = len(lines)
 		}
@@ -144,7 +168,7 @@ func (c *compiler) chooseAll() []*line {
 	}
 	var added []*line
 	for _, section := range c.process.Sections {
-		added = append(added, c.choose(section, section)...)
+		added = append(added, c.choose(section, section, nil)...)
 	}
 	return slices.Insert(lines, after, added...)
 }
@@ -154,10 +178,10 @@ func hasSection(n *source.Node) bool {
 }
 
 // choose returns the lines of a node without the parts that do not apply. part is the part of an overlay
-// that the node is in, or nil.
-func (c *compiler) choose(n, part *source.Node) []*line {
+// that the node is in, or nil; outer are the conditions of the parts around the node.
+func (c *compiler) choose(n, part *source.Node, outer *conditions) []*line {
 	if n.Kind == source.Text {
-		return []*line{{Line: n.Line, lead: n.Line.Parts[0].Text, part: part}}
+		return []*line{{Line: n.Line, lead: n.Line.Parts[0].Text, part: part, onlyIf: outer}}
 	}
 	var unset []string
 	for _, tag := range n.Tags {
@@ -169,19 +193,22 @@ func (c *compiler) choose(n, part *source.Node) []*line {
 		c.leaveOut(n, "tags not set: "+strings.Join(unset, ", "))
 		return nil
 	}
+	onlyIf := outer
+	if len(n.Tags) > 0 || n.Optional {
+		onlyIf = &conditions{outer: outer}
+		for _, tag := range n.Tags {
+			onlyIf.own = append(onlyIf.own, "tag "+tag)
+		}
+	}
 	before := len(c.leftOut)
 	var lines []*line
 	for _, child := range n.Children {
-		lines = append(lines, c.choose(child, part)...)
+		lines = append(lines, c.choose(child, part, onlyIf)...)
 	}
 	if n.Kind == source.Section && part == nil {
 		for _, addition := range c.process.Additions[n.ID] {
-			lines = append(lines, c.choose(addition, addition)...)
+			lines = append(lines, c.choose(addition, addition, onlyIf)...)
 		}
-	}
-	var onlyIf []string
-	for _, tag := range n.Tags {
-		onlyIf = append(onlyIf, "tag "+tag)
 	}
 	if n.Optional {
 		needed, missing := c.needed(n, part, lines)
@@ -195,13 +222,12 @@ func (c *compiler) choose(n, part *source.Node) []*line {
 			c.leaveOut(n, "unavailable: "+strings.Join(missing, ", "))
 			return nil
 		}
-		onlyIf = append(onlyIf, needed...)
+		onlyIf.own = append(onlyIf.own, needed...)
 	}
 	if n.Kind == source.Section {
 		lines[0].section = n.ID
 	}
 	for _, l := range lines {
-		l.onlyIf = append(slices.Clone(onlyIf), l.onlyIf...)
 		l.optional = l.optional || n.Optional
 		if n.Kind == source.Section {
 			l.in = n.ID
@@ -227,6 +253,11 @@ func (c *compiler) needed(n, part *source.Node, lines []*line) (all, missing []s
 		add(name, c.available(n.Pos, "needs: "+name, name))
 	}
 	for _, l := range lines {
+		// What an inner optional part needs decides only about that part, and it is there. So nothing in it is
+		// unavailable, and what nobody has decided about is already reported.
+		if l.optional {
+			continue
+		}
 		own := l.part == part
 		for _, text := range l.Parts {
 			ph := text.Placeholder
@@ -253,8 +284,7 @@ func (c *compiler) needed(n, part *source.Node, lines []*line) (all, missing []s
 				c.problems.Add(l.Pos, "{{%s}}: %s", ph.Name, err)
 				ok = true
 			}
-			// What an inner optional part needs decides only about that part, and it is there.
-			if own && !l.optional && ph.Else == nil && (ph.Kind == syntax.Call || ph.Kind == syntax.GroupName) {
+			if own && ph.Else == nil && (ph.Kind == syntax.Call || ph.Kind == syntax.GroupName) {
 				add(ph.Name, ok)
 			}
 		}

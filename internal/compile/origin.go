@@ -38,13 +38,16 @@ type LeftOut struct {
 }
 
 func (c *compiler) origin(out []outLine) *Origin {
-	o := &Origin{LeftOut: c.leftOut}
+	o := &Origin{}
+	for _, l := range c.leftOut {
+		o.LeftOut = append(o.LeftOut, c.lines(l)...)
+	}
 	for _, l := range out {
 		line := Line{Part: l.part}
 		if from := l.from; from != nil {
 			line = Line{
 				Source: from.Line, Part: from.part, Section: from.in, Number: c.sections[from.in],
-				OnlyIf: from.onlyIf, Uses: from.uses,
+				OnlyIf: from.onlyIf.list(), Uses: from.uses,
 			}
 		}
 		o.Lines = append(o.Lines, line)
@@ -52,11 +55,23 @@ func (c *compiler) origin(out []outLine) *Origin {
 	return o
 }
 
-// leaveOut records that a part is left out, and with it what overlays add to the sections in it.
+// leftOut is a part that is left out. Its lines are only read at the end, because a part around it can still
+// be left out as a whole.
+type leftOut struct {
+	node   *source.Node
+	reason string
+}
+
 func (c *compiler) leaveOut(n *source.Node, reason string) {
+	c.leftOut = append(c.leftOut, leftOut{n, reason})
+}
+
+// lines returns the text of a part that is left out, and with it what overlays add to the sections in it.
+func (c *compiler) lines(l leftOut) []LeftOut {
+	var out []LeftOut
 	var lines []*source.Line
 	var sections []string
-	n.Walk(func(n *source.Node) {
+	l.node.Walk(func(n *source.Node) {
 		if n.Kind == source.Text && !n.Line.Blank() {
 			lines = append(lines, n.Line)
 		}
@@ -65,13 +80,14 @@ func (c *compiler) leaveOut(n *source.Node, reason string) {
 		}
 	})
 	if len(lines) > 0 {
-		c.leftOut = append(c.leftOut, LeftOut{lines, reason})
+		out = append(out, LeftOut{lines, l.reason})
 	}
 	for _, id := range sections {
 		for _, addition := range c.process.Additions[id] {
-			c.leaveOut(addition, "the section "+id+" is left out")
+			out = append(out, c.lines(leftOut{addition, "the section " + id + " is left out"})...)
 		}
 	}
+	return out
 }
 
 // leaveOutLine records a line of which nothing is left.
@@ -80,5 +96,5 @@ func (c *compiler) leaveOutLine(l *line) {
 	for _, use := range l.uses {
 		names = append(names, "{{"+use.Name+"}}")
 	}
-	c.leftOut = append(c.leftOut, LeftOut{[]*source.Line{l.Line}, "nothing replaces " + strings.Join(names, " and ")})
+	c.leaveOut(&source.Node{Kind: source.Text, Pos: l.Pos, Line: l.Line}, "nothing replaces "+strings.Join(names, " and "))
 }

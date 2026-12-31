@@ -68,7 +68,7 @@ func scan(file string, data []byte, problems *diag.List) []*Line {
 		switch {
 		case open != "":
 			l.Fenced = true
-			if m != nil && strings.HasPrefix(m[1], open) && strings.TrimSpace(m[2]) == "" {
+			if m != nil && strings.HasPrefix(m[1], open) && strings.Trim(m[2], " \t") == "" {
 				open = ""
 			}
 		case m != nil && !(m[1][0] == '`' && strings.Contains(m[2], "`")):
