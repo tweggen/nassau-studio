@@ -33,8 +33,8 @@ The `*` means what it means in `.gitignore`: any characters except `/`. Bahamas 
 
 - **A `*` can stand only there,** once, directly before `.tmp` at the end of the name, in lower case. `?`, `[`, `!` and `\`
   stay errors.
-- **The name needs a directory,** so `.beacon-*.tmp` alone is an error. The line may also be written without `/` in front, and
-  Git would then apply a name without a directory everywhere in the repository.
+- **The name needs a directory,** so `.beacon-*.tmp` alone is an error, because the line may also be written without `/` in
+  front, and Git would then apply it everywhere in the repository.
 - **That is the whole protection, and it is enough.** Such a line hides only files and directories in that one directory
   whose names end with `.tmp`. Nothing that Bahamas writes is among them, whatever the package is called. A freer pattern
   could do harm: `/go.*` hides `go.mod`, and on a system that ignores upper and lower case `/claude.*` hides `CLAUDE.md`.
@@ -155,3 +155,4 @@ cover files that have to be checked in, which today's test cannot judge (`checkG
   rules of the draft unnecessary. The missing premises and the directory of Git (§3) are added.
 - 2027-01-01: Fable round 2: NOT GREEN, 1 required change, applied: a name with `*` needs a directory. The optional points
   are applied too.
+- 2027-01-01: Fable round 3: GREEN. One sentence in §2 is clearer, as it suggested.
