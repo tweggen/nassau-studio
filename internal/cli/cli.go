@@ -6,6 +6,7 @@ import (
 	"io"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"go.nassau-records.de/bahamas/internal/syntax"
@@ -19,7 +20,7 @@ const (
 	exitError   = 2
 )
 
-// commands are the accepted first arguments, in the order the usage lists them.
+// commands are the accepted first arguments, in the order the usage lists them. Run takes no others.
 var commands = []string{"init", "upgrade", "sync", "check", "explain", "adapter", "version", "help", "--version", "--help", "-h"}
 
 const usage = `Usage: bahamas <command>
@@ -95,7 +96,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, usage)
 		return exitError
 	}
-	switch args[0] {
+	switch listed(args[0], commands) {
 	case "init":
 		return runInit(args[1:], stdout, stderr)
 	case "upgrade":
@@ -123,43 +124,40 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// suggest returns the candidate that name was probably meant to be: the closest one, if that is at
-// most two edits away and less than the length of the candidate. A tie goes to the candidate that
-// is listed first.
-func suggest(name string, candidates []string) string {
-	best := ""
-	bestDistance := 3 // no candidate more than two edits away can win
-	for _, candidate := range candidates {
-		d := distance(name, candidate)
-		if d > 2 || d >= len([]rune(candidate)) || d >= bestDistance {
-			continue
-		}
-		best, bestDistance = candidate, d
+// listed returns name if it is one of names, and otherwise nothing. A switch over the result cannot
+// accept a command that is missing from the list, so the suggestions know every command.
+func listed(name string, names []string) string {
+	if slices.Contains(names, name) {
+		return name
 	}
-	return best
+	return ""
 }
 
-// distance is the Levenshtein distance between a and b in runes: the least number of insertions,
-// deletions and replacements of one rune that turn a into b.
-func distance(a, b string) int {
-	ar, br := []rune(a), []rune(b)
-	last := make([]int, len(br)+1)
-	for j := range last {
-		last[j] = j
-	}
-	for i, ra := range ar {
-		cur := make([]int, len(br)+1)
-		cur[0] = i + 1
-		for j, rb := range br {
-			cost := 1
-			if ra == rb {
-				cost = 0
-			}
-			cur[j+1] = min(last[j]+cost, cur[j]+1, last[j+1]+1)
+// suggest returns the first candidate that name was probably meant to be. It never returns one of two
+// characters or fewer, such as -h, because every other flag of one letter is one edit away from that.
+func suggest(name string, candidates []string) string {
+	for _, candidate := range candidates {
+		if len([]rune(candidate)) > 2 && withinOneEdit(name, candidate) {
+			return candidate
 		}
-		last = cur
 	}
-	return last[len(br)]
+	return ""
+}
+
+// withinOneEdit says whether a and b are the same or become the same when one rune is added, left out
+// or replaced, or when two neighbouring runes are swapped.
+func withinOneEdit(a, b string) bool {
+	x, y := []rune(a), []rune(b)
+	for len(x) > 0 && len(y) > 0 && x[0] == y[0] {
+		x, y = x[1:], y[1:]
+	}
+	for len(x) > 0 && len(y) > 0 && x[len(x)-1] == y[len(y)-1] {
+		x, y = x[:len(x)-1], y[:len(y)-1]
+	}
+	if len(x) == 2 && len(y) == 2 {
+		return x[0] == y[1] && x[1] == y[0]
+	}
+	return len(x) <= 1 && len(y) <= 1
 }
 
 // visible replaces the characters that mislead a reader. Messages show parts of files that may come

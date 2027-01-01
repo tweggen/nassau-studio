@@ -54,6 +54,7 @@ func TestRun(t *testing.T) {
 		{"unknown command suggests check", []string{"chek"}, 2, "", `unknown command "chek"; did you mean "check"\?`},
 		{"unknown command without suggestion", []string{"qqqq"}, 2, "", `unknown command "qqqq"; see bahamas help`},
 		{"unknown flag suggests help flag", []string{"--hlep"}, 2, "", `unknown command "--hlep"; did you mean "--help"\?`},
+		{"unknown short flag", []string{"-v"}, 2, "", `unknown command "-v"; see bahamas help`},
 		{"adapter unknown command suggests check", []string{"adapter", "chek"}, 2, "", `adapter: unknown command "chek"; did you mean "check"\?`},
 		{"adapter unknown command without suggestion", []string{"adapter", "qqqq"}, 2, "", `write it as: bahamas adapter check DIR`},
 	}
@@ -76,14 +77,25 @@ func TestSuggest(t *testing.T) {
 		candidates []string
 		want       string
 	}{
-		{"one edit away", "chek", commands, "check"},
-		{"two edits away", "snyc", commands, "sync"},
+		{"one letter left out", "chek", commands, "check"},
+		{"one letter too many", "initt", commands, "init"},
+		{"one letter replaced", "adaptor", commands, "adapter"},
+		{"two letters swapped", "snyc", commands, "sync"},
 		{"a flag", "--hlep", commands, "--help"},
+		{"lint is not init", "lint", commands, ""},
+		{"edit is not init", "edit", commands, ""},
+		{"exit is not init", "exit", commands, ""},
+		{"two letters left out", "che", commands, ""},
+		{"two letters too many", "checked", commands, ""},
+		{"-v is not -h", "-v", commands, ""},
+		{"-V is not -h", "-V", commands, ""},
+		{"-x is not -h", "-x", commands, ""},
+		{"candidate of two letters", "ax", []string{"ab"}, ""},
+		{"candidate of three letters", "abx", []string{"abc"}, "abc"},
 		{"exact", "check", commands, "check"},
 		{"too far from every command", "qqqq", commands, ""},
 		{"empty input", "", commands, ""},
 		{"very short input", "a", commands, ""},
-		{"distance not less than the candidate", "xy", []string{"ab"}, ""},
 		{"tie goes to the first candidate", "xelp", []string{"help", "kelp"}, "help"},
 		{"no candidates", "chek", nil, ""},
 	}
@@ -96,27 +108,51 @@ func TestSuggest(t *testing.T) {
 	}
 }
 
-func TestDistance(t *testing.T) {
+func TestWithinOneEdit(t *testing.T) {
 	tests := []struct {
 		a, b string
-		want int
+		want bool
 	}{
-		{"", "", 0},
-		{"a", "", 1},
-		{"", "abc", 3},
-		{"kitten", "sitting", 3},
-		{"chek", "check", 1},
-		{"snyc", "sync", 2},
-		{"häh", "hah", 1}, // counted in runes, not bytes
+		{"", "", true},
+		{"a", "", true},
+		{"ab", "", false},
+		{"aab", "ab", true},
+		{"abab", "abba", true},
+		{"abcd", "badc", false}, // two swaps
+		{"abc", "cba", false},   // not neighbours
+		{"ab", "ca", false},     // half a swap
+		{"kitten", "sitting", false},
+		{"häh", "hah", true}, // counted in runes, not bytes
 	}
 	for _, tt := range tests {
-		if got := distance(tt.a, tt.b); got != tt.want {
-			t.Errorf("distance(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)
+		if got := withinOneEdit(tt.a, tt.b); got != tt.want {
+			t.Errorf("withinOneEdit(%q, %q) = %t, want %t", tt.a, tt.b, got, tt.want)
 		}
-		if got := distance(tt.b, tt.a); got != tt.want {
-			t.Errorf("distance(%q, %q) = %d, want %d", tt.b, tt.a, got, tt.want)
+		if got := withinOneEdit(tt.b, tt.a); got != tt.want {
+			t.Errorf("withinOneEdit(%q, %q) = %t, want %t", tt.b, tt.a, got, tt.want)
 		}
 	}
+}
+
+// A command that is missing from its list must not work, so that nobody can forget to add it there.
+func TestOnlyListedCommandsWork(t *testing.T) {
+	savedCommands, savedAdapterCommands := commands, adapterCommands
+	defer func() { commands, adapterCommands = savedCommands, savedAdapterCommands }()
+
+	var stdout, stderr bytes.Buffer
+	adapterCommands = nil
+	if code := Run([]string{"adapter", "check", "builtin:git"}, &stdout, &stderr); code != exitError {
+		t.Errorf("adapter check works without being in adapterCommands: exit code %d", code)
+	}
+	match(t, "stderr", stderr.String(), `write it as: bahamas adapter check DIR`)
+
+	stderr.Reset()
+	commands = nil
+	if code := Run([]string{"version"}, &stdout, &stderr); code != exitError {
+		t.Errorf("version works without being in commands: exit code %d", code)
+	}
+	match(t, "stderr", stderr.String(), `unknown command "version"; see bahamas help`)
+	match(t, "stdout", stdout.String(), "")
 }
 
 func match(t *testing.T, stream, got, pattern string) {

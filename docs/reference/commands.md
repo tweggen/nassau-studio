@@ -27,8 +27,9 @@ All of them compile a [process](process-source.md) with a [binding](bindings.md)
 [`bahamas explain`](#bahamas-explain) says where a line of a compiled file comes from.
 `bahamas adapter check` and `bahamas adapter digest` are described with the [adapters](adapters.md#checking-an-adapter).
 `bahamas version` prints the version, and `bahamas help` a summary.
-A first argument that is none of these commands is an error. If it is at most two edits away from a command, the error names it:
-`unknown command "chek"; did you mean "check"?`
+A first argument that is none of these commands is an error. If it is one typing mistake away from a command, the error names it:
+`unknown command "chek"; did you mean "check"?` One mistake is one character too many, missing or wrong, or two
+neighbouring characters swapped. The error never suggests `-h`.
 
 ## Starting in a repository
 
