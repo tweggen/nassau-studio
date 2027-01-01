@@ -50,7 +50,12 @@ func TestRun(t *testing.T) {
 		{"adapter digest with unknown flag", []string{"adapter", "digest", "a", "--signer", "x"}, 2, "", `-signer`},
 		{"adapter digest help", []string{"adapter", "digest", "--help"}, 0, `^Usage: bahamas`, ""},
 		{"no command", nil, 2, "", `^Usage: bahamas`},
-		{"unknown command", []string{"snyc"}, 2, "", `unknown command "snyc"`},
+		{"unknown command suggests sync", []string{"snyc"}, 2, "", `unknown command "snyc"; did you mean "sync"\?`},
+		{"unknown command suggests check", []string{"chek"}, 2, "", `unknown command "chek"; did you mean "check"\?`},
+		{"unknown command without suggestion", []string{"qqqq"}, 2, "", `unknown command "qqqq"; see bahamas help`},
+		{"unknown flag suggests help flag", []string{"--hlep"}, 2, "", `unknown command "--hlep"; did you mean "--help"\?`},
+		{"adapter unknown command suggests check", []string{"adapter", "chek"}, 2, "", `adapter: unknown command "chek"; did you mean "check"\?`},
+		{"adapter unknown command without suggestion", []string{"adapter", "qqqq"}, 2, "", `write it as: bahamas adapter check DIR`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,6 +66,56 @@ func TestRun(t *testing.T) {
 			match(t, "stdout", stdout.String(), tt.stdout)
 			match(t, "stderr", stderr.String(), tt.stderr)
 		})
+	}
+}
+
+func TestSuggest(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		candidates []string
+		want       string
+	}{
+		{"one edit away", "chek", commands, "check"},
+		{"two edits away", "snyc", commands, "sync"},
+		{"a flag", "--hlep", commands, "--help"},
+		{"exact", "check", commands, "check"},
+		{"too far from every command", "qqqq", commands, ""},
+		{"empty input", "", commands, ""},
+		{"very short input", "a", commands, ""},
+		{"distance not less than the candidate", "xy", []string{"ab"}, ""},
+		{"tie goes to the first candidate", "xelp", []string{"help", "kelp"}, "help"},
+		{"no candidates", "chek", nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := suggest(tt.input, tt.candidates); got != tt.want {
+				t.Errorf("suggest(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDistance(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want int
+	}{
+		{"", "", 0},
+		{"a", "", 1},
+		{"", "abc", 3},
+		{"kitten", "sitting", 3},
+		{"chek", "check", 1},
+		{"snyc", "sync", 2},
+		{"häh", "hah", 1}, // counted in runes, not bytes
+	}
+	for _, tt := range tests {
+		if got := distance(tt.a, tt.b); got != tt.want {
+			t.Errorf("distance(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)
+		}
+		if got := distance(tt.b, tt.a); got != tt.want {
+			t.Errorf("distance(%q, %q) = %d, want %d", tt.b, tt.a, got, tt.want)
+		}
 	}
 }
 

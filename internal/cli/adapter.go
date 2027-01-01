@@ -30,8 +30,16 @@ func runAdapter(args []string, stdout, stderr io.Writer) int {
 	case len(args) > 0 && args[0] == "digest":
 		return digestPackage(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 {
+		if suggestion := suggest(args[0], adapterCommands); suggestion != "" {
+			return fail(stderr, fmt.Sprintf("adapter: unknown command %q; did you mean %q?", args[0], suggestion))
+		}
+	}
 	return fail(stderr, "write it as: "+usageCheck+", or: "+usageDigest)
 }
+
+// adapterCommands are the accepted subcommands of adapter, in the order the usage lists them.
+var adapterCommands = []string{"check", "digest"}
 
 const (
 	usageCheck  = `bahamas adapter check DIR [--signer "KEY"]`
