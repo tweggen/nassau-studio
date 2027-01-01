@@ -24,13 +24,13 @@ func runAdapter(args []string, stdout, stderr io.Writer) int {
 	if slices.ContainsFunc(args, sshsig.IsPrivate) {
 		return fail(stderr, sshsig.ErrPrivate.Error())
 	}
-	switch {
-	case len(args) > 0 && args[0] == "check":
-		return checkAdapter(args[1:], stdout, stderr)
-	case len(args) > 0 && args[0] == "digest":
-		return digestPackage(args[1:], stdout, stderr)
-	}
 	if len(args) > 0 {
+		switch listed(args[0], adapterCommands) {
+		case "check":
+			return checkAdapter(args[1:], stdout, stderr)
+		case "digest":
+			return digestPackage(args[1:], stdout, stderr)
+		}
 		if suggestion := suggest(args[0], adapterCommands); suggestion != "" {
 			return fail(stderr, fmt.Sprintf("adapter: unknown command %q; did you mean %q?", args[0], suggestion))
 		}
@@ -39,6 +39,7 @@ func runAdapter(args []string, stdout, stderr io.Writer) int {
 }
 
 // adapterCommands are the accepted subcommands of adapter, in the order the usage lists them.
+// runAdapter takes no others.
 var adapterCommands = []string{"check", "digest"}
 
 const (
