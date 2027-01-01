@@ -3,7 +3,7 @@
 [`CLAUDE.md`](CLAUDE.md) says what this repository is, what belongs here and how to build and test it. Read it first; it is
 for every agent. The process that it imports from `NASSAU-PROCESS.md` is the one below.
 
-<!-- bahamas:process-begin process nassau 2.0.0, binding bare. Do not edit up to process-end; change the source and run bahamas sync. -->
+<!-- bahamas:process-begin process nassau 2.1.0, binding bare. Do not edit up to process-end; change the source and run bahamas sync. -->
 
 # Nassau Process
 
@@ -80,12 +80,20 @@ conversation is lost at the next context compaction.
      code at the `origin/main` commit the plan cites — not the plan, not its branch, and not the
      coordinator's findings on the ticket, which it is neither given nor looks up; here
      §7's consult-first rule does not apply. The question states the goal or the symptom, never the
-     diagnosis, and the plan quotes it verbatim: a question that states one of the plan's premises
-     voids the reading. This reading is not one of the three rounds. The plan records its answer
-     and every difference from the plan's own premises with how each was settled, citing code; a
-     difference that cannot be settled by pointing at code is an open question for the owner, not
-     the plan author's call. A reviewer handed the conclusion mostly checks the document against
-     itself.
+     diagnosis, and the plan quotes it verbatim. It says what somebody does, sees or wants, and
+     where, so that the reviewer finds the right code. It names no **mechanism**: the cause, the
+     input or the part of the code that the plan holds responsible, or for a feature the design that
+     the plan chose. The test: would the same question have been asked if the plan blamed or built
+     something else? "The list shows deleted orders: where do they come from?" passes; "Does the
+     query behind the list ignore the deleted flag?" names the mechanism. The first round on the
+     document applies this test. A question that states one of the plan's premises voids the
+     reading. One that only names the mechanism does not: the plan says which words do so and what
+     the reading found that they did not point to, and whether the reading counts is an open
+     question for the owner. This reading is not one of the three rounds. The plan records its
+     answer and every difference from the plan's own premises with how each was settled, citing
+     code; a difference that cannot be settled by pointing at code is an open question for the
+     owner, not the plan author's call. A reviewer handed the conclusion mostly checks the document
+     against itself.
 6. **Implement, then review.** Run the suites the repository's `CLAUDE.md` names, against the
    current `origin/main`. Review until GREEN is required for code, migrations, CI, installers,
    hooks, and any plan this repository will implement. For documentation, parked seeds and
