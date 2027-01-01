@@ -19,6 +19,9 @@ const (
 	exitError   = 2
 )
 
+// commands are the accepted first arguments, in the order the usage lists them.
+var commands = []string{"init", "upgrade", "sync", "check", "explain", "adapter", "version", "help", "--version", "--help", "-h"}
+
 const usage = `Usage: bahamas <command>
 
 Commands:
@@ -113,8 +116,50 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "help", "--help", "-h":
 		return write(stdout, stderr, usage)
 	default:
+		if suggestion := suggest(args[0], commands); suggestion != "" {
+			return fail(stderr, fmt.Sprintf("unknown command %q; did you mean %q?", args[0], suggestion))
+		}
 		return fail(stderr, fmt.Sprintf("unknown command %q; see bahamas help", args[0]))
 	}
+}
+
+// suggest returns the candidate that name was probably meant to be: the closest one, if that is at
+// most two edits away and less than the length of the candidate. A tie goes to the candidate that
+// is listed first.
+func suggest(name string, candidates []string) string {
+	best := ""
+	bestDistance := 3 // no candidate more than two edits away can win
+	for _, candidate := range candidates {
+		d := distance(name, candidate)
+		if d > 2 || d >= len([]rune(candidate)) || d >= bestDistance {
+			continue
+		}
+		best, bestDistance = candidate, d
+	}
+	return best
+}
+
+// distance is the Levenshtein distance between a and b in runes: the least number of insertions,
+// deletions and replacements of one rune that turn a into b.
+func distance(a, b string) int {
+	ar, br := []rune(a), []rune(b)
+	last := make([]int, len(br)+1)
+	for j := range last {
+		last[j] = j
+	}
+	for i, ra := range ar {
+		cur := make([]int, len(br)+1)
+		cur[0] = i + 1
+		for j, rb := range br {
+			cost := 1
+			if ra == rb {
+				cost = 0
+			}
+			cur[j+1] = min(last[j]+cost, cur[j]+1, last[j+1]+1)
+		}
+		last = cur
+	}
+	return last[len(br)]
 }
 
 // visible replaces the characters that mislead a reader. Messages show parts of files that may come
