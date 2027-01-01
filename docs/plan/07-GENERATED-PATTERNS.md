@@ -23,7 +23,7 @@ it yet. backer and Karawan would be next.
 
 ## 2. What changes
 
-**A name in `generates` can end with `*.tmp`:**
+**A name in `generates` can end with `*.tmp` if the file is in a directory:**
 
 ```toml
 generates = [".beacon/briefing.md", ".beacon/.beacon-*.tmp"]
@@ -31,10 +31,13 @@ generates = [".beacon/briefing.md", ".beacon/.beacon-*.tmp"]
 
 The `*` means what it means in `.gitignore`: any characters except `/`. Bahamas asks for the line `/.beacon/.beacon-*.tmp`.
 
-- **A `*` can stand only there,** once, directly before `.tmp` at the end of the name. `?`, `[`, `!` and `\` stay errors.
-- **That is the whole protection, and it is enough.** Such a line can hide only what ends with `.tmp`, in one directory. So it
-  cannot hide anything that has to be checked in, whatever the package is called. A freer pattern could: `/go.*` hides
-  `go.mod`, and on a system that ignores upper and lower case `/claude.*` hides `CLAUDE.md`.
+- **A `*` can stand only there,** once, directly before `.tmp` at the end of the name, in lower case. `?`, `[`, `!` and `\`
+  stay errors.
+- **The name needs a directory,** so `.beacon-*.tmp` alone is an error. The line may also be written without `/` in front, and
+  Git would then apply a name without a directory everywhere in the repository.
+- **That is the whole protection, and it is enough.** Such a line hides only files and directories in that one directory
+  whose names end with `.tmp`. Nothing that Bahamas writes is among them, whatever the package is called. A freer pattern
+  could do harm: `/go.*` hides `go.mod`, and on a system that ignores upper and lower case `/claude.*` hides `CLAUDE.md`.
 - **All other rules for names stay as they are,** also for a name with `*`: it cannot be in the directory of Git or below
   `.claude/hooks`, have a part that Windows reserves for a device, and so on.
 - **A hook has to end its temporary names with `.tmp`.** thinktank's does. If a package ever needs another ending, the rule
@@ -83,7 +86,7 @@ One ticket and one PR each, each after the one before it.
 
 | # | Step | Repository | Done when |
 |---|---|---|---|
-| 1 | The pattern in `generates`, with the reference | studio | each rule of §2 has a test that fails without it; `.beacon-*.tmp` and `*.tmp` are accepted, and `.beacon-*`, `.beacon-*.md`, `*-*.tmp`, `*/a.tmp` and `.claude/hooks/*.tmp` are refused; `upgrade` and `check` ask for the line if `.gitignore` lacks it, or has only a similar line that does not ignore the file, or only a wider pattern, and do not ask if it is there; the message has the new wording; a test with Git shows that the line asked for hides such a file and not one in another directory; `adapters.md`, `commands.md` and plan 05 say it, and `adapters.md` also says from which version on |
+| 1 | The pattern in `generates`, with the reference | studio | each rule of §2 has a test that fails without it; `.beacon/.beacon-*.tmp` and `.beacon/*.tmp` are accepted, and `*.tmp`, `.beacon-*.tmp`, `.beacon/a-*`, `.beacon/*.md`, `.beacon/**.tmp`, `.beacon/*-*.tmp`, `*/a.tmp` and `.claude/hooks/*.tmp` are refused; `upgrade` and `check` ask for the line if `.gitignore` lacks it, or has only a similar line that does not ignore the file, or only a wider pattern, and do not ask if it is there; the message has the new wording; a test with Git shows that the line asked for hides such a file and not one in another directory; `adapters.md`, `commands.md` and plan 05 say it, and `adapters.md` also says from which version on |
 | 2 | Release `v0.6.0` | studio | the last PR before the tag has the new version in the guides; the owner has pushed the tag, signed and published |
 | 3 | The new version in CI, and the pattern in thinktank's package | process | one PR has both, because CI there runs `adapter check` on the package; the checks of the other repositories are green with `v0.6.0`; `generates` has `.claude/.thinktank-*.tmp`; the owner has signed the package |
 | 4 | `nassau-process` takes that package | process | `bahamas check` asks for the line if it is removed, and the comment in `.gitignore` about this gap is gone |
@@ -109,7 +112,7 @@ One ticket and one PR each, each after the one before it.
 | 2 | With such a leftover file and without the line, `check` finds nothing | the reviewer ran `v0.5.0` in a clone of `nassau-process`, with `--source` and with `--digests-only`: both ended with 0 |
 | 3 | Nothing else uses `generates` | searched the code for it |
 | 4 | `hasLine` needs no change for a `*`, because it compares text | read; *not tried in a wired repository*, step 1 has the test |
-| 5 | In `.gitignore`, `/.claude/.beacon-*.tmp` and the same line without the first `/` hide `.beacon-a1.tmp` in `.claude` of the root, and nothing in `.claude/sub` or `sub/.claude`. A pattern without any `/` also hides files in other directories, as an exact name without `/` does | tried with git 2.55 |
+| 5 | In `.gitignore`, `/.claude/.beacon-*.tmp` and the same line without the first `/` hide `.beacon-a1.tmp` in `.claude` of the root, and nothing in `.claude/sub` or `sub/.claude`. A line without any `/`, such as `*.tmp`, also hides files in all other directories | tried with git 2.55 |
 | 6 | `/go.*` hides `go.mod`, with `core.ignorecase` `/claude.*` hides `CLAUDE.md`, and a later line with `!` takes a pattern back | the reviewer tried it with git 2.55 on Linux |
 | 7 | thinktank's hooks 1.17.0 make the temporary file with the prefix `.thinktank-` and the suffix `.tmp` beside the briefing, and delete it unless they are killed | read `thinktank-common.sh` in the package |
 | 8 | thinktank's installer writes the line `.claude/.thinktank-*.tmp`, and `nassau-process` has it with the comment | read `claude_hooks_setup.py` on the main branch of cyber, and `.gitignore` on that of `nassau-process` |
@@ -150,3 +153,5 @@ cover files that have to be checked in, which today's test cannot judge (`checkG
 - 2027-01-01: Fable round 1: NOT GREEN, 4 required changes. The draft tied a pattern to the name of the package, and the
   reviewer showed that this can still hide `go.mod` or `CLAUDE.md`. Now only `*.tmp` is allowed, which also makes two other
   rules of the draft unnecessary. The missing premises and the directory of Git (§3) are added.
+- 2027-01-01: Fable round 2: NOT GREEN, 1 required change, applied: a name with `*` needs a directory. The optional points
+  are applied too.
