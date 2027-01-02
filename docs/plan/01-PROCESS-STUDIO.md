@@ -33,6 +33,7 @@ sessions becomes a **queue of decisions**, not a set of chat windows.
 | **Tools**: tracker, knowledge store, code host, CI | their vendors (thinktank, mem0, Zep, Obsidian, YouTrack, Jira, GitHub …) | the organisation |
 | **Harness**: what runs the agents | Claude Code, Cursor, Codex … | either of the above |
 | **Binding**: which tool provides each capability | the organisation, per company/team | — (it is the only place where names meet) |
+| **Secrets**: what gives access to a tool | whoever operates the place where the secret is used: the user for a machine, the administrators of the repository for CI | the process, the binding and every compiled file |
 
 The test for the whole design: **replacing a tool means editing only the binding.** Replacing a
 harness means adding a compile target, a target section in the binding and the adapters' wiring
@@ -339,8 +340,9 @@ a project's hooks in `-p` and SDK sessions even in an untrusted folder. Therefor
   what the pinned packages produce. An upgrade PR changes a pinned digest, never hook text in place.
   This check is the only guard for the checked-in copy. It protects branches that passed CI, not a
   developer who checks out an unreviewed branch.
-- Compiled output never contains a secret. Tokens stay in the vault or the environment
-  (`extra_env`).
+- Compiled output never contains a secret. Whoever operates the place where a secret is used owns it (§2; owner,
+  2027-01-02). An adapter names only the variable that it needs, never a value and never a store. Each place fills the
+  variable from what it has, so no part of Bahamas may depend on the vault of one tool.
 - The dispatcher verifies the lock before it starts a headless session, because `claude -p` and
   the Agent SDK run a project's hooks even in a folder nobody has trusted. If verification fails, it
   starts no session in that checkout. Where a session has to run on unverified content, its hooks
@@ -573,3 +575,5 @@ CYB-526. Each entry gives the question, then the answer and where it is applied.
 - 2026-12-30: with `v0.4.0`, as the P2c plan says in its §13: releases and packages are signed (§6.4).
 - 2026-12-30: changes from the P2b plan (STU-62), reviewed together with it: waivers wait, a profile is only a set of tags, the
   level is not written down, overlays are in the repository of the process, and what `init` detects (§4, §5, §6.1, §7, §9a).
+- 2027-01-02: secrets have an owner (STU-85), decided by the owner before P3, whose handlers are the first part of Bahamas that
+  needs access to a tool (§2, §6.4).
