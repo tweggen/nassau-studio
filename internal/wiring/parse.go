@@ -180,8 +180,20 @@ func checkFile(name string) error {
 	return nil
 }
 
-// checkGenerated reports why a path cannot be in generates.
+// checkGenerated reports why a path cannot be in generates. It can end with *.tmp, for files whose names
+// nobody knows in advance. Any other pattern could keep a file out of Git that has to be checked in, and
+// without a directory the line in .gitignore could apply to all directories.
 func checkGenerated(name string) error {
+	if strings.Contains(name, "*") {
+		start, ok := strings.CutSuffix(name, tempPattern)
+		if !ok || strings.Contains(start, "*") {
+			return fmt.Errorf("can have only one *, that of %s at its end", tempPattern)
+		}
+		if !strings.Contains(start, "/") {
+			return errors.New("needs a directory in front of a name with a *")
+		}
+		name = start + "-.tmp" // one of the files, for the other rules; no device has a - in its name
+	}
 	if err := checkPath(name); err != nil {
 		return err
 	}
@@ -198,6 +210,9 @@ func checkGenerated(name string) error {
 	}
 	return nil
 }
+
+// tempPattern is the only pattern that a path in generates can have.
+const tempPattern = "*.tmp"
 
 // checkPath reports what no path can have.
 func checkPath(name string) error {

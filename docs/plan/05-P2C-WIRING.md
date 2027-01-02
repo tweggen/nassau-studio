@@ -74,7 +74,7 @@ timeout = 20
 | `name` | the `name` in `adapter.toml`; another one is an error |
 | `version` | the version of the package, a semantic version of its own; for thinktank the one that thinktank published, filled up with `.0` if it has fewer than three numbers |
 | `files` | every file of the package except `wiring.toml` and `package.sig`; only `hooks/<file>` and `skills/<skill>/<path>` |
-| `generates` | files that the hooks write into the repository and that must not be committed; optional |
+| `generates` | files that the hooks write into the repository and that must not be committed; optional. Since `v0.6.0` a path can end with `*.tmp` ([plan 07](07-GENERATED-PATTERNS.md)) |
 | `machine` | one line about what a machine needs besides; optional; `upgrade` prints it |
 | `hook.event` | `SessionStart`, `UserPromptSubmit` or `PreToolUse`; the list grows when a package needs more |
 | `hook.matcher` | as in Claude Code; optional |

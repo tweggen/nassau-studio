@@ -163,16 +163,22 @@ func (r *repository) wire(packages []*wiring.Package, broken []string) (outputs 
 	}
 	for _, p := range packages {
 		for _, name := range p.Generates {
-			if !hasLine(string(text), name) {
-				todo(ignoreFile, "add this line to %s, because a hook writes the file and nobody may commit it:\n\n/%s", ignoreFile, name)
+			if hasLine(string(text), name) {
+				continue
 			}
+			what := "the file and nobody may commit it"
+			if strings.Contains(name, "*") {
+				what = "files with such names and nobody may commit them"
+			}
+			todo(ignoreFile, "add this line to %s, because a hook writes %s:\n\n/%s", ignoreFile, what, name)
 		}
 	}
 	return outputs, settings.Others, nil
 }
 
-// hasLine reports whether a .gitignore has a path as a line of its own. Like git, it ignores a byte order
-// mark, blanks at the end of a line, and CRLF.
+// hasLine reports whether a .gitignore has a path as a line of its own. It compares text, also if the path
+// has a *, so a wider pattern does not count. Like git, it ignores a byte order mark, blanks at the end of a
+// line, and CRLF.
 func hasLine(text, name string) bool {
 	for line := range strings.Lines(strings.TrimPrefix(text, "\ufeff")) {
 		line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
