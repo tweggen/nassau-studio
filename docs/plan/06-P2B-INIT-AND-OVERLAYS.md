@@ -1,6 +1,7 @@
 # P2b: init, overlays and profiles
 
-**Status:** approved by the owner on 2026-12-30, with the recommended answers to all questions of §11.
+**Status:** approved by the owner on 2026-12-30, with the recommended answers to all questions of §11. Complete
+since 2027-01-02 (§12).
 **Ticket:** STU-62. **Written against:** `7b42347` of this repository.
 **Implements:** phase P2b of [`01-PROCESS-STUDIO.md`](01-PROCESS-STUDIO.md) (§7), called "the design" below, in a smaller
 cut (§2). A bare § means a section of this plan. "P2a" is [`03-P2A-MANIFEST.md`](03-P2A-MANIFEST.md) and "P2c" is
@@ -386,8 +387,23 @@ that repository, which is accepted.
 unknown key. So a repository takes the new version in its CI in the same pull request as `upgrade --major`. Until then
 its lock names the old commit, which the old version reads.
 
+**Met on 2027-01-02.** Karawan was adopted in one pull request (tweggen/Karawan#331), made with `v0.5.0` and process
+2.2.0. Its table has a line for each removed paragraph, and the owner answered 15 questions in it, reviewed and merged it.
+`PROCESS.md` is dissolved in a ticket of its own there. The nightly job covers Karawan.
+
+**What the pilot has shown:**
+
+- One session divided instructions of that size, and no rule was lost without a line in the table. `CLAUDE.md` went from
+  26.0 to 22.7 KB, with a new table of the tests in it.
+- The questions are the larger part of the work. About half of them were not about the process, but about statements
+  that were out of date.
+- The prompt does not say which rules come from an overlay, although a repository may still decide against that overlay.
+  This and five smaller findings are STU-90.
+- The overlay `roadmap` holds three things together, and has no words for plans from before the adoption (STU-91).
+
 **After the gate:** the adapter contract stops being allowed to break (design, §4). Declaring version 1 of the formats
-is a ticket of its own, with what the pilot has shown. Whether P3 may start is then decided by the design's stop gate.
+is a ticket of its own (STU-89), with what the pilot has shown. Whether P3 may start is then decided by the design's stop
+gate.
 
 ## 13. Changes to the design
 
@@ -410,7 +426,7 @@ With the approval, also in the same PR: what "in use" means for a profile (§7).
 ## 15. Not verified
 
 - Whether a session divides a file of Karawan's size well with a single prompt. Step 3 tries the prompt on copies of
-  `mrstat` and Karawan before the release.
+  `mrstat` and Karawan before the release. *The pilot has shown that it does (§12).*
 - Whether the prompt works in other harnesses than Claude Code.
 - A repository whose remote has another name than `origin`. The text of Nassau's process says `origin/` today and
   still will.
@@ -434,3 +450,4 @@ With the approval, also in the same PR: what "in use" means for a profile (§7).
   than the table in §6 says, after sessions on copies of two repositories: rules about code stay where they are, only
   longer texts about a component move, and a rule that stays needs no line in the table. An instruction in the files
   gets a line only if it is meant for this work. Every removed paragraph still has its line.
+- 2027-01-02: P2b is complete: the gate is met, and §12 says what the pilot has shown (STU-68).
