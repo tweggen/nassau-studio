@@ -58,9 +58,9 @@ type Package struct {
 	Name      string // that of the adapter
 	Version   string
 	Files     []string // sorted; without wiring.toml and package.sig
-	Generates []string
-	Machine   string // empty if nothing is needed
-	Hooks     []Hook // in the order of the file
+	Generates []string // can end with *.tmp
+	Machine   string   // empty if nothing is needed
+	Hooks     []Hook   // in the order of the file
 
 	// Contents has the bytes of wiring.toml and of each of Files by their path.
 	Contents map[string][]byte

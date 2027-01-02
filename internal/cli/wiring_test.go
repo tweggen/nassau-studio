@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,8 @@ const (
 	skillDir = ".claude/skills/new-ticket/"
 	script   = hooksDir + "open-tickets.sh"
 	settings = ".claude/settings.json"
+
+	ignoreLines = "/.files/cache\n/.files/.cache-*.tmp\n" // for generates of the package
 )
 
 // wiredFixture is a repository that uses the package of the example adapter.
@@ -31,12 +34,12 @@ type wiredFixture struct {
 func newWired(t *testing.T) *wiredFixture {
 	t.Helper()
 	p := &wiredFixture{newSource(t, examples), sshsigtest.New()}
-	p.change(packed+"wiring.toml", "\n[[hook]]", "generates = [\".files/cache\"]\nmachine = \"The command grep.\"\n\n[[hook]]")
+	p.change(packed+"wiring.toml", "\n[[hook]]", "generates = [\".files/cache\", \".files/.cache-*.tmp\"]\nmachine = \"The command grep.\"\n\n[[hook]]")
 	p.sign("files")
 	p.commit()
 	p.wire(p.key("files"))
 	edit(t, p.path("CLAUDE.md"), to("@"+lighthouse+"\n"))
-	edit(t, p.path(".gitignore"), to("/.files/cache\n"))
+	edit(t, p.path(".gitignore"), to(ignoreLines))
 	return p
 }
 
@@ -156,6 +159,7 @@ func TestWiringRows(t *testing.T) {
 		mark      = "exists, but its .gitattributes does not say that bahamas has written it"
 		link      = "is a symbolic link, which bahamas does not follow here"
 		toIgnore  = "add this line to .gitignore, because a hook writes the file and nobody may commit it:\n\n/.files/cache\n"
+		toIgnore2 = "add this line to .gitignore, because a hook writes files with such names and nobody may commit them:\n\n/.files/.cache-*.tmp\n"
 	)
 	slots := make(chan struct{}, 8)
 	var done sync.WaitGroup
@@ -195,6 +199,10 @@ func TestWiringRows(t *testing.T) {
 
 		{"no .gitignore", removed(".gitignore"), 1, toIgnore, 1, toIgnore},
 		{"path not in .gitignore", written(".gitignore", "# /.files/cache\n.files/\n/.files/cache/x\n!/.files/cache\n"), 1, toIgnore, 1, toIgnore},
+		{"no .gitignore for the pattern", removed(".gitignore"), 1, toIgnore2, 1, toIgnore2},
+		{"no line for the pattern", written(".gitignore", "/.files/cache\n"), 1, toIgnore2, 1, toIgnore2},
+		{"similar lines", written(".gitignore", "/.files/cache\n/.files/.cache-.tmp\n/.files/.cache-*.tmp/x\n/.files/.cache-*.md\n#/.files/.cache-*.tmp\n"), 1, toIgnore2, 1, toIgnore2},
+		{"wider patterns", written(".gitignore", "/.files/cache\n/.files/\n/.files/*.tmp\n/.files/.cache-*\n*.tmp\n"), 1, toIgnore2, 1, toIgnore2},
 
 		{"skill that is not used", written(".claude/skills/old/.gitattributes", "# Written by bahamas from the package files. x"), 1, "delete the directory .claude/skills/old.", 1, "delete the directory .claude/skills/old."},
 		{"package that is not used", written(".claude/hooks/old/.gitattributes", "# Written by bahamas from the package old. x"), 1, "delete the directory .claude/hooks/old.", 1, "delete the directory .claude/hooks/old."},
@@ -614,7 +622,7 @@ func TestWiringInARepositoryOfGit(t *testing.T) {
 	}
 	git(p.root, "init", "--quiet")
 	const ignored = "make git accept these files"
-	edit(t, p.path(".gitignore"), to("/.files/cache\n.claude/settings.json\n.claude/skills/new-ticket/\n"))
+	edit(t, p.path(".gitignore"), to(ignoreLines+".claude/settings.json\n.claude/skills/new-ticket/\n"))
 	p.run(1, "upgrade", ignored, "\n\n"+skillDir+".gitattributes\n"+skillDir+"SKILL.md\n"+settings+"\n")
 	p.run(1, "sync", ignored)
 	for _, command := range []string{full, short} {
@@ -625,7 +633,7 @@ func TestWiringInARepositoryOfGit(t *testing.T) {
 	// What is in the repository already is not ignored.
 	git(p.root, "add", "--force", ".")
 	p.run(0, "sync")
-	edit(t, p.path(".gitignore"), to("/.files/cache\n"))
+	edit(t, p.path(".gitignore"), to(ignoreLines))
 	git(p.root, "add", ".")
 	git(p.root, "commit", "--quiet", "--message=test")
 
@@ -649,6 +657,47 @@ func TestWiringInARepositoryOfGit(t *testing.T) {
 	q.replace(q.path(settings), `"timeout": 5`, `"timeout": 6`)
 	q.stops("sync", "git check-ignore")
 	q.stops("upgrade", "git check-ignore")
+}
+
+// Git hides what the line for a pattern is for, and nothing else.
+func TestLineForAPatternInGit(t *testing.T) {
+	p := newWired(t)
+	edit(t, p.path(".gitignore"), to("/.files/cache\n"))
+	out := p.run(1, "upgrade")
+	_, rest, found := strings.Cut(out, "nobody may commit them:\n\n")
+	line, _, _ := strings.Cut(rest, "\n")
+	if !found {
+		t.Fatalf("upgrade does not ask for a line:\n%s", out)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", p.root}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return string(out)
+	}
+	git("init", "--quiet")
+	hidden := []string{".files/.cache-.tmp", ".files/.cache-k3x9q2.tmp"}
+	shown := []string{".files/.cache-k3x9q2.md", ".files/other.tmp", ".files/sub/.cache-a.tmp", "sub/.files/.cache-a.tmp", ".cache-a.tmp"}
+	for _, name := range append(hidden, shown...) {
+		p.write(name, "")
+	}
+	for _, line := range []string{line, strings.TrimPrefix(line, "/")} {
+		edit(t, p.path(".gitignore"), to("/.files/cache\n"+line+"\n"))
+		p.checks(0)
+		untracked := strings.Split(git("status", "--porcelain", "--untracked-files=all"), "\n")
+		for _, name := range hidden {
+			if slices.Contains(untracked, "?? "+name) {
+				t.Errorf("with the line %s, git offers %s for a commit", line, name)
+			}
+		}
+		for _, name := range shown {
+			if !slices.Contains(untracked, "?? "+name) {
+				t.Errorf("with the line %s, git hides %s", line, name)
+			}
+		}
+	}
 }
 
 // The lock is prepared last, after all files of the package. In the end nothing has changed.

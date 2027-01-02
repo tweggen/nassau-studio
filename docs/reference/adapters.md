@@ -118,7 +118,7 @@ files = [
   "hooks/beacon-start.sh",
   "skills/beacon-import/SKILL.md",
 ]
-generates = [".beacon/briefing.md"]
+generates = [".beacon/briefing.md", ".beacon/.beacon-*.tmp"]
 machine = "The command beacon has to be installed and signed in."
 
 [[hook]]
@@ -134,7 +134,7 @@ timeout = 20
 | `name` | the `name` in `adapter.toml` |
 | `version` | the version of the package, a semantic version of its own, without build metadata |
 | `files` | every file of the package except `wiring.toml` and `package.sig`; at least one |
-| `generates` | files that the hooks write into the repository and that must not be committed, relative to its root; optional |
+| `generates` | files that the hooks write into the repository and that must not be committed, relative to its root; optional. A name can end with `*.tmp` |
 | `machine` | one line about what a machine needs besides; optional |
 | `hook` | a program that the harness runs; optional, a package can have only skills |
 | … `event` | `SessionStart`, `UserPromptSubmit` or `PreToolUse` |
@@ -158,6 +158,11 @@ timeout = 20
   or in a directory of that name. It also cannot name what has to be checked in, in any spelling of upper and lower case:
   `.bahamas.toml`, `.bahamas.lock`, `.gitignore`, `.gitattributes`, `.claude/settings.json`, `.claude/hooks`,
   `.claude/skills`, anything below these two, or `.claude` as a whole.
+- **A path in `generates` can end with `*.tmp`,** for temporary files whose names nobody knows in advance. The `*` means
+  what it means in `.gitignore`: any characters except `/`. It can stand only there and only once, `.tmp` has to be in lower
+  case, and the path needs a directory: `.beacon/.beacon-*.tmp` and `.beacon/*.tmp` are right, `.beacon-*.tmp` and
+  `.beacon/beacon-*` are errors. So the line in `.gitignore` cannot hide anything that Bahamas writes. **This needs Bahamas `v0.6.0` or newer.** Older versions stop with an error about other characters, but only in a repository with
+  `wiring`, and in `adapter check`.
 - **Two paths that differ only in upper and lower case** are an error in both lists, also if only their directories do.
   Some systems take them for the same file.
 - **Each file has to exist, and there can be no other.** None can be a symbolic link, nor can the directory of the package.

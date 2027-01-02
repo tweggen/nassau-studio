@@ -167,6 +167,8 @@ func TestKeys(t *testing.T) {
 		others   = `which has other characters than letters`
 		dot      = `which has a part that starts with a dot`
 		endDot   = `which has a part that ends with a dot`
+		star     = `which can have only one *, that of *.tmp at its end`
+		noDir    = `which needs a directory in front of a name with a *`
 		slash    = `which is empty or has a / too many`
 		reserved = `which has a name that is reserved for Bahamas`
 		device   = `which Windows reserves for a device, also with an extension`
@@ -192,6 +194,8 @@ func TestKeys(t *testing.T) {
 		{"no version", `version = "1.2.3-rc.1"`, "", []string{" version must be"}},
 
 		{"generated twice", `"LOCAL.md"`, `"LOCAL.md", "LOCAL.md"`, []string{"11: generates names LOCAL.md twice"}},
+		{"pattern twice", `"LOCAL.md"`, `"a/*.tmp", "a/*.tmp"`, []string{"11: generates names a/*.tmp twice"}},
+		{"pattern, other case", `"LOCAL.md"`, `"a/b*.tmp", "a/B*.tmp"`, []string{"11: generates names a/b*.tmp and a/B*.tmp, which differ only"}},
 		{"generated, other case", `"LOCAL.md"`, `"LOCAL.md", "local.md"`, []string{"11: generates names LOCAL.md and local.md, which differ only"}},
 		{"machine empty", `"The tool has to be installed."`, `""`, []string{"12: machine is empty"}},
 		{"machine blank", `"The tool has to be installed."`, `"  "`, []string{"12: machine is blank"}},
@@ -226,7 +230,7 @@ func TestKeys(t *testing.T) {
 	}
 	for path, why := range map[string]string{
 		"": slash, "/hooks/a": slash, "hooks/a/": slash, "hooks//a": slash,
-		"hooks/a b": others, "hooks/ä": others, `hooks/a\\b`: others, `hooks/a\nb`: others, "hooks/a:b": others,
+		"hooks/a b": others, "hooks/ä": others, `hooks/a\\b`: others, `hooks/a\nb`: others, "hooks/a:b": others, "hooks/a-*.tmp": others,
 		"hooks/.a": dot, ".hooks/a": dot, "skills/a/.b/c": dot, "skills/a/..b": dot,
 		"hooks/a.": endDot, "skills/a/../b": endDot, "./hooks/a": endDot, "skills/a-b/c./d": endDot,
 		"hooks": neither, "a.sh": neither, "wiring.toml": neither, "package.sig": neither, "Hooks/a": neither,
@@ -256,11 +260,18 @@ func TestKeys(t *testing.T) {
 		tests = append(tests, test{"spelling " + path, lib, name(path), want})
 	}
 	for path, why := range map[string]string{
-		"": slash, "/a": slash, "a/": slash, "a//b": slash, "a b": others, "*.md": others,
+		"": slash, "/a": slash, "a/": slash, "a//b": slash, "a b": others, "a/?.tmp": others, "a/[b]*.tmp": others, `a/\\*.tmp`: others, "a/!*.tmp": others,
 		".": endDot, "../a": endDot, "a/../b": endDot, "a/./b": endDot, "a.": endDot,
 		".git": "which is in the directory of Git", ".git/config": "which is in the directory of Git", ".Git/a": "which is in the directory of Git",
 		"a/.git/b": "which is in the directory of Git",
 		"nul":      device, "a/Con.md": device, "com1/a": device,
+
+		"*.md": star, "a/b-*": star, "a/*": star, "a/*.md": star, "a/*.TMP": star, "a/*b.tmp": star, "a/*.tmp/b": star, "a/*.tmp.md": star,
+		"a/**.tmp": star, "a/*-*.tmp": star, "*/a.tmp": star, "*/*.tmp": star, "**/*.tmp": star,
+		"*.tmp": noDir, ".a-*.tmp": noDir,
+		"/*.tmp": slash, "/a/*.tmp": slash, "a//*.tmp": slash, "../*.tmp": endDot, "a./*.tmp": endDot,
+		".git/*.tmp": "which is in the directory of Git", "a/.Git/b-*.tmp": "which is in the directory of Git",
+		"nul/*.tmp": device, "a/con.*.tmp": device,
 	} {
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), []string{"11: generates names " + quoteTOML(path) + ", " + why}})
 	}
@@ -269,13 +280,15 @@ func TestKeys(t *testing.T) {
 		".GitIgnore": ".gitignore", ".Claude/Settings.json": ".claude/settings.json",
 		".claude/hooks/tool/a.log": ".claude/hooks", ".claude/skills/a": ".claude/skills", ".Claude/HOOKS/a": ".claude/hooks",
 		".claude/hooks": "", ".claude/skills": "", ".claude": ".claude/settings.json",
+		".claude/hooks/*.tmp": ".claude/hooks", ".Claude/Skills/a/b-*.tmp": ".claude/skills",
 	} {
 		if kept == "" {
 			kept = path
 		}
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), []string{"11: generates names " + quoteTOML(path) + ", which would keep " + kept + " out of Git"}})
 	}
-	for _, path := range []string{".gitignored", ".claude/briefing.md", ".claude/hooks.log", ".claude/settings.local.json", "a/.b/c", "git/a", "..a"} {
+	for _, path := range []string{".gitignored", ".claude/briefing.md", ".claude/hooks.log", ".claude/settings.local.json", "a/.b/c", "git/a", "..a",
+		".beacon/.beacon-*.tmp", ".beacon/*.tmp", ".claude/.tool-*.tmp", "a/b/c*.tmp", "a/b.*.tmp"} {
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), nil})
 	}
 

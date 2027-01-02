@@ -1,6 +1,6 @@
 # Files of hooks whose names nobody knows in advance
 
-**Status:** draft, waits for the owner's approval.
+**Status:** approved by the owner on 2027-01-02, with the recommended answers to all three questions of §6.
 **Ticket:** STU-74. **Written against:** `37bb309` of this repository.
 **Changes:** the key `generates` of a package, as described in [`05-P2C-WIRING.md`](05-P2C-WIRING.md) §3 and in
 [`adapters.md`](../reference/adapters.md). A bare § means a section of this plan.
@@ -66,7 +66,7 @@ If the name has a `*`, the message says "a hook writes files with such names".
 
 The pattern is the smallest change. It fits the usual way to write a file, and thinktank's installer already writes the same
 line. None of the other ways is closed by it: if several tools need more than this, the directory from the first row is
-the next step.
+the next step. The owner supports that step for later (2027-01-02, STU-84).
 
 ## 4. Who notices it
 
@@ -97,6 +97,9 @@ One ticket and one PR each, each after the one before it.
 - backer and Karawan need no step of their own. Their tickets for the hooks name `v0.6.0`.
 
 ## 6. Questions for the owner
+
+Answered on 2027-01-02, each as recommended: the pattern now and the directory later, Bahamas asks for its own line, and
+step 3 waits.
 
 1. **The pattern, or a directory for each tool (§3, first row)?** Recommended: the pattern. It is small, needs no change in
    thinktank's hooks, and leaves the directory possible. What the directory would do better: nobody has to add a line.
@@ -156,3 +159,4 @@ cover files that have to be checked in, which today's test cannot judge (`checkG
 - 2027-01-01: Fable round 2: NOT GREEN, 1 required change, applied: a name with `*` needs a directory. The optional points
   are applied too.
 - 2027-01-01: Fable round 3: GREEN. One sentence in §2 is clearer, as it suggested.
+- 2027-01-02: approved by the owner.
