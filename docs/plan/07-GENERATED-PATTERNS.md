@@ -1,6 +1,7 @@
 # Files of hooks whose names nobody knows in advance
 
 **Status:** approved by the owner on 2027-01-02, with the recommended answers to all three questions of §6.
+Complete since 2027-01-02 (§5).
 **Ticket:** STU-74. **Written against:** `37bb309` of this repository.
 **Changes:** the key `generates` of a package, as described in [`05-P2C-WIRING.md`](05-P2C-WIRING.md) §3 and in
 [`adapters.md`](../reference/adapters.md). A bare § means a section of this plan.
@@ -95,6 +96,8 @@ One ticket and one PR each, each after the one before it.
   of it needs a new one, and this way the owner signs once. Until then the line in `nassau-process` protects that
   repository.
 - backer and Karawan need no step of their own. Their tickets for the hooks name `v0.6.0`.
+- **All four steps were done on 2027-01-02.** `v0.6.0` has the pattern, thinktank's package 1.19.0 uses it, and `nassau-process`
+  works with that package. Without the line in its `.gitignore`, `check` is red there and asks for it.
 
 ## 6. Questions for the owner
 
@@ -160,3 +163,4 @@ cover files that have to be checked in, which today's test cannot judge (`checkG
   are applied too.
 - 2027-01-01: Fable round 3: GREEN. One sentence in §2 is clearer, as it suggested.
 - 2027-01-02: approved by the owner.
+- 2027-01-02: complete, see §5.
