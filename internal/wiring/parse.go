@@ -192,7 +192,7 @@ func checkGenerated(name string) error {
 		if !strings.Contains(start, "/") {
 			return errors.New("needs a directory in front of a name with a *")
 		}
-		name = start + "x.tmp" // one of the files, for the other rules
+		name = start + "-.tmp" // one of the files, for the other rules; no device has a - in its name
 	}
 	if err := checkPath(name); err != nil {
 		return err

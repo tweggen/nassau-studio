@@ -268,7 +268,7 @@ func TestKeys(t *testing.T) {
 
 		"*.md": star, "a/b-*": star, "a/*": star, "a/*.md": star, "a/*.TMP": star, "a/*b.tmp": star, "a/*.tmp/b": star, "a/*.tmp.md": star,
 		"a/**.tmp": star, "a/*-*.tmp": star, "*/a.tmp": star, "*/*.tmp": star, "**/*.tmp": star,
-		"*.tmp": noDir, ".a-*.tmp": noDir,
+		"*.tmp": noDir, ".beacon-*.tmp": noDir,
 		"/*.tmp": slash, "/a/*.tmp": slash, "a//*.tmp": slash, "../*.tmp": endDot, "a./*.tmp": endDot,
 		".git/*.tmp": "which is in the directory of Git", "a/.Git/b-*.tmp": "which is in the directory of Git",
 		"nul/*.tmp": device, "a/con.*.tmp": device,
@@ -288,7 +288,7 @@ func TestKeys(t *testing.T) {
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), []string{"11: generates names " + quoteTOML(path) + ", which would keep " + kept + " out of Git"}})
 	}
 	for _, path := range []string{".gitignored", ".claude/briefing.md", ".claude/hooks.log", ".claude/settings.local.json", "a/.b/c", "git/a", "..a",
-		".beacon/.beacon-*.tmp", ".beacon/*.tmp", ".claude/.tool-*.tmp", "a/b/c*.tmp", "a/b.*.tmp"} {
+		".beacon/.beacon-*.tmp", ".beacon/*.tmp", ".claude/.tool-*.tmp", "a/b/c*.tmp", "a/b.*.tmp", "a/au*.tmp", "a/com*.tmp"} {
 		tests = append(tests, test{"generated " + path, `"LOCAL.md"`, quoteTOML(path), nil})
 	}
 

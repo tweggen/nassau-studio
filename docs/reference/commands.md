@@ -163,8 +163,7 @@ These need a person. The exit code is 1 until they are done, and nothing is dele
 - a directory of a package or a skill that is not used any more. Its entries in the settings are removed;
 - `"disableAllHooks": true` in the settings, because then no hook runs;
 - a path in `generates` of a package that is not in `.gitignore`. It has to be there as a line of its own, also with `/` in
-  front. Another pattern that covers it does not count. A path that ends with `*.tmp` has to be there in
-  just this form;
+  front. Another pattern that covers it does not count. A path that ends with `*.tmp` has to be there in just this form;
 - a file that `git` ignores, so that it would not be checked in. Only `upgrade` and `sync` test that, and only if `.git` is in
   the directory given by `--out`.
 
