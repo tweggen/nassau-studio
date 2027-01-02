@@ -1,4 +1,4 @@
-<!-- Compiled by bahamas: process nassau 2.1.0, binding bare. Do not edit; change the source and run bahamas sync. -->
+<!-- Compiled by bahamas: process nassau 2.2.0, binding bare. Do not edit; change the source and run bahamas sync. -->
 
 # Nassau Process
 
@@ -94,6 +94,15 @@ conversation is lost at the next context compaction.
    hooks, and any plan this repository will implement. For documentation, parked seeds and
    process text the coordinator decides whether to review, and says so in the PR. After three
    rounds on a document, remaining findings go to the owner as a list, not into another round.
+   - **A round's own fixes are new text, and new text is unreviewed.** Where a round's changes
+     rewrite more than a section or two, re-read the rewritten text against the whole document
+     before sending it back. The later rounds of a review mostly find their faults in what the
+     earlier rounds' fixes introduced, because a fix is written under pressure to close one finding
+     by an author who already holds the document in mind. The characteristic fault is a
+     **contradiction with a section the fix did not touch** — a premise still listed as open after
+     a step has decided it, two sections disagreeing on what ships when, a remedy named in one
+     place and corrected in another. This re-read is the author's own, costs no review round, and
+     does not change the limit above.
 7. **Open the PR** (see §4) and move the ticket to Review (`gh issue edit <ticket> --repo tweggen/nassau-studio --add-label review --remove-label <old state>`).
 8. **After the owner merges,** move the ticket to Done (`gh issue close <ticket> --repo tweggen/nassau-studio`):
    GitHub Issues does not check the pull request, so first confirm the merge with `gh pr view <pr> --repo tweggen/nassau-studio --json state,mergedAt,mergeCommit`.
