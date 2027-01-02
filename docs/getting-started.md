@@ -13,7 +13,7 @@ Every [release](https://github.com/tweggen/nassau-studio/releases) has a binary 
 checksums, and a signature of that file. On Linux with an Intel or AMD processor, in an empty directory:
 
 ```bash
-VERSION=v0.5.0
+VERSION=v0.6.0
 URL="https://github.com/tweggen/nassau-studio/releases/download/$VERSION"
 echo 'bahamas namespaces="bahamas-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFD71HB4RO5Qkz9qv+u5HEVaiujAf9fX1cl9h9txoaXa' > signers
 curl -fsSL --remote-name-all "$URL/bahamas_${VERSION}_linux_amd64" "$URL/SHA256SUMS" "$URL/SHA256SUMS.sig" &&
@@ -152,12 +152,12 @@ process and the binding.
 ## 5. Check in CI
 
 Run the same `check` in CI. It fails when somebody edits a compiled file by hand, or changes the process without
-compiling it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.5.0_linux_amd64` from
+compiling it. For GitHub Actions, as a step after the checkout. Put in the checksum of `bahamas_v0.6.0_linux_amd64` from
 the `SHA256SUMS` that you have verified in step 1, so that nobody can exchange the binary unnoticed:
 
 ```yaml
 - run: |
-    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.5.0/bahamas_v0.5.0_linux_amd64"
+    curl -fsSL -o bahamas "https://github.com/tweggen/nassau-studio/releases/download/v0.6.0/bahamas_v0.6.0_linux_amd64"
     echo "<CHECKSUM>  bahamas" | sha256sum --check --strict
     chmod +x bahamas
     ./bahamas check --process process --binding bindings/github.toml --target claude-md --target agents-md
